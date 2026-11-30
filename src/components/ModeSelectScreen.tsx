@@ -525,7 +525,8 @@ export const ModeSelectScreen: React.FC<ModeSelectScreenProps> = ({
               const isFocusedCol = !isSubMenuFocused && isSelected;
 
               return (
-                <div
+                <button
+                  type="button"
                   key={opt.id}
                   onClick={() => {
                     sounds.playPickup();
@@ -543,7 +544,7 @@ export const ModeSelectScreen: React.FC<ModeSelectScreenProps> = ({
                       setActiveSubIdx(0);
                     }
                   }}
-                  className="group flex items-center gap-2 sm:gap-3 cursor-pointer transition-all duration-100 outline-none"
+                  className="group flex items-center gap-2 sm:gap-3 cursor-pointer transition-all duration-100 outline-none bg-transparent border-0 p-0 text-left"
                 >
                   {/* Flecha indicadora de selección pixelada */}
                   <span
@@ -586,7 +587,7 @@ export const ModeSelectScreen: React.FC<ModeSelectScreenProps> = ({
                       {opt.badge}
                     </span>
                   )}
-                </div>
+                </button>
               );
             })}
           </div>

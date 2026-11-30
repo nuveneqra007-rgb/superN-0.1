@@ -414,7 +414,7 @@ export function renderWeaponWithKinematics(
 
   // Brazo trasero / principal (hombro -> codo -> mano)
   const rearHandPos =
-    kin.grip.isBow && kin.bowPullbackPx > 0.2 && kin.foregripHand
+    kin.grip.isBow && kin.foregripHand
       ? kin.foregripHand
       : kin.hand;
   drawIKArmSegment(

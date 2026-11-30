@@ -304,7 +304,7 @@ function getPoseShoulderAndReach(
     forwardBiasX = 2;
   } else if (carryPose === 'rifle') {
     reachDist = grip.waistMountY ? 12 : grip.shoulderMountY ? 11.5 : 12.5;
-    forwardBiasX = 0;
+    forwardBiasX = 2;
     if (grip.shoulderMountY) {
       baseHandYOffset += grip.shoulderMountY; // Bazooka: y - 6 sobre el hombro
     } else if (grip.waistMountY) {
@@ -391,74 +391,103 @@ export function computeWeaponKinematics(input: WeaponKinematicsInput): WeaponKin
       Math.sin(weaponAngle) * recoilKickPx +
       vibY;
 
-  // Para rifles/armas largas el codo flexiona naturalmente más abajo cuando apunta recto y se extiende arriba/abajo
-  const ik = solveTwoBoneArmIK(
-    shoulder.x,
-    shoulder.y,
-    desiredHandX,
-    desiredHandY,
-    skeleton.upperArmLen,
-    skeleton.forearmLen,
-    skeleton.elbowBendDir
-  );
-
-  // Para Bow: la mano trasera retrocede a lo largo de la línea de mira al tensar la cuerda,
-  // mientras el arco permanece sujetado adelante en hand.
-  const hand: Point2D = {
-    x: grip.isBow && input.overrideHandPos === undefined ? desiredHandX : ik.handX,
-    y: grip.isBow && input.overrideHandPos === undefined ? desiredHandY : ik.handY,
-  };
-  const elbow: Point2D = { x: ik.elbowX, y: ik.elbowY };
-
-  // Segundo brazo (foregrip) para armas de 2 manos
+  // Para Bow: el brazo delantero (foregripShoulder -> foregripElbow -> hand) sostiene el arco adelante,
+  // mientras el brazo trasero (shoulder -> elbow -> foregripHand) tensa la cuerda hacia atrás.
   const isTwoHanded =
     grip.carryPose === 'two_hand_heavy' ||
     grip.carryPose === 'rifle' ||
     (grip.foregripX !== undefined && grip.foregripY !== undefined);
 
+  let hand: Point2D;
+  let elbow: Point2D;
   let foregripHand: Point2D | undefined;
   let foregripElbow: Point2D | undefined;
   let foregripShoulder: Point2D | undefined;
 
-  if (isTwoHanded && grip.foregripX !== undefined && grip.foregripY !== undefined) {
-    const localFx = (grip.foregripX - grip.gripX) * grip.drawW;
-    const localFy = (grip.foregripY - grip.gripY) * grip.drawH;
-    const cosA = Math.cos(weaponAngle);
-    const sinA = Math.sin(weaponAngle);
-
-    const targetFx = hand.x + localFx * cosA - localFy * sinA;
-    const targetFy = hand.y + localFx * sinA + localFy * cosA;
-
+  if (grip.isBow) {
     foregripShoulder = {
       x: skeleton.foregripShoulderOffset.x,
       y: skeleton.foregripShoulderOffset.y + shoulderLiftY,
     };
 
-    const foreIk = solveTwoBoneArmIK(
+    const frontIk = solveTwoBoneArmIK(
       foregripShoulder.x,
       foregripShoulder.y,
-      targetFx,
-      targetFy,
+      desiredHandX,
+      desiredHandY,
       skeleton.upperArmLen + 1.5,
       skeleton.forearmLen + 1.5,
       skeleton.elbowBendDir
     );
 
-    foregripElbow = { x: foreIk.elbowX, y: foreIk.elbowY };
-    // Mantiene la mano delantera exactamente en el punto rotado del guardamanos
-    foregripHand = { x: targetFx, y: targetFy };
+    hand = input.overrideHandPos !== undefined
+      ? { x: desiredHandX, y: desiredHandY }
+      : { x: frontIk.handX, y: frontIk.handY };
+    foregripElbow = { x: frontIk.elbowX, y: frontIk.elbowY };
+
+    const stringTargetX = hand.x - Math.cos(weaponAngle) * bowPullbackPx;
+    const stringTargetY = hand.y - Math.sin(weaponAngle) * bowPullbackPx;
+
+    const rearIk = solveTwoBoneArmIK(
+      shoulder.x,
+      shoulder.y,
+      stringTargetX,
+      stringTargetY,
+      skeleton.upperArmLen,
+      skeleton.forearmLen,
+      skeleton.elbowBendDir
+    );
+
+    elbow = { x: rearIk.elbowX, y: rearIk.elbowY };
+    foregripHand = { x: rearIk.handX, y: rearIk.handY };
+  } else {
+    // Para rifles/armas largas el codo flexiona naturalmente más abajo cuando apunta recto y se extiende arriba/abajo
+    const ik = solveTwoBoneArmIK(
+      shoulder.x,
+      shoulder.y,
+      desiredHandX,
+      desiredHandY,
+      skeleton.upperArmLen,
+      skeleton.forearmLen,
+      skeleton.elbowBendDir
+    );
+
+    hand = { x: ik.handX, y: ik.handY };
+    elbow = { x: ik.elbowX, y: ik.elbowY };
+
+    // Segundo brazo (foregrip) para armas de 2 manos
+    if (isTwoHanded && grip.foregripX !== undefined && grip.foregripY !== undefined) {
+      const localFx = (grip.foregripX - grip.gripX) * grip.drawW;
+      const localFy = (grip.foregripY - grip.gripY) * grip.drawH;
+      const cosA = Math.cos(weaponAngle);
+      const sinA = Math.sin(weaponAngle);
+
+      const targetFx = hand.x + localFx * cosA - localFy * sinA;
+      const targetFy = hand.y + localFx * sinA + localFy * cosA;
+
+      foregripShoulder = {
+        x: skeleton.foregripShoulderOffset.x,
+        y: skeleton.foregripShoulderOffset.y + shoulderLiftY,
+      };
+
+      const foreIk = solveTwoBoneArmIK(
+        foregripShoulder.x,
+        foregripShoulder.y,
+        targetFx,
+        targetFy,
+        skeleton.upperArmLen + 1.5,
+        skeleton.forearmLen + 1.5,
+        skeleton.elbowBendDir
+      );
+
+      foregripElbow = { x: foreIk.elbowX, y: foreIk.elbowY };
+      // Mantiene la mano delantera exactamente en el punto rotado del guardamanos
+      foregripHand = { x: targetFx, y: targetFy };
+    }
   }
 
-  // En el Bow, el sprite se ancla en hand (o ligeramente adelante) y la mano de la cuerda retrocede bowPullbackPx
   const weaponPivotX = hand.x;
   const weaponPivotY = hand.y;
-  const drawPullBackHand: Point2D | undefined =
-    grip.isBow && bowPullbackPx > 0.2
-      ? {
-          x: hand.x - Math.cos(weaponAngle) * bowPullbackPx,
-          y: hand.y - Math.sin(weaponAngle) * bowPullbackPx,
-        }
-      : undefined;
 
   // Posición exacta de la boca del cañón / punta rotada
   const localMuzzleX = grip.muzzleX ?? Math.max(8, (1 - grip.gripX) * grip.drawW);
@@ -479,10 +508,10 @@ export function computeWeaponKinematics(input: WeaponKinematicsInput): WeaponKin
     weaponAngle,
     shoulder,
     elbow,
-    hand: drawPullBackHand && grip.isBow ? hand : hand,
+    hand,
     foregripShoulder,
     foregripElbow,
-    foregripHand: grip.isBow && drawPullBackHand ? drawPullBackHand : foregripHand,
+    foregripHand,
     muzzleLocal,
     recoilKickX: recoilKickPx,
     recoilRotRad: recoilRot,

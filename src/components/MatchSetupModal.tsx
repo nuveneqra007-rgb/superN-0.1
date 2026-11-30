@@ -227,13 +227,14 @@ export const MatchSetupModal: React.FC<MatchSetupModalProps> = ({
           {/* ── LISTA DE OPCIONES Y VALORES ── */}
           <div className={`flex-1 flex flex-col justify-between tracking-widest uppercase ${isMobile ? 'space-y-2 text-[11px]' : 'space-y-3.5 text-xs sm:text-sm'}`}>
           {/* 1. FIGHT! */}
-          <div
+          <button
+            type="button"
             onClick={() => {
               setSelectedRow(0);
               handleFight();
             }}
             onMouseEnter={() => setSelectedRow(0)}
-            className={`flex items-center justify-between cursor-pointer py-1.5 px-2 transition rounded ${
+            className={`w-full text-left flex items-center justify-between cursor-pointer py-1.5 px-2 transition rounded bg-transparent ${
               selectedRow === 0 ? 'bg-neutral-900 border border-white shadow-[0_0_8px_rgba(255,255,255,0.3)] text-yellow-300' : 'border border-transparent text-neutral-200'
             }`}
           >
@@ -247,7 +248,7 @@ export const MatchSetupModal: React.FC<MatchSetupModalProps> = ({
                 </span>
               )}
             </div>
-          </div>
+          </button>
 
           {/* 2. MAP */}
           <div
@@ -371,13 +372,14 @@ export const MatchSetupModal: React.FC<MatchSetupModalProps> = ({
 
           {/* 4. RESET (y CERRAR en móvil) */}
           <div className="flex items-center gap-2">
-            <div
+            <button
+              type="button"
               onClick={() => {
                 setSelectedRow(3);
                 handleReset();
               }}
               onMouseEnter={() => setSelectedRow(3)}
-              className={`flex-1 flex items-center justify-between cursor-pointer py-1.5 px-2 transition rounded ${
+              className={`flex-1 text-left flex items-center justify-between cursor-pointer py-1.5 px-2 transition rounded bg-transparent ${
                 selectedRow === 3 ? 'bg-neutral-900 border border-white shadow-[0_0_8px_rgba(255,255,255,0.3)] text-yellow-300' : 'border border-transparent text-neutral-200'
               }`}
             >
@@ -391,7 +393,7 @@ export const MatchSetupModal: React.FC<MatchSetupModalProps> = ({
                   </span>
                 )}
               </div>
-            </div>
+            </button>
 
             {isMobile && (
               <button

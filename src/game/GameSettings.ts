@@ -1,0 +1,214 @@
+// =============================================================
+// GameSettings.ts — Preferencias de sensibilidad, cámara y HUD
+// Persistido en localStorage; lógica pura verificable con tests.
+// =============================================================
+
+export type MobileHudControlId = 'joystick' | 'buttonsGroup' | 'triangle' | 'square' | 'circle' | 'cross';
+
+export interface HudElementTransform {
+  xPct: number;
+  yPct: number;
+  scale: number;
+  opacity: number;
+}
+
+export interface MobileHudSettings {
+  mode: 'safe' | 'custom';
+  buttonArrangement: 'grouped' | 'individual';
+  joystick: HudElementTransform;
+  buttonsGroup: HudElementTransform;
+  individualButtons: {
+    triangle: HudElementTransform;
+    square: HudElementTransform;
+    circle: HudElementTransform;
+    cross: HudElementTransform;
+  };
+}
+
+export interface GameSettings {
+  aimSensitivity: number;        // 0.40 .. 2.20 (defecto 1.0)
+  joystickSensitivity: number;   // 0.60 .. 1.80 (defecto 1.0)
+  cameraFollowStrength: number;  // 0.00 .. 1.00 (defecto 0.35)
+  aimZoomAmount: number;         // 1.00 .. 1.25 (defecto 1.00)
+  screenShakeIntensity: number;  // 0.00 .. 1.50 (defecto 1.00)
+  mobileHud: MobileHudSettings;
+}
+
+export const GAME_SETTINGS_STORAGE_KEY = 'supern_game_settings_v1';
+
+export const DEFAULT_GAME_SETTINGS: GameSettings = {
+  aimSensitivity: 1.0,
+  joystickSensitivity: 1.0,
+  cameraFollowStrength: 0.35,
+  aimZoomAmount: 1.0,
+  screenShakeIntensity: 1.0,
+  mobileHud: {
+    mode: 'safe',
+    buttonArrangement: 'grouped',
+    joystick: { xPct: 12, yPct: 74, scale: 1.0, opacity: 0.9 },
+    buttonsGroup: { xPct: 86, yPct: 72, scale: 1.0, opacity: 0.9 },
+    individualButtons: {
+      triangle: { xPct: 86, yPct: 54, scale: 1.0, opacity: 0.9 },
+      square: { xPct: 79, yPct: 70, scale: 1.0, opacity: 0.9 },
+      circle: { xPct: 93, yPct: 70, scale: 1.0, opacity: 0.9 },
+      cross: { xPct: 86, yPct: 85, scale: 1.0, opacity: 0.9 },
+    },
+  },
+};
+
+export function createDefaultGameSettings(): GameSettings {
+  return {
+    ...DEFAULT_GAME_SETTINGS,
+    mobileHud: {
+      mode: DEFAULT_GAME_SETTINGS.mobileHud.mode,
+      buttonArrangement: DEFAULT_GAME_SETTINGS.mobileHud.buttonArrangement,
+      joystick: { ...DEFAULT_GAME_SETTINGS.mobileHud.joystick },
+      buttonsGroup: { ...DEFAULT_GAME_SETTINGS.mobileHud.buttonsGroup },
+      individualButtons: {
+        triangle: { ...DEFAULT_GAME_SETTINGS.mobileHud.individualButtons.triangle },
+        square: { ...DEFAULT_GAME_SETTINGS.mobileHud.individualButtons.square },
+        circle: { ...DEFAULT_GAME_SETTINGS.mobileHud.individualButtons.circle },
+        cross: { ...DEFAULT_GAME_SETTINGS.mobileHud.individualButtons.cross },
+      },
+    },
+  };
+}
+
+function clamp(val: number, min: number, max: number): number {
+  if (!Number.isFinite(val)) return min;
+  return Math.max(min, Math.min(max, val));
+}
+
+function sanitizeTransform(
+  raw: Partial<HudElementTransform> | undefined,
+  fallback: HudElementTransform
+): HudElementTransform {
+  return {
+    xPct: clamp(raw?.xPct ?? fallback.xPct, 5, 95),
+    yPct: clamp(raw?.yPct ?? fallback.yPct, 12, 93),
+    scale: clamp(raw?.scale ?? fallback.scale, 0.75, 1.35),
+    opacity: clamp(raw?.opacity ?? fallback.opacity, 0.35, 1.0),
+  };
+}
+
+export function clampGameSettings(partial?: Partial<GameSettings> | null): GameSettings {
+  const def = createDefaultGameSettings();
+  if (!partial || typeof partial !== 'object') return def;
+
+  const rawHud = partial.mobileHud;
+  return {
+    aimSensitivity: clamp(partial.aimSensitivity ?? def.aimSensitivity, 0.4, 2.2),
+    joystickSensitivity: clamp(partial.joystickSensitivity ?? def.joystickSensitivity, 0.6, 1.8),
+    cameraFollowStrength: clamp(partial.cameraFollowStrength ?? def.cameraFollowStrength, 0, 1),
+    aimZoomAmount: clamp(partial.aimZoomAmount ?? def.aimZoomAmount, 1.0, 1.25),
+    screenShakeIntensity: clamp(partial.screenShakeIntensity ?? def.screenShakeIntensity, 0, 1.5),
+    mobileHud: {
+      mode: rawHud?.mode === 'custom' ? 'custom' : 'safe',
+      buttonArrangement: rawHud?.buttonArrangement === 'individual' ? 'individual' : 'grouped',
+      joystick: sanitizeTransform(rawHud?.joystick, def.mobileHud.joystick),
+      buttonsGroup: sanitizeTransform(rawHud?.buttonsGroup, def.mobileHud.buttonsGroup),
+      individualButtons: {
+        triangle: sanitizeTransform(rawHud?.individualButtons?.triangle, def.mobileHud.individualButtons.triangle),
+        square: sanitizeTransform(rawHud?.individualButtons?.square, def.mobileHud.individualButtons.square),
+        circle: sanitizeTransform(rawHud?.individualButtons?.circle, def.mobileHud.individualButtons.circle),
+        cross: sanitizeTransform(rawHud?.individualButtons?.cross, def.mobileHud.individualButtons.cross),
+      },
+    },
+  };
+}
+
+export function loadGameSettings(): GameSettings {
+  if (typeof window === 'undefined') return createDefaultGameSettings();
+  try {
+    const raw = window.localStorage.getItem(GAME_SETTINGS_STORAGE_KEY);
+    if (!raw) return createDefaultGameSettings();
+    const parsed = JSON.parse(raw) as Partial<GameSettings>;
+    return clampGameSettings(parsed);
+  } catch {
+    return createDefaultGameSettings();
+  }
+}
+
+export function saveGameSettings(settings: GameSettings): GameSettings {
+  const safe = clampGameSettings(settings);
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(GAME_SETTINGS_STORAGE_KEY, JSON.stringify(safe));
+    } catch {
+      // Ignorar errores de cuota o modo privado
+    }
+  }
+  return safe;
+}
+
+export interface CameraTransformInput {
+  arenaWidth: number;
+  arenaHeight: number;
+  focusX: number;
+  focusY: number;
+  aimDirX: number;
+  aimDirY: number;
+  isAiming: boolean;
+  cameraFollowStrength: number;
+  aimZoomAmount: number;
+  prevCamX: number;
+  prevCamY: number;
+  prevZoom: number;
+}
+
+export interface CameraTransformOutput {
+  camX: number;
+  camY: number;
+  zoom: number;
+}
+
+/**
+ * Calcula zoom y paneo suave de cámara manteniéndola acotada estrictamente
+ * dentro de los bordes de la arena (sin mostrar zonas negras externas).
+ */
+export function computeArenaCameraTransform(input: CameraTransformInput): CameraTransformOutput {
+  const {
+    arenaWidth,
+    arenaHeight,
+    focusX,
+    focusY,
+    aimDirX,
+    aimDirY,
+    isAiming,
+    cameraFollowStrength,
+    aimZoomAmount,
+    prevCamX,
+    prevCamY,
+    prevZoom,
+  } = input;
+
+  const follow = clamp(cameraFollowStrength, 0, 1);
+  const maxAimZoom = clamp(aimZoomAmount, 1.0, 1.25);
+
+  const desiredZoom = isAiming
+    ? maxAimZoom
+    : maxAimZoom > 1.001
+    ? 1.0 + (maxAimZoom - 1.0) * 0.25 * follow
+    : 1.0;
+
+  const lerpZoom = prevZoom + (desiredZoom - prevZoom) * 0.14;
+  const zoom = clamp(Math.abs(lerpZoom - 1) < 0.001 && desiredZoom === 1 ? 1 : lerpZoom, 1.0, 1.25);
+
+  const halfW = arenaWidth / (2 * zoom);
+  const halfH = arenaHeight / (2 * zoom);
+
+  const leadX = aimDirX * (isAiming ? 120 : 48) * follow;
+  const leadY = aimDirY * (isAiming ? 65 : 20) * follow;
+
+  const targetX = arenaWidth / 2 + ((focusX + leadX) - arenaWidth / 2) * follow;
+  const targetY = arenaHeight / 2 + ((focusY + leadY) - arenaHeight / 2) * follow;
+
+  const clampedTargetX = clamp(targetX, halfW, arenaWidth - halfW);
+  const clampedTargetY = clamp(targetY, halfH, arenaHeight - halfH);
+
+  const followRate = 0.08 + follow * 0.16;
+  const camX = clamp(prevCamX + (clampedTargetX - prevCamX) * followRate, halfW, arenaWidth - halfW);
+  const camY = clamp(prevCamY + (clampedTargetY - prevCamY) * followRate, halfH, arenaHeight - halfH);
+
+  return { camX, camY, zoom };
+}

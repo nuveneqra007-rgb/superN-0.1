@@ -34,7 +34,7 @@ const Priorities: Record<PlayerFSMState, number> = {
 export const PlayerFSM = {
   tryTransition(player: PlayerState, next: PlayerFSMState): boolean {
     if (player.fsm === next) return true;
-    if (!this.canTransition(player.fsm, next)) return false;
+    if (!this.canTransition(player.fsm, next, player)) return false;
 
     this.onExitState(player, player.fsm);
     player.fsm = next;
@@ -43,15 +43,18 @@ export const PlayerFSM = {
     return true;
   },
 
-  canTransition(current: PlayerFSMState, next: PlayerFSMState): boolean {
+  canTransition(current: PlayerFSMState, next: PlayerFSMState, player?: PlayerState): boolean {
     if (current === PlayerFSMState.Dead) return false;
 
-    // Roll es ininterrumpible excepto muerte o hitstun
+    // Roll es ininterrumpible hasta completar su duración (salvo muerte o hitstun)
     if (
       current === PlayerFSMState.Roll &&
       next !== PlayerFSMState.Dead &&
       next !== PlayerFSMState.Hitstun
     ) {
+      if (next === PlayerFSMState.Idle && (!player || player.rollTicks <= 0)) {
+        return true;
+      }
       return false;
     }
 
@@ -159,7 +162,10 @@ export const PlayerFSM = {
     switch (p.fsm) {
       case PlayerFSMState.Roll:
         p.rollTicks--;
-        if (p.rollTicks <= 0) this.tryTransition(p, PlayerFSMState.Idle);
+        if (p.rollTicks <= 0 || p.stateTicks > GameConstants.RollDurationTicks + 4) {
+          p.rollTicks = 0;
+          this.tryTransition(p, PlayerFSMState.Idle);
+        }
         break;
 
       case PlayerFSMState.CrouchSlide:

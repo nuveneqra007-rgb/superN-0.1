@@ -224,3 +224,59 @@ export const PhysicsStep = {
     }
   },
 };
+
+/**
+ * Separación horizontal suave entre luchadores vivos en el mismo plano vertical.
+ * Evita que bots y protagonista se superpongan en el mismo píxel X o vibren al girar.
+ */
+export function separateOverlappingFighters(
+  fighters: PlayerState[],
+  arenaWidth: number = 960,
+  minSpacing: number = 22
+): void {
+  const hw = GameConstants.HitboxStand.x / 2;
+  const minX = hw + 10;
+  const maxX = arenaWidth - hw - 10;
+
+  for (let i = 0; i < fighters.length; i++) {
+    const a = fighters[i];
+    if (
+      !a.isAlive ||
+      a.isGrabbed ||
+      a.isGrappling ||
+      a.fsm === PlayerFSMState.Roll ||
+      a.fsm === PlayerFSMState.CrouchSlide ||
+      a.fsm === PlayerFSMState.KnockedDown ||
+      a.fsm === PlayerFSMState.Dead
+    ) {
+      continue;
+    }
+
+    for (let j = i + 1; j < fighters.length; j++) {
+      const b = fighters[j];
+      if (
+        !b.isAlive ||
+        b.isGrabbed ||
+        b.isGrappling ||
+        b.fsm === PlayerFSMState.Roll ||
+        b.fsm === PlayerFSMState.CrouchSlide ||
+        b.fsm === PlayerFSMState.KnockedDown ||
+        b.fsm === PlayerFSMState.Dead
+      ) {
+        continue;
+      }
+
+      if (Math.abs(a.y - b.y) >= 38) continue;
+
+      const dx = b.x - a.x;
+      const absDx = Math.abs(dx);
+      if (absDx >= minSpacing) continue;
+
+      const dir = absDx >= 0.5 ? (dx >= 0 ? 1 : -1) : a.id < b.id ? 1 : -1;
+      const push = Math.min(3.5, (minSpacing - absDx) * 0.5);
+
+      a.x = Math.max(minX, Math.min(maxX, a.x - dir * push));
+      b.x = Math.max(minX, Math.min(maxX, b.x + dir * push));
+    }
+  }
+}

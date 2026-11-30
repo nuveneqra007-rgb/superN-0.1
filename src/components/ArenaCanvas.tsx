@@ -9,7 +9,7 @@ import { BotAI, BotAIState, createBotFSMData, BotFSMData } from '../game/BotFSM'
 import { BotInstance } from '../game/BotInstance';
 import { CombatSystem, HitResult } from '../game/CombatSystem';
 import { GameConstants } from '../game/GameConstants';
-import { PhysicsRect, PhysicsStep } from '../game/PhysicsStep';
+import { PhysicsRect, PhysicsStep, separateOverlappingFighters } from '../game/PhysicsStep';
 import { PlayerFSM } from '../game/PlayerFSM';
 import { createPlayerState, PlayerFSMState, PlayerState, WeaponSlotType, PlayerInventory } from '../game/PlayerState';
 import { getWeapon, isBladeWeapon, isOneHandWeapon, isOneHandBladeWeapon, isOneHandBluntWeapon, isPistolWeapon, isRifleWeapon, isSwordWeapon, isThrowableWeapon, isTwoHandWeapon, isAutomaticFirearm, SpawnableWeaponsList, WeaponCategory, WeaponDatabase, WeaponType, getWeaponStunData, slotForWeapon, WeaponSlot, getWeaponGrip, getWeaponHitFrame, getWeaponSoundProfile } from '../game/WeaponData';
@@ -49,6 +49,15 @@ import {
   formatWeaponKillLabel,
 } from '../game/CombatMetrics';
 import { ArenaLiveOverlays, MatchScoreboard } from './MatchScoreboard';
+import {
+  GameSettings,
+  computeArenaCameraTransform,
+  createDefaultGameSettings,
+  loadGameSettings,
+  saveGameSettings,
+} from '../game/GameSettings';
+import { SettingsModal } from './SettingsModal';
+import { MobileHudEditor } from './MobileHudEditor';
 
 export interface TutorialStepInfo {
   title: string;
@@ -605,6 +614,20 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     h: 315,
   });
 
+  // Ajustes de sensibilidad, cámara y HUD móvil persistentes
+  const [gameSettings, setGameSettings] = useState<GameSettings>(() => loadGameSettings());
+  const gameSettingsRef = useRef<GameSettings>(gameSettings);
+  useEffect(() => {
+    gameSettingsRef.current = gameSettings;
+    saveGameSettings(gameSettings);
+  }, [gameSettings]);
+
+  const cameraStateRef = useRef<{ camX: number; camY: number; zoom: number }>({
+    camX: ARENA_WIDTH / 2,
+    camY: ARENA_HEIGHT / 2,
+    zoom: 1,
+  });
+
   useEffect(() => {
     if (!isMobile) return;
     const el = mobileArenaSlotRef.current;
@@ -634,7 +657,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       ro?.disconnect();
       window.removeEventListener('resize', updateBoxSize);
     };
-  }, [isMobile, viewportWidth, viewportHeight]);
+  }, [isMobile, viewportWidth, viewportHeight, gameSettings.mobileHud.mode]);
 
   // Menú de pausa y modales retro
   const [isPaused, setIsPaused] = useState(false);
@@ -654,6 +677,18 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   useEffect(() => {
     showControlsModalRef.current = showControlsModal;
   }, [showControlsModal]);
+
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const showSettingsModalRef = useRef(false);
+  useEffect(() => {
+    showSettingsModalRef.current = showSettingsModal;
+  }, [showSettingsModal]);
+
+  const [showHudEditor, setShowHudEditor] = useState(false);
+  const showHudEditorRef = useRef(false);
+  useEffect(() => {
+    showHudEditorRef.current = showHudEditor;
+  }, [showHudEditor]);
 
   const isMatchOverRef = useRef(false);
   useEffect(() => {
@@ -2991,6 +3026,15 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             s.keysJustPressed = {};
             return;
           }
+          if (showHudEditorRef.current) {
+            setShowHudEditor(false);
+            setShowSettingsModal(true);
+            return;
+          }
+          if (showSettingsModalRef.current) {
+            setShowSettingsModal(false);
+            return;
+          }
           if (showExitConfirmRef.current) {
             setShowExitConfirm(false);
             return;
@@ -3072,6 +3116,15 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
       // ESC: Toggle Pausa o cerrar sub-modales (No debe pausar si la partida terminó)
       if (code === 'Escape' || key === 'escape') {
+        if (showHudEditorRef.current) {
+          setShowHudEditor(false);
+          setShowSettingsModal(true);
+          return;
+        }
+        if (showSettingsModalRef.current) {
+          setShowSettingsModal(false);
+          return;
+        }
         if (showExitConfirmRef.current) {
           setShowExitConfirm(false);
           return;
@@ -3950,11 +4003,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             } else if (isAnyPressed(keys, p1Controls.right)) {
               p1.aimFacingRight = true;
             }
+            const aimStep = 0.065 * (gameSettingsRef.current?.aimSensitivity ?? 1.0);
             const curAngle = p1.aimAngle || 0;
             if (isAnyPressed(keys, p1Controls.up)) {
-              p1.aimAngle = Math.max(-1.48, curAngle - 0.065);
+              p1.aimAngle = Math.max(-1.48, curAngle - aimStep);
             } else if (isAnyPressed(keys, p1Controls.down)) {
-              p1.aimAngle = Math.min(1.48, curAngle + 0.065);
+              p1.aimAngle = Math.min(1.48, curAngle + aimStep);
             }
             if (p1.fireHoldTicks === 1 || p1.fireHoldTicks % 4 === 0) {
               p1FlameStreamPulse = true;
@@ -3976,11 +4030,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               p1.aimFacingRight = true;
             }
 
+            const aimStep = 0.065 * (gameSettingsRef.current?.aimSensitivity ?? 1.0);
             const curAngle = p1.aimAngle || 0;
             if (isAnyPressed(keys, p1Controls.up)) {
-              p1.aimAngle = Math.max(-1.48, curAngle - 0.065);
+              p1.aimAngle = Math.max(-1.48, curAngle - aimStep);
             } else if (isAnyPressed(keys, p1Controls.down)) {
-              p1.aimAngle = Math.min(1.48, curAngle + 0.065);
+              p1.aimAngle = Math.min(1.48, curAngle + aimStep);
             }
           }
         } else {
@@ -5992,11 +6047,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 bot.aimFacingRight = true;
               }
 
+              const aimStepP2 = 0.065 * (gameSettingsRef.current?.aimSensitivity ?? 1.0);
               const curAngleP2 = bot.aimAngle || 0;
               if (isAnyPressed(keys, p2Bindings.up)) {
-                bot.aimAngle = Math.max(-1.48, curAngleP2 - 0.065);
+                bot.aimAngle = Math.max(-1.48, curAngleP2 - aimStepP2);
               } else if (isAnyPressed(keys, p2Bindings.down)) {
-                bot.aimAngle = Math.min(1.48, curAngleP2 + 0.065);
+                bot.aimAngle = Math.min(1.48, curAngleP2 + aimStepP2);
               }
             }
           } else {
@@ -7484,18 +7540,21 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             }
           }
 
-          const aiState = BotAI.evaluate(bot, inst.ai, target, projIncoming, nearestWpnDist, {
-            platforms: s.platforms,
-            nearestWeaponType: nearestWpnType,
-          });
-          let botInput = inst.quiet
+          const isScriptedPractice = gameMode === 'practice' && practiceBotModeRef.current !== 'aggressive';
+          const aiState = isScriptedPractice
+            ? BotAIState.Idle
+            : BotAI.evaluate(bot, inst.ai, target, projIncoming, nearestWpnDist, {
+                platforms: s.platforms,
+                nearestWeaponType: nearestWpnType,
+              });
+          let botInput = inst.quiet || isScriptedPractice
             ? {
                 moveX: 0,
                 jump: false,
                 crouch: false,
                 melee: false,
                 fire: false,
-                aimFacingRight: target ? target.x >= bot.x : bot.facingRight,
+                aimFacingRight: Math.abs(p1.x - bot.x) >= 12 ? p1.x >= bot.x : bot.facingRight,
                 aimAngle: 0,
                 throwGrenade: false,
               }
@@ -7505,25 +7564,25 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           if (gameMode === 'practice') {
             const pMode = practiceBotModeRef.current;
             if (pMode === 'quiet') {
-              // Bot Quieto: inmóvil, orientado al jugador para medir daño
+              // Bot Quieto: inmóvil, orientado al jugador sin vibrar al superponerse
+              const faceRight = Math.abs(p1.x - bot.x) >= 12 ? p1.x >= bot.x : bot.facingRight;
               botInput = {
                 moveX: 0,
                 jump: false,
                 crouch: false,
                 melee: false,
                 fire: false,
-                aimFacingRight: p1.x >= bot.x,
+                aimFacingRight: faceRight,
                 aimAngle: 0,
                 throwGrenade: false,
               };
-              bot.facingRight = p1.x >= bot.x;
+              if (bot.fsm !== PlayerFSMState.Roll) bot.facingRight = faceRight;
             } else if (pMode === 'adaptive') {
-              // FSM de Entrenamiento Adaptativo de 3 fases:
+              // FSM de Entrenamiento Adaptativo de 3 fases (sin rodados erráticos ni fusión con P1)
               trainingBotFsmTicksRef.current = (trainingBotFsmTicksRef.current + 1) % 660;
               const fTick = trainingBotFsmTicksRef.current;
 
               if (fTick < 200) {
-                // Fase 1: Muestra cómo moverse (camina ida y vuelta entre 520 y 720)
                 const moveDir = bot.x > 700 ? -0.7 : bot.x < 520 ? 0.7 : (bot.facingRight ? 0.7 : -0.7);
                 botInput = {
                   moveX: moveDir,
@@ -7535,32 +7594,45 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   aimAngle: 0,
                   throwGrenade: false,
                 };
-                bot.facingRight = moveDir > 0;
+                if (bot.fsm !== PlayerFSMState.Roll) bot.facingRight = moveDir > 0;
               } else if (fTick < 400) {
-                // Fase 2: Se deja golpear (quieto frente al jugador recibiendo daño sin morir)
+                const faceRight = Math.abs(p1.x - bot.x) >= 12 ? p1.x >= bot.x : bot.facingRight;
                 botInput = {
                   moveX: 0,
                   jump: false,
                   crouch: false,
                   melee: false,
                   fire: false,
-                  aimFacingRight: p1.x >= bot.x,
+                  aimFacingRight: faceRight,
                   aimAngle: 0,
                   throwGrenade: false,
                 };
-                bot.facingRight = p1.x >= bot.x;
+                if (bot.fsm !== PlayerFSMState.Roll) bot.facingRight = faceRight;
               } else {
-                // Fase 3: Combos lentos telegrafiados para aprender a rodar y esquivar
-                const distToP1 = Math.abs(p1.x - bot.x);
-                bot.facingRight = p1.x >= bot.x;
-                if (distToP1 > 48) {
+                const dxP1 = p1.x - bot.x;
+                const distToP1 = Math.abs(dxP1);
+                const faceRight = distToP1 >= 12 ? dxP1 >= 0 : bot.facingRight;
+                if (bot.fsm !== PlayerFSMState.Roll) bot.facingRight = faceRight;
+                if (distToP1 < 26) {
+                  // Mantener separación mínima de sparring para no fusionarse ni vibrar sobre P1
                   botInput = {
-                    moveX: bot.facingRight ? 0.6 : -0.6,
+                    moveX: dxP1 >= 0 ? -0.45 : 0.45,
                     jump: false,
                     crouch: false,
                     melee: false,
                     fire: false,
-                    aimFacingRight: bot.facingRight,
+                    aimFacingRight: faceRight,
+                    aimAngle: 0,
+                    throwGrenade: false,
+                  };
+                } else if (distToP1 > 48) {
+                  botInput = {
+                    moveX: faceRight ? 0.6 : -0.6,
+                    jump: false,
+                    crouch: false,
+                    melee: false,
+                    fire: false,
+                    aimFacingRight: faceRight,
                     aimAngle: 0,
                     throwGrenade: false,
                   };
@@ -7572,7 +7644,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                     crouch: false,
                     melee: shouldMelee,
                     fire: false,
-                    aimFacingRight: bot.facingRight,
+                    aimFacingRight: faceRight,
                     aimAngle: 0,
                     throwGrenade: false,
                   };
@@ -7693,9 +7765,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             }
           }
 
-          // En Attack, Strafe, Cover o disparo activo, orientar siempre hacia el objetivo
+          // En Attack, Strafe, Cover o disparo activo, orientar siempre hacia el objetivo (con histéresis y sin invertir en Roll)
           if (
             target &&
+            bot.fsm !== PlayerFSMState.Roll &&
             (aiState === BotAIState.Attack ||
               aiState === BotAIState.Strafe ||
               aiState === BotAIState.Cover ||
@@ -7704,7 +7777,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               botInput.throwGrenade)
           ) {
             const dx = target.x - bot.x;
-            if (Math.abs(dx) >= 2) {
+            if (Math.abs(dx) >= 12) {
               bot.aimFacingRight = dx >= 0;
               bot.facingRight = bot.aimFacingRight;
             }
@@ -8314,6 +8387,15 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             weaponLabel: 'FUEGO',
             kind: 'fire',
           });
+        }
+      }
+
+      // Evitar fusión/vibración horizontal entre luchadores vivos en el mismo plano
+      separateOverlappingFighters([p1, ...s.bots.map((inst) => inst.state)], ARENA_WIDTH, 22);
+      s.p1Controller.x = p1.x;
+      for (const inst of s.bots) {
+        if (inst.controller && (gameMode === 'local1v1' || gameMode === 'coop')) {
+          inst.controller.x = inst.state.x;
         }
       }
 
@@ -9819,12 +9901,37 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       (ctx as any).mozImageSmoothingEnabled = false;
       (ctx as any).msImageSmoothingEnabled = false;
 
-      // Screen Shake
-      if (s.screenShake > 0.5) {
-        const shakeX = (Math.random() - 0.5) * s.screenShake * 2;
-        const shakeY = (Math.random() - 0.5) * s.screenShake * 2;
-        ctx.translate(shakeX, shakeY);
+      // Cámara dinámica (seguimiento + zoom al apuntar) y sacudida moduladas por Ajustes
+      const gSet = gameSettingsRef.current;
+      const aimDirX = s.p1.aimFacingRight ? Math.cos(s.p1.aimAngle || 0) : -Math.cos(s.p1.aimAngle || 0);
+      const aimDirY = Math.sin(s.p1.aimAngle || 0);
+      const nextCam = computeArenaCameraTransform({
+        arenaWidth: ARENA_WIDTH,
+        arenaHeight: ARENA_HEIGHT,
+        focusX: s.p1.x,
+        focusY: s.p1.y,
+        aimDirX,
+        aimDirY,
+        isAiming: Boolean(s.p1.isAiming),
+        cameraFollowStrength: gSet.cameraFollowStrength,
+        aimZoomAmount: gSet.aimZoomAmount,
+        prevCamX: cameraStateRef.current.camX,
+        prevCamY: cameraStateRef.current.camY,
+        prevZoom: cameraStateRef.current.zoom,
+      });
+      cameraStateRef.current = nextCam;
+
+      let shakeX = 0;
+      let shakeY = 0;
+      if (s.screenShake > 0.5 && gSet.screenShakeIntensity > 0) {
+        const shakeAmt = s.screenShake * gSet.screenShakeIntensity;
+        shakeX = (Math.random() - 0.5) * shakeAmt * 2;
+        shakeY = (Math.random() - 0.5) * shakeAmt * 2;
       }
+
+      ctx.translate(ARENA_WIDTH / 2, ARENA_HEIGHT / 2);
+      ctx.scale(nextCam.zoom, nextCam.zoom);
+      ctx.translate(-nextCam.camX + shakeX, -nextCam.camY + shakeY);
 
       const worldCfg = s.worldConfig;
 
@@ -12221,7 +12328,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         </>
       )}
 
-      {/* Viewport del Canvas Retro: en móvil usa zona segura exclusiva con rieles laterales para controles PSP */}
+      {/* Viewport del Canvas Retro: en móvil usa zona segura exclusiva por defecto, o expansión completa si el HUD está en modo libre */}
       <div
         className={
           isMobile
@@ -12229,13 +12336,17 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             : 'contents'
         }
       >
-        {isMobile && (
+        {isMobile && gameSettings.mobileHud.mode === 'safe' && (
           <div
             data-testid="mobile-left-dock"
             className="w-[112px] sm:w-[120px] shrink-0 bg-neutral-950 border-r border-white/15 flex flex-col justify-end items-center pb-2 px-1"
           >
             {!isPaused && !showPracticeArsenal && !hudState.isMatchOver && !hudState.roundSummary && (
-              <MobilePSPControls onVirtualKey={handleVirtualKey} dockSide="left" />
+              <MobilePSPControls
+                onVirtualKey={handleVirtualKey}
+                dockSide="left"
+                joystickSensitivity={gameSettings.joystickSensitivity}
+              />
             )}
           </div>
         )}
@@ -12385,17 +12496,36 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           </div>
         </div>
 
-        {isMobile && (
+        {isMobile && gameSettings.mobileHud.mode === 'safe' && (
           <div
             data-testid="mobile-right-dock"
             className="w-[138px] sm:w-[148px] shrink-0 bg-neutral-950 border-l border-white/15 flex flex-col justify-end items-center pb-2 px-1"
           >
             {!isPaused && !showPracticeArsenal && !hudState.isMatchOver && !hudState.roundSummary && (
-              <MobilePSPControls onVirtualKey={handleVirtualKey} dockSide="right" />
+              <MobilePSPControls
+                onVirtualKey={handleVirtualKey}
+                dockSide="right"
+                joystickSensitivity={gameSettings.joystickSensitivity}
+              />
             )}
           </div>
         )}
       </div>
+
+      {/* Overlay táctil libre cuando el usuario personalizó posiciones en el Editor HUD */}
+      {isMobile &&
+        gameSettings.mobileHud.mode === 'custom' &&
+        !isPaused &&
+        !showHudEditor &&
+        !showPracticeArsenal &&
+        !hudState.isMatchOver &&
+        !hudState.roundSummary && (
+          <MobilePSPControls
+            onVirtualKey={handleVirtualKey}
+            joystickSensitivity={gameSettings.joystickSensitivity}
+            customHud={gameSettings.mobileHud}
+          />
+        )}
 
         {/* Modal de Arsenal (Armería de Práctica) para selección de armas con munición infinita */}
         {showPracticeArsenal && (
@@ -12417,7 +12547,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         )}
 
         {/* Modal de Pausa Retro Superfighters (adaptado a scroll y altura landscape en móvil) */}
-        {isPaused && !hudState.isMatchOver && (
+        {isPaused && !hudState.isMatchOver && !showSettingsModal && !showHudEditor && (
           <div className="fixed inset-0 bg-black/85 flex flex-col items-center justify-center p-2 sm:p-4 z-50 font-pixel">
             <div
               className={`border-2 border-white bg-black flex flex-col items-center w-full max-h-[92dvh] overflow-y-auto shadow-[0_0_20px_rgba(0,0,0,0.8)] ${
@@ -12540,6 +12670,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               )}
 
               <button
+                onClick={() => setShowSettingsModal(true)}
+                data-testid="open-settings-button"
+                className="w-full px-4 py-2 bg-neutral-900 hover:bg-neutral-800 text-cyan-300 font-pixel text-[9px] border border-cyan-400/70 transition cursor-pointer text-center"
+              >
+                [ AJUSTES ]
+              </button>
+
+              <button
                 onClick={() => setShowControlsModal(true)}
                 className="w-full px-4 py-2 bg-neutral-900 hover:bg-neutral-800 text-yellow-300 font-pixel text-[9px] border border-white/60 transition cursor-pointer text-center"
               >
@@ -12554,6 +12692,46 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               </button>
             </div>
           </div>
+        )}
+
+        {/* Modal de Ajustes (Sensibilidad de Mira, Cámara y HUD Móvil) */}
+        {isPaused && showSettingsModal && !showHudEditor && (
+          <SettingsModal
+            settings={gameSettings}
+            isMobile={isMobile}
+            onChange={(next) => setGameSettings(next)}
+            onOpenMobileHudEditor={() => {
+              setShowSettingsModal(false);
+              setShowHudEditor(true);
+            }}
+            onClose={() => setShowSettingsModal(false)}
+          />
+        )}
+
+        {/* Editor Visual Arrastrable en Vivo del HUD Móvil */}
+        {isMobile && isPaused && showHudEditor && (
+          <MobileHudEditor
+            initialLayout={gameSettings.mobileHud}
+            onSave={(nextLayout) => {
+              setGameSettings((prev) => ({
+                ...prev,
+                mobileHud: nextLayout,
+              }));
+              setShowHudEditor(false);
+              setShowSettingsModal(true);
+            }}
+            onResetSafe={() => {
+              const defHud = createDefaultGameSettings().mobileHud;
+              setGameSettings((prev) => ({
+                ...prev,
+                mobileHud: defHud,
+              }));
+            }}
+            onCancel={() => {
+              setShowHudEditor(false);
+              setShowSettingsModal(true);
+            }}
+          />
         )}
 
         {/* Modal de Confirmación de Salida */}

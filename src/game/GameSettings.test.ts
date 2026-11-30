@@ -1,0 +1,119 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  DEFAULT_GAME_SETTINGS,
+  clampGameSettings,
+  computeArenaCameraTransform,
+  createDefaultGameSettings,
+} from './GameSettings';
+import { PlayerFSM } from './PlayerFSM';
+import { createPlayerState, PlayerFSMState } from './PlayerState';
+import { separateOverlappingFighters } from './PhysicsStep';
+
+test('clampGameSettings acota sensibilidades y diseño HUD dentro de rangos válidos', () => {
+  const clamped = clampGameSettings({
+    aimSensitivity: 9.9,
+    joystickSensitivity: 0.01,
+    cameraFollowStrength: 2,
+    aimZoomAmount: 4,
+    screenShakeIntensity: -1,
+    mobileHud: {
+      mode: 'custom',
+      buttonArrangement: 'individual',
+      joystick: { xPct: 0, yPct: 120, scale: 3, opacity: 0 },
+      buttonsGroup: { xPct: 99, yPct: -10, scale: 0.2, opacity: 2 },
+      individualButtons: {
+        triangle: { xPct: 50, yPct: 50, scale: 1.1, opacity: 0.8 },
+        square: { xPct: 40, yPct: 60, scale: 1.0, opacity: 0.9 },
+        circle: { xPct: 60, yPct: 60, scale: 1.0, opacity: 0.9 },
+        cross: { xPct: 50, yPct: 75, scale: 1.0, opacity: 0.9 },
+      },
+    },
+  });
+
+  assert.equal(clamped.aimSensitivity, 2.2);
+  assert.equal(clamped.joystickSensitivity, 0.6);
+  assert.equal(clamped.cameraFollowStrength, 1);
+  assert.equal(clamped.aimZoomAmount, 1.25);
+  assert.equal(clamped.screenShakeIntensity, 0);
+  assert.equal(clamped.mobileHud.mode, 'custom');
+  assert.equal(clamped.mobileHud.buttonArrangement, 'individual');
+  assert.equal(clamped.mobileHud.joystick.xPct, 5);
+  assert.equal(clamped.mobileHud.joystick.yPct, 93);
+  assert.equal(clamped.mobileHud.joystick.scale, 1.35);
+  assert.equal(clamped.mobileHud.joystick.opacity, 0.35);
+
+  const def = createDefaultGameSettings();
+  assert.equal(def.mobileHud.mode, DEFAULT_GAME_SETTINGS.mobileHud.mode);
+  assert.notEqual(def.mobileHud, DEFAULT_GAME_SETTINGS.mobileHud);
+});
+
+test('computeArenaCameraTransform respeta zoom 1.00x sin recortar bordes y acota zoom activo', () => {
+  const fullView = computeArenaCameraTransform({
+    arenaWidth: 960,
+    arenaHeight: 540,
+    focusX: 40,
+    focusY: 480,
+    aimDirX: -1,
+    aimDirY: 0,
+    isAiming: true,
+    cameraFollowStrength: 0.8,
+    aimZoomAmount: 1.0,
+    prevCamX: 480,
+    prevCamY: 270,
+    prevZoom: 1.0,
+  });
+  assert.equal(fullView.zoom, 1.0);
+  assert.equal(fullView.camX, 480);
+  assert.equal(fullView.camY, 270);
+
+  let state = { camX: 480, camY: 270, zoom: 1.0 };
+  for (let i = 0; i < 40; i++) {
+    state = computeArenaCameraTransform({
+      arenaWidth: 960,
+      arenaHeight: 540,
+      focusX: 60,
+      focusY: 470,
+      aimDirX: -1,
+      aimDirY: 0,
+      isAiming: true,
+      cameraFollowStrength: 1.0,
+      aimZoomAmount: 1.25,
+      prevCamX: state.camX,
+      prevCamY: state.camY,
+      prevZoom: state.zoom,
+    });
+  }
+  assert.ok(state.zoom > 1.2 && state.zoom <= 1.25);
+  const halfW = 960 / (2 * state.zoom);
+  const halfH = 540 / (2 * state.zoom);
+  assert.ok(state.camX >= halfW && state.camX <= 960 - halfW);
+  assert.ok(state.camY >= halfH && state.camY <= 540 - halfH);
+});
+
+test('PlayerFSM sale limpiamente de Roll a Idle al terminar rollTicks (evita bot atrapado rodando)', () => {
+  const bot = createPlayerState(2, 'MATÓN', true, 500, 460);
+  const entered = PlayerFSM.tryTransition(bot, PlayerFSMState.Roll);
+  assert.equal(entered, true);
+  assert.equal(bot.fsm, PlayerFSMState.Roll);
+
+  // Mientras rollTicks > 0, no se debe interrumpir con Walk/Run
+  assert.equal(PlayerFSM.canTransition(bot.fsm, PlayerFSMState.Run, bot), false);
+
+  // Al completar la duración de la rodada, debe volver a Idle automáticamente
+  for (let i = 0; i < 40; i++) {
+    PlayerFSM.tick(bot);
+  }
+  assert.equal(bot.fsm, PlayerFSMState.Idle);
+  assert.equal(bot.rollTicks, 0);
+});
+
+test('separateOverlappingFighters separa suavemente luchadores superpuestos en el mismo eje X', () => {
+  const p1 = createPlayerState(1, 'NINJA', false, 480, 460);
+  const maton = createPlayerState(2, 'MATÓN', true, 480, 460);
+
+  for (let i = 0; i < 10; i++) {
+    separateOverlappingFighters([p1, maton], 960, 22);
+  }
+  assert.ok(Math.abs(maton.x - p1.x) >= 21.5, `Separación insuficiente: ${Math.abs(maton.x - p1.x)}`);
+});

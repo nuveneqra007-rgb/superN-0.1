@@ -1,20 +1,24 @@
 // =============================================================
 // MobilePSPControls.tsx — Controles táctiles estilo PSP (Multi-Touch)
-// Lado izquierdo: Joystick analógico virtual (caminar, correr, saltar, agacharse, apuntar)
-// Lado derecho: Botonera clásica PSP (△ Granada, □ Melee, ○ Disparo/Apunte, ✕ Saltar)
-// + Botón E (Armero en Práctica) y Pausa.
+// Soporta rieles laterales seguros (por defecto) o posicionamiento
+// libre personalizado en toda la pantalla desde el Editor HUD.
 // =============================================================
 
 import React, { useRef, useState, useCallback } from 'react';
+import { MobileHudSettings } from '../game/GameSettings';
 
 interface MobilePSPControlsProps {
   onVirtualKey: (code: string, pressed: boolean) => void;
   dockSide?: 'left' | 'right' | 'both';
+  joystickSensitivity?: number;
+  customHud?: MobileHudSettings;
 }
 
 export const MobilePSPControls: React.FC<MobilePSPControlsProps> = ({
   onVirtualKey,
   dockSide = 'both',
+  joystickSensitivity = 1.0,
+  customHud,
 }) => {
   const stickBaseRef = useRef<HTMLDivElement>(null);
   const stickPointerIdRef = useRef<number | null>(null);
@@ -47,7 +51,7 @@ export const MobilePSPControls: React.FC<MobilePSPControlsProps> = ({
       const rect = base.getBoundingClientRect();
       const centerX = rect.left + rect.width / 2;
       const centerY = rect.top + rect.height / 2;
-      const maxRadius = rect.width * 0.42;
+      const maxRadius = Math.max(16, rect.width * 0.42);
 
       let dx = clientX - centerX;
       let dy = clientY - centerY;
@@ -59,13 +63,15 @@ export const MobilePSPControls: React.FC<MobilePSPControlsProps> = ({
         dy *= scale;
       }
 
-      setKnobPos({ x: dx, y: dy });
+      const cssScale = rect.width / 96;
+      setKnobPos({ x: dx / Math.max(0.5, cssScale), y: dy / Math.max(0.5, cssScale) });
 
-      const normX = dx / maxRadius;
-      const normY = dy / maxRadius;
+      const sens = Math.max(0.6, Math.min(1.8, joystickSensitivity));
+      const normX = (dx / maxRadius) * sens;
+      const normY = (dy / maxRadius) * sens;
       const next = new Set<string>();
 
-      // Eje horizontal (deadzone 0.22, correr > 0.72)
+      // Eje horizontal (deadzone 0.22, correr > 0.72 modulados por sensibilidad)
       if (normX < -0.22) {
         next.add('KeyA');
         if (Math.abs(normX) > 0.72) next.add('ShiftLeft');
@@ -83,7 +89,7 @@ export const MobilePSPControls: React.FC<MobilePSPControlsProps> = ({
 
       updateStickKeys(next);
     },
-    [updateStickKeys]
+    [updateStickKeys, joystickSensitivity]
   );
 
   const resetStick = useCallback(() => {
@@ -140,10 +146,7 @@ export const MobilePSPControls: React.FC<MobilePSPControlsProps> = ({
       }}
       className="relative w-24 h-24 rounded-full bg-neutral-900/75 border-2 border-white/30 shadow-[0_0_16px_rgba(0,0,0,0.75)] flex items-center justify-center touch-none pointer-events-auto select-none"
     >
-      {/* Anillo interior PSP */}
       <div className="w-14 h-14 rounded-full border border-white/15 pointer-events-none" />
-
-      {/* Knob móvil texturizado PSP */}
       <div
         style={{
           transform: `translate(${knobPos.x}px, ${knobPos.y}px)`,
@@ -217,6 +220,119 @@ export const MobilePSPControls: React.FC<MobilePSPControlsProps> = ({
       </button>
     </div>
   );
+
+  // Modo personalizado libre sobre pantalla completa
+  if (customHud && customHud.mode === 'custom') {
+    const individualSpecs: Array<{
+      id: 'triangle' | 'square' | 'circle' | 'cross';
+      keyCode: string;
+      aria: string;
+      symbol: string;
+      label: string;
+      activeCls: string;
+      idleCls: string;
+      textCls: string;
+    }> = [
+      {
+        id: 'triangle',
+        keyCode: 'Comma',
+        aria: 'Granada',
+        symbol: '△',
+        label: 'Bomba',
+        activeCls: 'bg-emerald-500/85 border-emerald-200 scale-90',
+        idleCls: 'bg-neutral-900/75 border-emerald-400/75',
+        textCls: 'text-emerald-300',
+      },
+      {
+        id: 'square',
+        keyCode: 'KeyN',
+        aria: 'Combate Melee',
+        symbol: '□',
+        label: 'Melee',
+        activeCls: 'bg-pink-500/85 border-pink-200 scale-90',
+        idleCls: 'bg-neutral-900/75 border-pink-400/75',
+        textCls: 'text-pink-300',
+      },
+      {
+        id: 'circle',
+        keyCode: 'KeyM',
+        aria: 'Disparar o Apuntar',
+        symbol: '○',
+        label: 'Fuego',
+        activeCls: 'bg-rose-500/90 border-rose-200 scale-90',
+        idleCls: 'bg-neutral-900/75 border-rose-400/80',
+        textCls: 'text-rose-300',
+      },
+      {
+        id: 'cross',
+        keyCode: 'KeyW',
+        aria: 'Saltar',
+        symbol: '✕',
+        label: 'Salto',
+        activeCls: 'bg-sky-500/90 border-sky-200 scale-90',
+        idleCls: 'bg-neutral-900/75 border-sky-400/80',
+        textCls: 'text-sky-300',
+      },
+    ];
+
+    return (
+      <div
+        data-testid="mobile-custom-hud-overlay"
+        className="fixed inset-0 z-30 pointer-events-none select-none touch-none"
+      >
+        <div
+          style={{
+            left: `${customHud.joystick.xPct}%`,
+            top: `${customHud.joystick.yPct}%`,
+            transform: `translate(-50%, -50%) scale(${customHud.joystick.scale})`,
+            opacity: customHud.joystick.opacity,
+          }}
+          className="fixed pointer-events-auto"
+        >
+          {joystickNode}
+        </div>
+
+        {customHud.buttonArrangement === 'grouped' ? (
+          <div
+            style={{
+              left: `${customHud.buttonsGroup.xPct}%`,
+              top: `${customHud.buttonsGroup.yPct}%`,
+              transform: `translate(-50%, -50%) scale(${customHud.buttonsGroup.scale})`,
+              opacity: customHud.buttonsGroup.opacity,
+            }}
+            className="fixed pointer-events-auto"
+          >
+            {buttonsNode}
+          </div>
+        ) : (
+          <div data-testid="mobile-psp-buttons" className="contents">
+            {individualSpecs.map((btn) => {
+              const t = customHud.individualButtons[btn.id];
+              return (
+                <button
+                  key={btn.id}
+                  {...bindActionButton(btn.id, btn.keyCode)}
+                  aria-label={btn.aria}
+                  style={{
+                    left: `${t.xPct}%`,
+                    top: `${t.yPct}%`,
+                    transform: `translate(-50%, -50%) scale(${t.scale})`,
+                    opacity: t.opacity,
+                  }}
+                  className={`fixed pointer-events-auto w-12 h-12 rounded-full border-2 flex flex-col items-center justify-center transition-transform touch-none shadow-lg ${
+                    pressedBtns[btn.id] ? btn.activeCls : btn.idleCls
+                  }`}
+                >
+                  <span className={`text-sm font-black ${btn.textCls} leading-none`}>{btn.symbol}</span>
+                  <span className="text-[6px] font-mono-code text-white/80 uppercase">{btn.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   if (dockSide === 'left') {
     return (

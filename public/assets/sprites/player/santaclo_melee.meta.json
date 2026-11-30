@@ -1,16 +1,15 @@
 {
   "id": "santaclo_melee",
   "image": "/assets/sprites/player/santaclo_melee.png",
-  "cols": 5,
+  "cols": 6,
   "rows": 1,
-  "totalFrames": 5,
-  "width": 1600,
+  "totalFrames": 6,
+  "width": 1920,
   "height": 320,
-  "hitFrame": 2,
   "frames": [
     {
       "index": 0,
-      "x": 60,
+      "x": 59,
       "y": 40,
       "w": 202,
       "h": 275,
@@ -20,10 +19,9 @@
       "cellY": 0,
       "cellW": 320,
       "cellH": 320,
-      "groundY": 314,
-      "centerX": 161,
-      "phase": "windup",
-      "durationTicks": 4
+      "groundY": 315,
+      "centerX": 160,
+      "durationTicks": 3
     },
     {
       "index": 1,
@@ -31,20 +29,19 @@
       "y": 40,
       "w": 275,
       "h": 275,
-      "anchorX": 137,
+      "anchorX": 138,
       "anchorY": 274,
       "cellX": 320,
       "cellY": 0,
       "cellW": 320,
       "cellH": 320,
-      "groundY": 314,
-      "centerX": 480,
-      "phase": "windup",
+      "groundY": 315,
+      "centerX": 481,
       "durationTicks": 3
     },
     {
       "index": 2,
-      "x": 700,
+      "x": 699,
       "y": 48,
       "w": 202,
       "h": 267,
@@ -54,27 +51,25 @@
       "cellY": 0,
       "cellW": 320,
       "cellH": 320,
-      "groundY": 314,
-      "centerX": 801,
-      "phase": "active",
+      "groundY": 315,
+      "centerX": 800,
       "durationTicks": 2
     },
     {
       "index": 3,
-      "x": 988,
+      "x": 987,
       "y": 40,
       "w": 267,
       "h": 275,
-      "anchorX": 133,
+      "anchorX": 134,
       "anchorY": 274,
       "cellX": 960,
       "cellY": 0,
       "cellW": 320,
       "cellH": 320,
-      "groundY": 314,
+      "groundY": 315,
       "centerX": 1121,
-      "phase": "recovery",
-      "durationTicks": 4
+      "durationTicks": 3
     },
     {
       "index": 4,
@@ -82,23 +77,39 @@
       "y": 61,
       "w": 201,
       "h": 254,
-      "anchorX": 100,
+      "anchorX": 101,
       "anchorY": 253,
       "cellX": 1280,
       "cellY": 0,
       "cellW": 320,
       "cellH": 320,
-      "groundY": 314,
-      "centerX": 1440,
-      "phase": "recovery",
-      "durationTicks": 5
+      "groundY": 315,
+      "centerX": 1441,
+      "durationTicks": 3
+    },
+    {
+      "index": 5,
+      "x": 1659,
+      "y": 40,
+      "w": 202,
+      "h": 275,
+      "anchorX": 101,
+      "anchorY": 274,
+      "cellX": 1600,
+      "cellY": 0,
+      "cellW": 320,
+      "cellH": 320,
+      "groundY": 315,
+      "centerX": 1760,
+      "durationTicks": 4
     }
   ],
   "frameDurations": [
-    4,
+    3,
     3,
     2,
-    4,
-    5
+    3,
+    3,
+    4
   ]
 }

@@ -41,6 +41,14 @@ import {
 } from '../game/GrenadeSystem';
 import { CONTROLS, isAnyPressed, CONTROLS_TEXT } from '../game/Controls';
 import { ArsenalView } from './ArsenalView';
+import { isProjectileThreatening } from '../game/BotTactics';
+import {
+  CombatMetricsTracker,
+  KillfeedEntry,
+  RoundSummarySnapshot,
+  formatWeaponKillLabel,
+} from '../game/CombatMetrics';
+import { ArenaLiveOverlays, MatchScoreboard } from './MatchScoreboard';
 
 export interface TutorialStepInfo {
   title: string;
@@ -566,7 +574,15 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     matchWinner: '',
     worldName: currentWorld.name,
     fighters: [] as FighterBarData[],
+    roundSummary: null as RoundSummarySnapshot | null,
+    matchSummary: null as RoundSummarySnapshot | null,
+    playerStreak: 0,
+    playerRoundDamage: 0,
+    killfeed: [] as KillfeedEntry[],
   });
+
+  const metricsRef = useRef<CombatMetricsTracker>(new CombatMetricsTracker());
+  const roundAdvanceTimerRef = useRef<number | null>(null);
 
   // Esquema de controles en 1v1 Local ('wasd_p1': J1=WASD / J2=Flechas, 'arrows_p1': J1=Flechas / J2=WASD)
   const [controlScheme, setControlScheme] = useState<'wasd_p1' | 'arrows_p1'>('wasd_p1');
@@ -636,6 +652,16 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   useEffect(() => {
     isMatchOverRef.current = hudState.isMatchOver;
   }, [hudState.isMatchOver]);
+
+  useEffect(() => {
+    if (hudState.isMatchOver) {
+      document.body.dataset.state = 'gameover';
+    } else if (isPaused) {
+      document.body.dataset.state = 'paused';
+    } else {
+      document.body.dataset.state = 'playing';
+    }
+  }, [hudState.isMatchOver, isPaused]);
 
   const [botPracticeMode, setBotPracticeMode] = useState(false);
 
@@ -953,6 +979,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
     for (const proj of res.projectiles) {
       s.projectiles.push(proj);
+    }
+    if (res.projectiles.length > 0) {
+      metricsRef.current.recordShotFired(shooter.id, 1);
     }
     addSparks(aimedMuzzleX, aimedMuzzleY, res.sparkColor, res.sparkCount);
     s.screenShake = Math.max(s.screenShake, res.screenShake);
@@ -1426,6 +1455,17 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           weaponType: attacker.equippedWeapon,
         });
 
+        metricsRef.current.recordHit({
+          attackerId: attacker.id,
+          victimId: target.id,
+          damage: hitRes.finalDamage,
+          isProjectile: false,
+          isMelee: true,
+          causedKnockdown: hitRes.causedKnockdown,
+          causedDeath: hitRes.isDead,
+          weaponLabel: formatWeaponKillLabel(attacker.equippedWeapon),
+        });
+
         s.screenShake = hitRes.screenShake;
         s.hitStopTicks = hitRes.hitStop;
 
@@ -1770,7 +1810,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         const isSameWithAmmo =
           fighter.equippedWeapon === w.weaponType &&
           fighter.ammo >= Math.ceil(wData.magSize * 0.5);
-        if (!isSameWithAmmo && (fighter.fsm === PlayerFSMState.Crouch || fighter.equippedWeapon === WeaponType.Fists)) {
+        const curWpnData = getWeapon(fighter.equippedWeapon);
+        const isUnarmedOrEmpty =
+          fighter.equippedWeapon === WeaponType.Fists ||
+          (curWpnData.category === 'Firearm' && fighter.ammo <= 0);
+        const isFirearmUpgrade =
+          wData.category === 'Firearm' &&
+          curWpnData.category !== 'Firearm';
+        if (!isSameWithAmmo && (isUnarmedOrEmpty || isFirearmUpgrade || fighter.fsm === PlayerFSMState.Crouch || wantsSwapPressed)) {
           mode = 'pickup';
         }
       }
@@ -1913,6 +1960,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     // Bot IA convencional (vsBot)
     fighter.equippedWeapon = w.weaponType;
     fighter.ammo = w.ammo ?? wData.magSize;
+    fighter.aimFacingRight = fighter.facingRight;
+    fighter.aimAngle = 0;
+    fighter.isAiming = false;
     sounds.playPickup();
     equipWeaponState(fighter, w.weaponType, undefined);
 
@@ -2078,7 +2128,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           slot: idx + 1,
           faction,
           state,
-          ai: createBotFSMData(arch.aiType, difficulty as any),
+          ai: createBotFSMData(arch.aiType, difficulty as any, faction),
           grenades: createGrenadeInventory(
             GRENADE_MAX_CAPACITY,
             GrenadeType.Frag,
@@ -2257,7 +2307,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           slotConfig: slotCfg,
           faction,
           state,
-          ai: createBotFSMData(arch.aiType, slotCfg.difficulty),
+          ai: createBotFSMData(arch.aiType, slotCfg.difficulty, faction),
           grenades: createGrenadeInventory(
             GRENADE_MAX_CAPACITY,
             GrenadeType.Frag,
@@ -2534,9 +2584,38 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     setHudState((prev) => ({
       ...prev,
       fighters: initialFighters,
+      roundSummary: null,
+      matchSummary: null,
+      playerStreak: 0,
+      playerRoundDamage: 0,
+      killfeed: [],
     }));
 
+    metricsRef.current.resetMatch();
+    metricsRef.current.registerFighter({
+      id: p1.id,
+      name: p1.name,
+      color: p1Color,
+      faction: effectiveP1Faction,
+      isPlayer: true,
+      roundsWon: 0,
+    });
+    for (const b of initialBots) {
+      metricsRef.current.registerFighter({
+        id: b.state.id,
+        name: b.state.name,
+        color: b.color,
+        faction: b.faction,
+        isPlayer: false,
+        roundsWon: b.score,
+      });
+    }
+
     return () => {
+      if (roundAdvanceTimerRef.current !== null) {
+        window.clearTimeout(roundAdvanceTimerRef.current);
+        roundAdvanceTimerRef.current = null;
+      }
       sounds.stopWorldAmbient();
       stateRef.current = null;
     };
@@ -2560,10 +2639,16 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     const allSpawns = computeFighterSpawns(worldCfg, 1 + activeBotCount);
     const spawnP1 = allSpawns[0] || { x: 200, y: 460 };
 
+    if (roundAdvanceTimerRef.current !== null) {
+      window.clearTimeout(roundAdvanceTimerRef.current);
+      roundAdvanceTimerRef.current = null;
+    }
+
     if (isFullRematch) {
       s.p1Score = 0;
       s.botScore = 0;
       s.round = 1;
+      metricsRef.current.resetMatch();
       setHudState((prev) => ({
         ...prev,
         p1Score: 0,
@@ -2571,7 +2656,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         round: 1,
         isMatchOver: false,
         matchWinner: '',
+        roundSummary: null,
+        matchSummary: null,
+        playerStreak: 0,
+        playerRoundDamage: 0,
+        killfeed: [],
       }));
+    } else {
+      metricsRef.current.resetRound();
     }
 
     const p1Label = gameMode === 'local1v1' ? `${pArch.name.toUpperCase()} (J1)` : pArch.name.toUpperCase();
@@ -2702,16 +2794,50 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         )
       ),
     ];
+    metricsRef.current.registerFighter({
+      id: s.p1.id,
+      name: s.p1.name,
+      color: p1Color,
+      faction: effectiveP1Faction,
+      isPlayer: true,
+      roundsWon: s.p1Score,
+    });
+    for (const b of s.bots) {
+      metricsRef.current.registerFighter({
+        id: b.state.id,
+        name: b.state.name,
+        color: b.color,
+        faction: b.faction,
+        isPlayer: false,
+        roundsWon: b.score,
+      });
+    }
+
     setHudState((prev) => ({
       ...prev,
       p1Score: s.p1Score,
       botScore: s.botScore,
       round: s.round,
       fighters: roundFighters,
+      roundSummary: null,
+      playerStreak: 0,
+      playerRoundDamage: 0,
+      killfeed: [],
     }));
 
     sounds.playRoundGong(true);
   }, [botFaction, playerFaction, createWorldHazards, botSlots, gameMode]);
+
+  const handleAdvanceNextRound = useCallback(() => {
+    if (roundAdvanceTimerRef.current !== null) {
+      window.clearTimeout(roundAdvanceTimerRef.current);
+      roundAdvanceTimerRef.current = null;
+    }
+    const s = stateRef.current;
+    if (!s || s.roundActive) return;
+    s.round++;
+    restartRound(false);
+  }, [restartRound]);
 
   // Manejador para equipar armas y consumibles en Modo Práctica
   const handleEquipPracticeWeapon = useCallback((weaponType: WeaponType) => {
@@ -3123,6 +3249,18 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           screenShake: 14,
         });
 
+        metricsRef.current.recordHit({
+          attackerId: shooterId,
+          victimId: target.id,
+          damage: hitRes.finalDamage,
+          isProjectile: false,
+          isMelee: false,
+          causedKnockdown: true,
+          causedDeath: hitRes.isDead,
+          weaponLabel: spawnFire ? 'FUEGO' : 'EXPLOSIÓN',
+          kind: spawnFire ? 'fire' : 'explosion',
+        });
+
         target.fireTicks = 180;
         target.isOnFire = true;
 
@@ -3454,16 +3592,42 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       } else {
         // Comprobar muerte por caída al vacío/agua (y > 580) o salud <= 0
         if (p1.isAlive && (p1.health <= 0 || p1.y > 580)) {
+          const ringOut = p1.y > 580 && p1.health > 0;
           p1.health = 0;
           p1.isAlive = false;
           PlayerFSM.tryTransition(p1, PlayerFSMState.Dead);
+          if (ringOut) {
+            metricsRef.current.recordHit({
+              attackerId: (p1.lastHitTicks ?? 999) < 240 ? p1.lastAttackerId : undefined,
+              victimId: p1.id,
+              damage: 0,
+              isProjectile: false,
+              isMelee: false,
+              causedKnockdown: false,
+              causedDeath: true,
+              weaponLabel: 'CAÍDA',
+            });
+          }
         }
         for (const inst of s.bots) {
           const b = inst.state;
           if (b.isAlive && (b.health <= 0 || b.y > 580)) {
+            const ringOut = b.y > 580 && b.health > 0;
             b.health = 0;
             b.isAlive = false;
             PlayerFSM.tryTransition(b, PlayerFSMState.Dead);
+            if (ringOut) {
+              metricsRef.current.recordHit({
+                attackerId: (b.lastHitTicks ?? 999) < 240 ? b.lastAttackerId : undefined,
+                victimId: b.id,
+                damage: 0,
+                isProjectile: false,
+                isMelee: false,
+                causedKnockdown: false,
+                causedDeath: true,
+                weaponLabel: 'CAÍDA',
+              });
+            }
           }
         }
       }
@@ -3616,14 +3780,21 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         const winner = aliveFighters[0] || null;
         const p1Won = winner && winner.id === p1.id;
 
+        if (winner) {
+          metricsRef.current.recordRoundWin(winner.id);
+        }
+
+        let winnerColor = '#facc15';
         if (p1Won) {
           s.p1Score++;
           s.announcement = '¡JUGADOR 1 GANA!';
+          winnerColor = getPlayerFactionColor(s.p1Faction || playerFaction || BotFaction.Ninja);
           sounds.playRoundGong(true);
         } else if (winner) {
           const winningBot = s.bots.find((b) => b.state.id === winner.id);
           if (winningBot) {
             winningBot.score++;
+            winnerColor = winningBot.color;
           }
           s.announcement =
             gameMode === 'local1v1'
@@ -3638,10 +3809,17 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         }
         s.announcementTicks = 150;
 
+        const roundSnapshot = metricsRef.current.buildSummary('round', s.round, s.announcement, winnerColor);
         const maxBotScore = Math.max(0, ...s.bots.map((b) => b.score));
         const neededWins = Math.floor(maxRounds / 2) + 1;
         if (s.p1Score >= neededWins || maxBotScore >= neededWins) {
           const matchWon = s.p1Score > maxBotScore;
+          const matchHeadline = matchWon
+            ? '¡VICTORIA DEL JUGADOR 1!'
+            : gameMode === 'local1v1'
+            ? '¡VICTORIA DEL JUGADOR 2!'
+            : '¡EL BOT HA VENCIDO!';
+          const matchSummary = metricsRef.current.buildSummary('match', s.round, matchHeadline, winnerColor);
           setTimeout(() => {
             if (stateRef.current) {
               stateRef.current.announcement = matchWon
@@ -3654,21 +3832,30 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             setHudState((prev) => ({
               ...prev,
               isMatchOver: true,
-              matchWinner: matchWon
-                ? '¡VICTORIA DEL JUGADOR 1!'
-                : gameMode === 'local1v1'
-                ? '¡VICTORIA DEL JUGADOR 2!'
-                : '¡EL BOT HA VENCIDO!',
+              matchWinner: matchHeadline,
+              roundSummary: null,
+              matchSummary,
             }));
             if (onMatchComplete) onMatchComplete(matchWon);
-          }, 2000);
+          }, 1800);
         } else {
-          setTimeout(() => {
-            if (stateRef.current) {
-              s.round++;
+          setHudState((prev) => ({
+            ...prev,
+            p1Score: s.p1Score,
+            botScore: s.botScore,
+            roundSummary: roundSnapshot,
+          }));
+          if (roundAdvanceTimerRef.current !== null) {
+            window.clearTimeout(roundAdvanceTimerRef.current);
+          }
+          roundAdvanceTimerRef.current = window.setTimeout(() => {
+            roundAdvanceTimerRef.current = null;
+            const cur = stateRef.current;
+            if (cur && !cur.roundActive) {
+              cur.round++;
               restartRound(false);
             }
-          }, 2500);
+          }, 4200);
         }
       }
 
@@ -4787,6 +4974,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   addSparks(bot.x, bot.y - 10, '#e0f2fe', 22);
                   addSparks(bot.x, bot.y - 10, '#ffffff', 16);
                   CombatSystem.disarmPlayer(bot);
+                  metricsRef.current.recordDisarm(p1.id, bot.id);
                 }
 
                 const hitRes = CombatSystem.applyHit(bot, {
@@ -4799,6 +4987,16 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   causedKnockdown: isKnockdown,
                   attacker: p1,
                   weaponType: p1.equippedWeapon,
+                });
+                metricsRef.current.recordHit({
+                  attackerId: p1.id,
+                  victimId: bot.id,
+                  damage: hitRes.finalDamage,
+                  isProjectile: false,
+                  isMelee: true,
+                  causedKnockdown: hitRes.causedKnockdown,
+                  causedDeath: hitRes.isDead,
+                  weaponLabel: formatWeaponKillLabel(p1.equippedWeapon),
                 });
 
                 s.screenShake = hitRes.screenShake;
@@ -5613,6 +5811,16 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   attacker: p1,
                   weaponType: p1.equippedWeapon || WeaponType.Fists,
                   screenShake: shake,
+                });
+                metricsRef.current.recordHit({
+                  attackerId: p1.id,
+                  victimId: bot.id,
+                  damage: hitRes.finalDamage,
+                  isProjectile: false,
+                  isMelee: true,
+                  causedKnockdown: hitRes.causedKnockdown,
+                  causedDeath: hitRes.isDead,
+                  weaponLabel: formatWeaponKillLabel(p1.equippedWeapon || WeaponType.Fists),
                 });
                 s.screenShake = hitRes.screenShake;
                 s.hitStopTicks = hitRes.hitStop;
@@ -7225,13 +7433,30 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           // P-D1: Selección y fijación de objetivo dinámico por bot (reevalúa cada 30 ticks)
           const target = pickTarget(inst, allFighters) || p1;
 
+          const curWpnData = getWeapon(bot.equippedWeapon);
+          const botHasLoadedGun =
+            bot.equippedWeapon !== WeaponType.Fists &&
+            curWpnData.category === 'Firearm' &&
+            bot.ammo > 0;
+
           let nearestWpnDist = 9999;
           let nearestWpnPos: { x: number; y: number } | null = null;
+          let nearestWpnType: WeaponType | null = null;
           for (const w of s.worldWeapons) {
+            if ((w.pickupCooldownTicks ?? 0) > 0) continue;
+            const wCfg = getWeapon(w.weaponType);
+            // Si el bot ya tiene arma de fuego cargada, solo busca recargar la misma arma si le falta munición
+            if (botHasLoadedGun) {
+              const isSameRefill =
+                w.weaponType === bot.equippedWeapon && bot.ammo < Math.ceil(curWpnData.magSize * 0.5);
+              if (!isSameRefill) continue;
+            } else if (bot.equippedWeapon !== WeaponType.Fists && curWpnData.category === 'Melee') {
+              // Si ya tiene arma cuerpo a cuerpo, solo se desvía a recoger armas de fuego (si su arquetipo las usa)
+              if (wCfg.category !== 'Firearm' || inst.ai.profile.firearmAffinity <= 0) continue;
+            }
+
             const dy = w.y - bot.y;
             const dx = Math.abs(w.x - bot.x);
-            // Si el arma está a más de 170px por encima directamente en la vertical,
-            // no es alcanzable de un solo salto directo sin plataforma previa
             if (dy < -170 && dx < 60) {
               continue;
             }
@@ -7239,29 +7464,51 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             if (d < nearestWpnDist) {
               nearestWpnDist = d;
               nearestWpnPos = { x: w.x, y: w.y };
+              nearestWpnType = w.weaponType;
             }
           }
 
-          // P-D1: Esquivar proyectiles cuenta los de cualquier luchador distinto del bot
+          // P-D1: Esquivar solo proyectiles con vector de velocidad dirigido hacia el bot
           let projIncoming = false;
           for (const pr of s.projectiles) {
-            if (pr.shooterId !== bot.id && Math.hypot(pr.x - bot.x, pr.y - bot.y) < 160) {
+            if (pr.shooterId !== bot.id && isProjectileThreatening(bot, pr)) {
               projIncoming = true;
               break;
             }
           }
 
-          const aiState = BotAI.evaluate(bot, inst.ai, target, projIncoming, nearestWpnDist);
+          const aiState = BotAI.evaluate(bot, inst.ai, target, projIncoming, nearestWpnDist, {
+            platforms: s.platforms,
+            nearestWeaponType: nearestWpnType,
+          });
           let botInput = inst.quiet
-            ? { moveX: 0, jump: false, crouch: false, melee: false, fire: false }
-            : BotAI.computeInput(bot, inst.ai, target, aiState, nearestWpnPos);
+            ? {
+                moveX: 0,
+                jump: false,
+                crouch: false,
+                melee: false,
+                fire: false,
+                aimFacingRight: target ? target.x >= bot.x : bot.facingRight,
+                aimAngle: 0,
+                throwGrenade: false,
+              }
+            : BotAI.computeInput(bot, inst.ai, target, aiState, nearestWpnPos, s.platforms);
 
           // Control y FSM Adaptativa del Dummy en MODO PRÁCTICA (Gimnasio)
           if (gameMode === 'practice') {
             const pMode = practiceBotModeRef.current;
             if (pMode === 'quiet') {
               // Bot Quieto: inmóvil, orientado al jugador para medir daño
-              botInput = { moveX: 0, jump: false, crouch: false, melee: false, fire: false };
+              botInput = {
+                moveX: 0,
+                jump: false,
+                crouch: false,
+                melee: false,
+                fire: false,
+                aimFacingRight: p1.x >= bot.x,
+                aimAngle: 0,
+                throwGrenade: false,
+              };
               bot.facingRight = p1.x >= bot.x;
             } else if (pMode === 'adaptive') {
               // FSM de Entrenamiento Adaptativo de 3 fases:
@@ -7271,21 +7518,57 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               if (fTick < 200) {
                 // Fase 1: Muestra cómo moverse (camina ida y vuelta entre 520 y 720)
                 const moveDir = bot.x > 700 ? -0.7 : bot.x < 520 ? 0.7 : (bot.facingRight ? 0.7 : -0.7);
-                botInput = { moveX: moveDir, jump: false, crouch: false, melee: false, fire: false };
+                botInput = {
+                  moveX: moveDir,
+                  jump: false,
+                  crouch: false,
+                  melee: false,
+                  fire: false,
+                  aimFacingRight: moveDir > 0,
+                  aimAngle: 0,
+                  throwGrenade: false,
+                };
                 bot.facingRight = moveDir > 0;
               } else if (fTick < 400) {
                 // Fase 2: Se deja golpear (quieto frente al jugador recibiendo daño sin morir)
-                botInput = { moveX: 0, jump: false, crouch: false, melee: false, fire: false };
+                botInput = {
+                  moveX: 0,
+                  jump: false,
+                  crouch: false,
+                  melee: false,
+                  fire: false,
+                  aimFacingRight: p1.x >= bot.x,
+                  aimAngle: 0,
+                  throwGrenade: false,
+                };
                 bot.facingRight = p1.x >= bot.x;
               } else {
                 // Fase 3: Combos lentos telegrafiados para aprender a rodar y esquivar
                 const distToP1 = Math.abs(p1.x - bot.x);
                 bot.facingRight = p1.x >= bot.x;
                 if (distToP1 > 48) {
-                  botInput = { moveX: bot.facingRight ? 0.6 : -0.6, jump: false, crouch: false, melee: false, fire: false };
+                  botInput = {
+                    moveX: bot.facingRight ? 0.6 : -0.6,
+                    jump: false,
+                    crouch: false,
+                    melee: false,
+                    fire: false,
+                    aimFacingRight: bot.facingRight,
+                    aimAngle: 0,
+                    throwGrenade: false,
+                  };
                 } else {
                   const shouldMelee = (fTick % 85 === 0) && bot.attackCooldown <= 0;
-                  botInput = { moveX: 0, jump: false, crouch: false, melee: shouldMelee, fire: false };
+                  botInput = {
+                    moveX: 0,
+                    jump: false,
+                    crouch: false,
+                    melee: shouldMelee,
+                    fire: false,
+                    aimFacingRight: bot.facingRight,
+                    aimAngle: 0,
+                    throwGrenade: false,
+                  };
                   if (shouldMelee) {
                     bot.attackCooldown = 60;
                     s.floatingTexts.push({
@@ -7346,10 +7629,48 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             }
           }
 
+          // Sincronizar puntería en 2 ejes del bot (fix crítico: evita disparar hacia atrás)
+          bot.aimFacingRight = botInput.aimFacingRight;
+          bot.aimAngle = botInput.aimAngle;
+          const botHoldingFirearm =
+            bot.equippedWeapon !== WeaponType.Fists &&
+            getWeapon(bot.equippedWeapon).category === 'Firearm' &&
+            bot.ammo > 0;
+          bot.isAiming = Boolean(
+            !inst.quiet &&
+              target &&
+              target.isAlive &&
+              botHoldingFirearm &&
+              (aiState === BotAIState.Strafe || aiState === BotAIState.Cover || botInput.fire)
+          );
+
+          // Manejo táctico de agacharse / rodar (esquiva real y recogida en el suelo)
+          if (
+            botInput.crouch &&
+            bot.onGround &&
+            bot.fsm !== PlayerFSMState.Roll &&
+            bot.fsm !== PlayerFSMState.KnockedDown &&
+            bot.fsm !== PlayerFSMState.GetUp &&
+            bot.fsm !== PlayerFSMState.Hitstun
+          ) {
+            if (aiState === BotAIState.Dodge && Math.abs(botInput.moveX) > 0.25) {
+              PlayerFSM.tryTransition(bot, PlayerFSMState.Roll);
+              bot.rollTicks = GameConstants.RollDurationTicks;
+              bot.invulnerabilityTicks = 16;
+              bot.facingRight = botInput.moveX > 0;
+              sounds.playRoll();
+            } else if (bot.fsm !== PlayerFSMState.MeleeAttack) {
+              PlayerFSM.tryTransition(bot, PlayerFSMState.Crouch);
+            }
+          } else if (!botInput.crouch && bot.fsm === PlayerFSMState.Crouch) {
+            PlayerFSM.tryTransition(bot, PlayerFSMState.Idle);
+          }
+
           const botSpeed = GameConstants.RunSpeed * bot.speedModifier;
           if (
             Math.abs(botInput.moveX) > 0.05 &&
             bot.fsm !== PlayerFSMState.Roll &&
+            bot.fsm !== PlayerFSMState.Crouch &&
             bot.fsm !== PlayerFSMState.KnockedDown &&
             bot.fsm !== PlayerFSMState.GetUp &&
             bot.fsm !== PlayerFSMState.Hitstun
@@ -7365,11 +7686,20 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             }
           }
 
-          // Lote 10 - Parte 3: En Attack y Strafe, orientar al bot hacia su target (|dx| >= 2)
-          if (target && (aiState === BotAIState.Attack || aiState === BotAIState.Strafe)) {
+          // En Attack, Strafe, Cover o disparo activo, orientar siempre hacia el objetivo
+          if (
+            target &&
+            (aiState === BotAIState.Attack ||
+              aiState === BotAIState.Strafe ||
+              aiState === BotAIState.Cover ||
+              botInput.fire ||
+              botInput.melee ||
+              botInput.throwGrenade)
+          ) {
             const dx = target.x - bot.x;
             if (Math.abs(dx) >= 2) {
-              bot.facingRight = dx >= 0;
+              bot.aimFacingRight = dx >= 0;
+              bot.facingRight = bot.aimFacingRight;
             }
           }
 
@@ -7413,7 +7743,20 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             if (bot.grappleTicks >= 25) {
               sounds.playThrow();
               const throwDirX = target.x > 480 ? -1 : 1;
+              const prevAlive = target.isAlive;
               const throwHit = CombatSystem.resolveThrow(bot, target, throwDirX, true);
+              if (throwHit.didHit) {
+                metricsRef.current.recordHit({
+                  attackerId: bot.id,
+                  victimId: target.id,
+                  damage: throwHit.damageDealt,
+                  isProjectile: false,
+                  isMelee: true,
+                  causedKnockdown: throwHit.causedKnockdown,
+                  causedDeath: prevAlive && !target.isAlive,
+                  weaponLabel: 'AGARRE',
+                });
+              }
 
               bot.isGrappling = false;
               bot.grabbedTargetId = null;
@@ -7478,8 +7821,19 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               addSparks(bot.x, bot.y + 16, isBladeBot ? '#e0f2fe' : '#94a3b8', 14);
 
               if (isBladeBot) {
+                const prevAlive = target.isAlive;
                 const slideHit = CombatSystem.resolveBladeDashSlash(bot, target);
                 if (slideHit.didHit) {
+                  metricsRef.current.recordHit({
+                    attackerId: bot.id,
+                    victimId: target.id,
+                    damage: slideHit.damageDealt,
+                    isProjectile: false,
+                    isMelee: true,
+                    causedKnockdown: slideHit.causedKnockdown,
+                    causedDeath: prevAlive && !target.isAlive,
+                    weaponLabel: formatWeaponKillLabel(bot.equippedWeapon),
+                  });
                   sounds.playBladeHit();
                   s.screenShake = 9;
                   addSparks(target.x, target.y + 12, '#ef4444', 18);
@@ -7494,8 +7848,19 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   });
                 }
               } else {
+                const prevAlive = target.isAlive;
                 const slideHit = CombatSystem.resolveSlideTackle(bot, target);
                 if (slideHit.didHit) {
+                  metricsRef.current.recordHit({
+                    attackerId: bot.id,
+                    victimId: target.id,
+                    damage: slideHit.damageDealt,
+                    isProjectile: false,
+                    isMelee: true,
+                    causedKnockdown: slideHit.causedKnockdown,
+                    causedDeath: prevAlive && !target.isAlive,
+                    weaponLabel: 'BARRIDA',
+                  });
                   sounds.playHit();
                   s.screenShake = 8;
                   addSparks(target.x, target.y + 12, '#ef4444', 16);
@@ -7528,9 +7893,20 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               s.screenShake = 14;
 
               if (isBladeBot) {
+                const prevAlive = target.isAlive;
                 const smashHit = CombatSystem.resolveBladeHeavySlash(bot, target, chargeRatio);
                 inst.ai.currentComboPause = inst.ai.comboPauseTicks;
                 if (smashHit.didHit) {
+                  metricsRef.current.recordHit({
+                    attackerId: bot.id,
+                    victimId: target.id,
+                    damage: smashHit.damageDealt,
+                    isProjectile: false,
+                    isMelee: true,
+                    causedKnockdown: smashHit.causedKnockdown,
+                    causedDeath: prevAlive && !target.isAlive,
+                    weaponLabel: formatWeaponKillLabel(bot.equippedWeapon),
+                  });
                   sounds.playBladeHit();
                   addSparks(target.x, target.y, '#e0f2fe', 26);
                   addSparks(target.x, target.y, '#ef4444', 18);
@@ -7544,9 +7920,20 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   });
                 }
               } else {
+                const prevAlive = target.isAlive;
                 const smashHit = CombatSystem.resolveHeavySmash(bot, target, chargeRatio);
                 inst.ai.currentComboPause = inst.ai.comboPauseTicks;
                 if (smashHit.didHit) {
+                  metricsRef.current.recordHit({
+                    attackerId: bot.id,
+                    victimId: target.id,
+                    damage: smashHit.damageDealt,
+                    isProjectile: false,
+                    isMelee: true,
+                    causedKnockdown: smashHit.causedKnockdown,
+                    causedDeath: prevAlive && !target.isAlive,
+                    weaponLabel: formatWeaponKillLabel(bot.equippedWeapon),
+                  });
                   sounds.playHit();
                   addSparks(target.x, target.y, '#f59e0b', 24);
                   addSparks(target.x, target.y, '#ef4444', 16);
@@ -7582,8 +7969,19 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                     life: 25,
                   });
                 } else {
+                  const prevAlive = target.isAlive;
                   const hit = CombatSystem.resolveBladeMelee(bot, target);
                   if (hit.didHit) {
+                    metricsRef.current.recordHit({
+                      attackerId: bot.id,
+                      victimId: target.id,
+                      damage: hit.damageDealt,
+                      isProjectile: false,
+                      isMelee: true,
+                      causedKnockdown: hit.causedKnockdown,
+                      causedDeath: prevAlive && !target.isAlive,
+                      weaponLabel: formatWeaponKillLabel(bot.equippedWeapon),
+                    });
                     sounds.playBladeHit();
                     addSparks(target.x, target.y, '#e0f2fe', 18);
                     addSparks(target.x, target.y, '#ef4444', 14);
@@ -7611,8 +8009,19 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                     life: 25,
                   });
                 } else {
+                  const prevAlive = target.isAlive;
                   const hit = CombatSystem.resolveMelee(bot, target);
                   if (hit.didHit) {
+                    metricsRef.current.recordHit({
+                      attackerId: bot.id,
+                      victimId: target.id,
+                      damage: hit.damageDealt,
+                      isProjectile: false,
+                      isMelee: true,
+                      causedKnockdown: hit.causedKnockdown,
+                      causedDeath: prevAlive && !target.isAlive,
+                      weaponLabel: formatWeaponKillLabel(bot.equippedWeapon),
+                    });
                     sounds.playHit();
                     addSparks(target.x, target.y, '#ef4444', 12);
                     s.screenShake = bot.comboStep === 2 ? 8 : 5;
@@ -7657,13 +8066,15 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             }
           }
 
-          // Bot Disparo
+          // Bot Disparo dirigido con puntería de 2 ejes y verificación estricta de objetivo/LOS
           if (
             botInput.fire &&
             bot.attackCooldown <= 0 &&
             bot.equippedWeapon !== WeaponType.Fists &&
             bot.ammo > 0 &&
-            bot.fsm !== PlayerFSMState.Roll
+            bot.fsm !== PlayerFSMState.Roll &&
+            target &&
+            target.isAlive
           ) {
             const wpn = getWeapon(bot.equippedWeapon);
             if (wpn.category === 'Firearm') {
@@ -7672,39 +8083,60 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               PlayerFSM.tryTransition(bot, PlayerFSMState.RangedFire);
               sounds.playGunshot(wpn.type.toLowerCase());
 
-              // Lote 10 - Parte 3: En Strafe y disparo, proyectiles salen hacia el objetivo
-              let dir = bot.facingRight ? 1 : -1;
-              if (target && Math.abs(target.x - bot.x) >= 2) {
-                dir = target.x >= bot.x ? 1 : -1;
-                bot.facingRight = dir > 0;
+              const dxToTarget = target.x - bot.x;
+              if (Math.abs(dxToTarget) >= 2) {
+                bot.aimFacingRight = dxToTarget >= 0;
+                bot.facingRight = bot.aimFacingRight;
+              } else {
+                bot.aimFacingRight = botInput.aimFacingRight;
+                bot.facingRight = bot.aimFacingRight;
               }
+              bot.aimAngle = botInput.aimAngle;
+              bot.isAiming = true;
+
+              if (isPistolWeapon(wpn.type)) {
+                bot.isPistolShooting = true;
+                bot.pistolAnimFrame = 0;
+                bot.pistolAnimTimer = 0;
+              } else if (isRifleWeapon(wpn.type)) {
+                bot.isRifleShooting = true;
+                bot.rifleAnimFrame = 0;
+                bot.rifleAnimTimer = 0;
+              }
+
+              const dir = bot.aimFacingRight ? 1 : -1;
               const muzzleX = bot.x + dir * 28;
               const muzzleY = bot.y - 6;
               emitWeaponFire(bot, muzzleX, muzzleY, undefined, '#f87171');
             }
           }
 
-          // Uso táctico de granadas por parte de la IA rival
+          // Uso táctico de granadas controlado por el perfil del arquetipo en BotAI
           if (
+            botInput.throwGrenade &&
             bot.attackCooldown <= 0 &&
-            targetDist >= 130 &&
-            targetDist <= 380 &&
             bot.fsm !== PlayerFSMState.Roll &&
             bot.fsm !== PlayerFSMState.KnockedDown &&
-            Math.random() < 0.03
+            target &&
+            target.isAlive
           ) {
             const thrownType = consumeGrenade(inst.grenades);
             if (thrownType) {
               bot.attackCooldown = 55;
               sounds.playGunshot('grenade');
-              const dir = bot.facingRight ? 1 : -1;
+              const dir = target.x >= bot.x ? 1 : -1;
+              bot.facingRight = dir > 0;
+              bot.aimFacingRight = bot.facingRight;
               const gCfg = GRENADE_DATABASE[thrownType];
+              const throwDist = Math.min(380, Math.max(120, Math.abs(target.x - bot.x)));
+              const throwVx = dir * (250 + throwDist * 0.55) + bot.velocityX * 0.2;
+              const throwVy = -260 - Math.max(0, (bot.y - target.y) * 0.45);
               s.projectiles.push({
                 id: s.nextEntityId++,
                 x: bot.x + dir * 18,
                 y: bot.y - 12,
-                vx: dir * (360 + Math.random() * 80) + bot.velocityX * 0.3,
-                vy: -300 - Math.random() * 60,
+                vx: throwVx,
+                vy: throwVy,
                 damage: gCfg.damage * bot.damageDealtModifier,
                 onFireDuration: gCfg.burnDurationTicks || 0,
                 explosionRadius: gCfg.explosionRadius,
@@ -7827,6 +8259,31 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         if (b.slotCooldownTicks && b.slotCooldownTicks > 0) b.slotCooldownTicks--;
         if (b.weaponPickupAnimTicks && b.weaponPickupAnimTicks > 0) b.weaponPickupAnimTicks--;
         if (b.weaponGuardTicks && b.weaponGuardTicks > 0) b.weaponGuardTicks--;
+        // Avance breve de animación visual de retroceso para bots IA
+        if (!inst.controller) {
+          if (b.isPistolShooting) {
+            b.pistolAnimTimer = (b.pistolAnimTimer || 0) + 1;
+            if (b.pistolAnimTimer >= 3) {
+              b.pistolAnimTimer = 0;
+              b.pistolAnimFrame = (b.pistolAnimFrame || 0) + 1;
+              if (b.pistolAnimFrame >= 4) {
+                b.isPistolShooting = false;
+                b.pistolAnimFrame = 0;
+              }
+            }
+          }
+          if (b.isRifleShooting) {
+            b.rifleAnimTimer = (b.rifleAnimTimer || 0) + 1;
+            if (b.rifleAnimTimer >= 3) {
+              b.rifleAnimTimer = 0;
+              b.rifleAnimFrame = (b.rifleAnimFrame || 0) + 1;
+              if (b.rifleAnimFrame >= 4) {
+                b.isRifleShooting = false;
+                b.rifleAnimFrame = 0;
+              }
+            }
+          }
+        }
         discardEmptyFirearm(b, inst.controller);
         if (b.inventory) {
           if (b.inventory.activeSlot === 'handgun' && b.inventory.handgun) {
@@ -7836,7 +8293,21 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           }
         }
 
-        CombatSystem.tickFireDamage(b);
+        const prevBotAliveFire = b.isAlive;
+        const botFireDmg = CombatSystem.tickFireDamage(b);
+        if (botFireDmg > 0 && prevBotAliveFire && !b.isAlive) {
+          metricsRef.current.recordHit({
+            attackerId: (b.lastHitTicks ?? 999) < 300 ? b.lastAttackerId : undefined,
+            victimId: b.id,
+            damage: botFireDmg,
+            isProjectile: false,
+            isMelee: false,
+            causedKnockdown: false,
+            causedDeath: true,
+            weaponLabel: 'FUEGO',
+            kind: 'fire',
+          });
+        }
       }
 
       // ─────────────────────────────────────────────────────────
@@ -8365,6 +8836,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         if (!bState.isAlive) continue;
         const botWantsSwap =
           bState.fsm === PlayerFSMState.Crouch ||
+          inst.ai.currentState === BotAIState.Pickup ||
           (gameMode === 'local1v1' && isAnyPressed(keys, CONTROLS.LOCAL_1V1_P2.down));
         tryPickupNearestWorldWeapon(
           s,
@@ -8485,6 +8957,16 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 stunTicks: 16,
                 attacker,
                 weaponType: WeaponType.Baseball,
+              });
+              metricsRef.current.recordHit({
+                attackerId: pr.shooterId,
+                victimId: hitTarget.id,
+                damage: hitRes.finalDamage,
+                isProjectile: true,
+                isMelee: false,
+                causedKnockdown: hitRes.causedKnockdown,
+                causedDeath: hitRes.isDead,
+                weaponLabel: formatWeaponKillLabel(WeaponType.Baseball),
               });
               hitTarget.velocityX += pr.vx * 0.45;
               sounds.playPunch();
@@ -9077,6 +9559,17 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               screenShake: isFlameHit ? 2 : 5,
               weaponType: pr.weaponType,
             });
+            metricsRef.current.recordHit({
+              attackerId: pr.shooterId,
+              victimId: hitTarget.id,
+              damage: hitRes.finalDamage,
+              isProjectile: true,
+              isMelee: false,
+              causedKnockdown: hitRes.causedKnockdown,
+              causedDeath: hitRes.isDead,
+              weaponLabel: formatWeaponKillLabel(pr.weaponType),
+              kind: isFlameHit ? 'fire' : 'kill',
+            });
             hitTarget.fireTicks = Math.max(hitTarget.fireTicks, pr.onFireDuration);
             hitTarget.isOnFire = hitTarget.fireTicks > 0;
 
@@ -9243,6 +9736,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       s.keysJustPressed = {};
       s.mouseFireJust = false;
 
+      metricsRef.current.tickKillfeed();
+
       // Sincronizar HUD cada 3 frames
       if (s.worldTick % 3 === 0) {
         const currentP1Faction = s.p1Faction || p1.faction || playerFaction || BotFaction.Ninja;
@@ -9284,6 +9779,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           botScore: s.botScore,
           announcement: s.announcement,
           fighters: fightersData,
+          playerStreak: metricsRef.current.getFighterStreak(p1.id),
+          playerRoundDamage: metricsRef.current.getFighterDamage(p1.id),
+          killfeed: metricsRef.current.getKillfeed(),
         }));
       }
 
@@ -11789,6 +12287,25 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           style={{ imageRendering: 'pixelated' }}
         />
 
+        {/* Rachas discretas de combate y Killfeed compacto */}
+        <ArenaLiveOverlays
+          killfeed={hudState.killfeed}
+          playerStreak={hudState.playerStreak}
+          playerRoundDamage={hudState.playerRoundDamage}
+          visible={!isPaused && !hudState.isMatchOver && gameMode !== 'practice'}
+        />
+
+        {/* Marcador Post-Ronda con MVP y métricas por luchador */}
+        {hudState.roundSummary && !hudState.isMatchOver && !isPaused && (
+          <MatchScoreboard
+            mode="round"
+            summary={hudState.roundSummary}
+            p1Score={hudState.p1Score}
+            botScore={hudState.botScore}
+            onNextRound={handleAdvanceNextRound}
+          />
+        )}
+
         {/* Controles Táctiles PSP para Móvil (Joystick + Botonera △□○✕) */}
         {isMobile && !isPaused && !showPracticeArsenal && !hudState.isMatchOver && (
           <MobilePSPControls onVirtualKey={handleVirtualKey} />
@@ -12111,32 +12628,44 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           </div>
         )}
 
-        {/* Modal de Fin de Partida con Revancha (Estilo Retro) */}
+        {/* Modal de Fin de Partida con Marcador Acumulado, MVP y Revancha */}
         {hudState.isMatchOver && (
-          <div className="fixed inset-0 bg-black/90 flex flex-col items-center justify-center p-3 sm:p-6 gap-4 z-50 font-pixel">
-            <div className="border-2 border-white bg-black/95 p-4 sm:p-6 flex flex-col items-center gap-3 sm:gap-4 max-w-md w-full max-h-[90dvh] overflow-y-auto shadow-2xl">
-              <h2 className="text-2xl sm:text-3xl font-bold tracking-wider text-yellow-400 text-center leading-relaxed">
-                {hudState.matchWinner}
-              </h2>
-              <p className="text-neutral-300 text-xs text-center font-pixel">
-                MARCADOR FINAL: {hudState.p1Score} - {hudState.botScore}
-              </p>
-              <div className="flex flex-col sm:flex-row gap-3 mt-3 w-full">
-                <button
-                  onClick={() => restartRound(true)}
-                  className="flex-1 px-4 py-3 bg-yellow-400 hover:bg-yellow-300 text-black font-pixel text-[10px] border-2 border-white transition cursor-pointer active:translate-y-0.5"
-                >
-                  REVANCHA (R)
-                </button>
-                <button
-                  onClick={onExitToMenu}
-                  className="flex-1 px-4 py-3 bg-neutral-900 hover:bg-neutral-800 text-white font-pixel text-[10px] border-2 border-white transition cursor-pointer active:translate-y-0.5"
-                >
-                  MENÚ
-                </button>
+          hudState.matchSummary ? (
+            <MatchScoreboard
+              mode="match"
+              summary={hudState.matchSummary}
+              p1Score={hudState.p1Score}
+              botScore={hudState.botScore}
+              matchHeadline={hudState.matchWinner}
+              onRematch={() => restartRound(true)}
+              onExitToMenu={onExitToMenu}
+            />
+          ) : (
+            <div className="fixed inset-0 bg-black/90 flex flex-col items-center justify-center p-3 sm:p-6 gap-4 z-50 font-pixel">
+              <div className="border-2 border-white bg-black/95 p-4 sm:p-6 flex flex-col items-center gap-3 sm:gap-4 max-w-md w-full max-h-[90dvh] overflow-y-auto shadow-2xl">
+                <h2 className="text-2xl sm:text-3xl font-bold tracking-wider text-yellow-400 text-center leading-relaxed">
+                  {hudState.matchWinner}
+                </h2>
+                <p className="text-neutral-300 text-xs text-center font-pixel tabular-nums">
+                  MARCADOR FINAL: {hudState.p1Score} - {hudState.botScore}
+                </p>
+                <div className="flex flex-col sm:flex-row gap-3 mt-3 w-full">
+                  <button
+                    onClick={() => restartRound(true)}
+                    className="flex-1 px-4 py-3 bg-yellow-400 hover:bg-yellow-300 text-black font-pixel text-[10px] border-2 border-white transition cursor-pointer active:translate-y-0.5"
+                  >
+                    REVANCHA (R)
+                  </button>
+                  <button
+                    onClick={onExitToMenu}
+                    className="flex-1 px-4 py-3 bg-neutral-900 hover:bg-neutral-800 text-white font-pixel text-[10px] border-2 border-white transition cursor-pointer active:translate-y-0.5"
+                  >
+                    MENÚ
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
+          )
         )}
       </div>
     </div>

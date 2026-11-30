@@ -1,0 +1,659 @@
+// =============================================================
+// BotTactics.ts — Percepción espacial, perfiles de los 15 arquetipos,
+// línea de visión, navegación vertical y puntería en 2 ejes
+// =============================================================
+
+import { BotFaction } from './BotData';
+import { PhysicsRect } from './PhysicsStep';
+import { PlayerState } from './PlayerState';
+import { WeaponDatabase, WeaponType, getWeapon, getWeaponBallisticType } from './WeaponData';
+
+export interface BotTacticalProfile {
+  faction: BotFaction;
+  styleLabel: string;
+  preferredMinDist: number;
+  preferredMaxDist: number;
+  meleeAffinity: number; // 0..1
+  firearmAffinity: number; // 0..1
+  burstShots: number;
+  burstPauseTicks: number;
+  coverTendency: number; // 0..1
+  flankJumpTendency: number; // 0..1
+  highGroundPreference: boolean;
+  slideTendency: number; // 0..1
+  grenadeTendency: number; // 0..1
+  dodgeMultiplier: number; // multiplicador sobre dodgeChance base
+  leadMultiplier: number; // predicción de movimiento del objetivo
+  fleeThresholdRatio: number; // ratio de vida para huir (0 = nunca huye)
+}
+
+export const BOT_TACTICAL_PROFILES: Record<BotFaction, BotTacticalProfile> = {
+  [BotFaction.Thug]: {
+    faction: BotFaction.Thug,
+    styleLabel: 'Oportunista',
+    preferredMinDist: 30,
+    preferredMaxDist: 260,
+    meleeAffinity: 0.72,
+    firearmAffinity: 0.65,
+    burstShots: 2,
+    burstPauseTicks: 24,
+    coverTendency: 0.25,
+    flankJumpTendency: 0.35,
+    highGroundPreference: false,
+    slideTendency: 0.25,
+    grenadeTendency: 0.3,
+    dodgeMultiplier: 0.85,
+    leadMultiplier: 0.4,
+    fleeThresholdRatio: 0.28,
+  },
+  [BotFaction.Punk]: {
+    faction: BotFaction.Punk,
+    styleLabel: 'Pendenciero',
+    preferredMinDist: 22,
+    preferredMaxDist: 210,
+    meleeAffinity: 0.9,
+    firearmAffinity: 0.5,
+    burstShots: 3,
+    burstPauseTicks: 18,
+    coverTendency: 0.1,
+    flankJumpTendency: 0.55,
+    highGroundPreference: false,
+    slideTendency: 0.65,
+    grenadeTendency: 0.4,
+    dodgeMultiplier: 0.95,
+    leadMultiplier: 0.35,
+    fleeThresholdRatio: 0.12,
+  },
+  [BotFaction.Biker]: {
+    faction: BotFaction.Biker,
+    styleLabel: 'Brawler Vampiro',
+    preferredMinDist: 20,
+    preferredMaxDist: 220,
+    meleeAffinity: 0.88,
+    firearmAffinity: 0.55,
+    burstShots: 3,
+    burstPauseTicks: 20,
+    coverTendency: 0.15,
+    flankJumpTendency: 0.45,
+    highGroundPreference: false,
+    slideTendency: 0.5,
+    grenadeTendency: 0.35,
+    dodgeMultiplier: 0.9,
+    leadMultiplier: 0.45,
+    fleeThresholdRatio: 0.08,
+  },
+  [BotFaction.Gangster]: {
+    faction: BotFaction.Gangster,
+    styleLabel: 'Ráfaga Móvil',
+    preferredMinDist: 140,
+    preferredMaxDist: 360,
+    meleeAffinity: 0.35,
+    firearmAffinity: 0.95,
+    burstShots: 4,
+    burstPauseTicks: 18,
+    coverTendency: 0.4,
+    flankJumpTendency: 0.5,
+    highGroundPreference: false,
+    slideTendency: 0.35,
+    grenadeTendency: 0.55,
+    dodgeMultiplier: 1.0,
+    leadMultiplier: 0.65,
+    fleeThresholdRatio: 0.2,
+  },
+  [BotFaction.Police]: {
+    faction: BotFaction.Police,
+    styleLabel: 'Táctico Reglamentario',
+    preferredMinDist: 165,
+    preferredMaxDist: 390,
+    meleeAffinity: 0.3,
+    firearmAffinity: 0.95,
+    burstShots: 2,
+    burstPauseTicks: 22,
+    coverTendency: 0.72,
+    flankJumpTendency: 0.35,
+    highGroundPreference: false,
+    slideTendency: 0.2,
+    grenadeTendency: 0.35,
+    dodgeMultiplier: 1.05,
+    leadMultiplier: 0.72,
+    fleeThresholdRatio: 0.18,
+  },
+  [BotFaction.MetroCop]: {
+    faction: BotFaction.MetroCop,
+    styleLabel: 'Asalto Antidisturbios',
+    preferredMinDist: 85,
+    preferredMaxDist: 235,
+    meleeAffinity: 0.45,
+    firearmAffinity: 0.95,
+    burstShots: 2,
+    burstPauseTicks: 26,
+    coverTendency: 0.65,
+    flankJumpTendency: 0.4,
+    highGroundPreference: false,
+    slideTendency: 0.45,
+    grenadeTendency: 0.45,
+    dodgeMultiplier: 1.0,
+    leadMultiplier: 0.65,
+    fleeThresholdRatio: 0.12,
+  },
+  [BotFaction.Mutant]: {
+    faction: BotFaction.Mutant,
+    styleLabel: 'Coloso Imparable',
+    preferredMinDist: 18,
+    preferredMaxDist: 140,
+    meleeAffinity: 0.96,
+    firearmAffinity: 0.25,
+    burstShots: 2,
+    burstPauseTicks: 28,
+    coverTendency: 0.0,
+    flankJumpTendency: 0.5,
+    highGroundPreference: false,
+    slideTendency: 0.3,
+    grenadeTendency: 0.1,
+    dodgeMultiplier: 0.4,
+    leadMultiplier: 0.2,
+    fleeThresholdRatio: 0.0,
+  },
+  [BotFaction.Zombie]: {
+    faction: BotFaction.Zombie,
+    styleLabel: 'Acechador Infecto',
+    preferredMinDist: 14,
+    preferredMaxDist: 65,
+    meleeAffinity: 1.0,
+    firearmAffinity: 0.0,
+    burstShots: 0,
+    burstPauseTicks: 30,
+    coverTendency: 0.0,
+    flankJumpTendency: 0.6,
+    highGroundPreference: false,
+    slideTendency: 0.1,
+    grenadeTendency: 0.0,
+    dodgeMultiplier: 0.15,
+    leadMultiplier: 0.0,
+    fleeThresholdRatio: 0.0,
+  },
+  [BotFaction.Soldier]: {
+    faction: BotFaction.Soldier,
+    styleLabel: 'Infantería Táctica',
+    preferredMinDist: 170,
+    preferredMaxDist: 440,
+    meleeAffinity: 0.35,
+    firearmAffinity: 1.0,
+    burstShots: 3,
+    burstPauseTicks: 16,
+    coverTendency: 0.78,
+    flankJumpTendency: 0.55,
+    highGroundPreference: true,
+    slideTendency: 0.4,
+    grenadeTendency: 0.75,
+    dodgeMultiplier: 1.15,
+    leadMultiplier: 0.85,
+    fleeThresholdRatio: 0.1,
+  },
+  [BotFaction.Agent]: {
+    faction: BotFaction.Agent,
+    styleLabel: 'Élite Evasiva',
+    preferredMinDist: 145,
+    preferredMaxDist: 380,
+    meleeAffinity: 0.5,
+    firearmAffinity: 0.98,
+    burstShots: 2,
+    burstPauseTicks: 14,
+    coverTendency: 0.55,
+    flankJumpTendency: 0.78,
+    highGroundPreference: false,
+    slideTendency: 0.7,
+    grenadeTendency: 0.5,
+    dodgeMultiplier: 1.45,
+    leadMultiplier: 0.92,
+    fleeThresholdRatio: 0.12,
+  },
+  [BotFaction.Assassin]: {
+    faction: BotFaction.Assassin,
+    styleLabel: 'Flanqueador Letal',
+    preferredMinDist: 18,
+    preferredMaxDist: 140,
+    meleeAffinity: 0.95,
+    firearmAffinity: 0.6,
+    burstShots: 2,
+    burstPauseTicks: 18,
+    coverTendency: 0.2,
+    flankJumpTendency: 0.88,
+    highGroundPreference: true,
+    slideTendency: 0.85,
+    grenadeTendency: 0.35,
+    dodgeMultiplier: 1.4,
+    leadMultiplier: 0.75,
+    fleeThresholdRatio: 0.08,
+  },
+  [BotFaction.Cowboy]: {
+    faction: BotFaction.Cowboy,
+    styleLabel: 'Duelista Preciso',
+    preferredMinDist: 185,
+    preferredMaxDist: 430,
+    meleeAffinity: 0.28,
+    firearmAffinity: 1.0,
+    burstShots: 1,
+    burstPauseTicks: 20,
+    coverTendency: 0.45,
+    flankJumpTendency: 0.45,
+    highGroundPreference: false,
+    slideTendency: 0.35,
+    grenadeTendency: 0.3,
+    dodgeMultiplier: 1.2,
+    leadMultiplier: 0.95,
+    fleeThresholdRatio: 0.1,
+  },
+  [BotFaction.Sniper]: {
+    faction: BotFaction.Sniper,
+    styleLabel: 'Tirador de Altura',
+    preferredMinDist: 280,
+    preferredMaxDist: 720,
+    meleeAffinity: 0.15,
+    firearmAffinity: 1.0,
+    burstShots: 1,
+    burstPauseTicks: 30,
+    coverTendency: 0.82,
+    flankJumpTendency: 0.65,
+    highGroundPreference: true,
+    slideTendency: 0.2,
+    grenadeTendency: 0.25,
+    dodgeMultiplier: 1.1,
+    leadMultiplier: 1.0,
+    fleeThresholdRatio: 0.2,
+  },
+  [BotFaction.Boss_Berserker]: {
+    faction: BotFaction.Boss_Berserker,
+    styleLabel: 'Jefe Implacable',
+    preferredMinDist: 16,
+    preferredMaxDist: 130,
+    meleeAffinity: 0.98,
+    firearmAffinity: 0.45,
+    burstShots: 3,
+    burstPauseTicks: 16,
+    coverTendency: 0.0,
+    flankJumpTendency: 0.75,
+    highGroundPreference: false,
+    slideTendency: 0.75,
+    grenadeTendency: 0.45,
+    dodgeMultiplier: 0.9,
+    leadMultiplier: 0.6,
+    fleeThresholdRatio: 0.0,
+  },
+  [BotFaction.Boss_Tank]: {
+    faction: BotFaction.Boss_Tank,
+    styleLabel: 'Artillería Pesada',
+    preferredMinDist: 165,
+    preferredMaxDist: 480,
+    meleeAffinity: 0.55,
+    firearmAffinity: 0.95,
+    burstShots: 2,
+    burstPauseTicks: 26,
+    coverTendency: 0.1,
+    flankJumpTendency: 0.25,
+    highGroundPreference: false,
+    slideTendency: 0.15,
+    grenadeTendency: 0.65,
+    dodgeMultiplier: 0.35,
+    leadMultiplier: 0.78,
+    fleeThresholdRatio: 0.0,
+  },
+  [BotFaction.Ninja]: {
+    faction: BotFaction.Ninja,
+    styleLabel: 'Sombra Ágil',
+    preferredMinDist: 24,
+    preferredMaxDist: 240,
+    meleeAffinity: 0.85,
+    firearmAffinity: 0.8,
+    burstShots: 2,
+    burstPauseTicks: 16,
+    coverTendency: 0.4,
+    flankJumpTendency: 0.82,
+    highGroundPreference: true,
+    slideTendency: 0.75,
+    grenadeTendency: 0.5,
+    dodgeMultiplier: 1.35,
+    leadMultiplier: 0.85,
+    fleeThresholdRatio: 0.1,
+  },
+  [BotFaction.Gymrat]: {
+    faction: BotFaction.Gymrat,
+    styleLabel: 'Fuerza Bruta',
+    preferredMinDist: 20,
+    preferredMaxDist: 180,
+    meleeAffinity: 0.9,
+    firearmAffinity: 0.6,
+    burstShots: 2,
+    burstPauseTicks: 22,
+    coverTendency: 0.15,
+    flankJumpTendency: 0.5,
+    highGroundPreference: false,
+    slideTendency: 0.6,
+    grenadeTendency: 0.4,
+    dodgeMultiplier: 0.9,
+    leadMultiplier: 0.55,
+    fleeThresholdRatio: 0.05,
+  },
+  [BotFaction.Santa]: {
+    faction: BotFaction.Santa,
+    styleLabel: 'Superviviente Pesado',
+    preferredMinDist: 130,
+    preferredMaxDist: 340,
+    meleeAffinity: 0.45,
+    firearmAffinity: 0.92,
+    burstShots: 2,
+    burstPauseTicks: 20,
+    coverTendency: 0.55,
+    flankJumpTendency: 0.4,
+    highGroundPreference: false,
+    slideTendency: 0.35,
+    grenadeTendency: 0.75,
+    dodgeMultiplier: 1.0,
+    leadMultiplier: 0.78,
+    fleeThresholdRatio: 0.1,
+  },
+};
+
+export function getBotTacticalProfile(faction?: BotFaction): BotTacticalProfile {
+  if (faction && BOT_TACTICAL_PROFILES[faction]) {
+    return BOT_TACTICAL_PROFILES[faction];
+  }
+  return BOT_TACTICAL_PROFILES[BotFaction.Thug];
+}
+
+export interface WeaponEffectiveRange {
+  minSafeDist: number;
+  optimalMin: number;
+  optimalMax: number;
+  maxFireDist: number;
+  isExplosive: boolean;
+  isFlame: boolean;
+  isShotgun: boolean;
+  isSniper: boolean;
+}
+
+export function getWeaponEffectiveRange(weaponType: WeaponType): WeaponEffectiveRange {
+  const w = WeaponDatabase[weaponType] || getWeapon(weaponType);
+  const ballistic = getWeaponBallisticType(weaponType);
+
+  if (ballistic === 'rocket' || ballistic === 'grenade_launcher') {
+    return {
+      minSafeDist: 145,
+      optimalMin: 180,
+      optimalMax: 520,
+      maxFireDist: 780,
+      isExplosive: true,
+      isFlame: false,
+      isShotgun: false,
+      isSniper: false,
+    };
+  }
+
+  if (ballistic === 'flame_stream') {
+    return {
+      minSafeDist: 20,
+      optimalMin: 45,
+      optimalMax: 185,
+      maxFireDist: 235,
+      isExplosive: false,
+      isFlame: true,
+      isShotgun: false,
+      isSniper: false,
+    };
+  }
+
+  if (ballistic === 'pellet_spread') {
+    return {
+      minSafeDist: 0,
+      optimalMin: 40,
+      optimalMax: 180,
+      maxFireDist: 265,
+      isExplosive: false,
+      isFlame: false,
+      isShotgun: true,
+      isSniper: false,
+    };
+  }
+
+  if (ballistic === 'sniper_pierce' || ballistic === 'laser_beam') {
+    return {
+      minSafeDist: 95,
+      optimalMin: 220,
+      optimalMax: 680,
+      maxFireDist: 920,
+      isExplosive: false,
+      isFlame: false,
+      isShotgun: false,
+      isSniper: true,
+    };
+  }
+
+  if (ballistic === 'arrow' || ballistic === 'flare') {
+    return {
+      minSafeDist: 45,
+      optimalMin: 110,
+      optimalMax: 420,
+      maxFireDist: 640,
+      isExplosive: false,
+      isFlame: false,
+      isShotgun: false,
+      isSniper: false,
+    };
+  }
+
+  // Pistolas, revólveres, subfusiles y rifles
+  const isRifleCat = (w?.projectileSpeed || 900) >= 1000 || (w?.magSize || 12) >= 20;
+  return {
+    minSafeDist: 0,
+    optimalMin: isRifleCat ? 140 : 95,
+    optimalMax: isRifleCat ? 460 : 340,
+    maxFireDist: isRifleCat ? 760 : 580,
+    isExplosive: false,
+    isFlame: false,
+    isShotgun: false,
+    isSniper: false,
+  };
+}
+
+/**
+ * Comprueba intersección entre segmento (x1,y1)->(x2,y2) y un rectángulo AABB (Liang-Barsky).
+ */
+export function segmentIntersectsRect(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  rx: number,
+  ry: number,
+  rw: number,
+  rh: number
+): boolean {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  let t0 = 0;
+  let t1 = 1;
+
+  const p = [-dx, dx, -dy, dy];
+  const q = [x1 - rx, rx + rw - x1, y1 - ry, ry + rh - y1];
+
+  for (let i = 0; i < 4; i++) {
+    if (p[i] === 0) {
+      if (q[i] < 0) return false;
+    } else {
+      const t = q[i] / p[i];
+      if (p[i] < 0) {
+        if (t > t1) return false;
+        if (t > t0) t0 = t;
+      } else {
+        if (t < t0) return false;
+        if (t < t1) t1 = t;
+      }
+    }
+  }
+  return t0 <= t1;
+}
+
+/**
+ * Evalúa si el bot tiene línea de visión libre contra plataformas sólidas (!isOneWay).
+ */
+export function hasLineOfSight(
+  fromX: number,
+  fromY: number,
+  toX: number,
+  toY: number,
+  platforms: PhysicsRect[]
+): boolean {
+  for (let i = 0; i < platforms.length; i++) {
+    const p = platforms[i];
+    if (p.isOneWay) continue;
+    // Ignorar bordes exteriores del suelo si ambos puntos están por encima
+    if (segmentIntersectsRect(fromX, fromY, toX, toY, p.x, p.y, p.w, p.h)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export interface BotAimSolution {
+  aimFacingRight: boolean;
+  aimAngle: number;
+  rawAngleToTarget: number;
+}
+
+/**
+ * Calcula orientación y ángulo de apunte realista en 2 ejes hacia el objetivo.
+ * Incluye predicción de movimiento por dificultad y compensación balística para proyectiles con gravedad.
+ */
+export function computeBotAim(
+  bot: Pick<PlayerState, 'x' | 'y' | 'facingRight' | 'aimFacingRight'>,
+  target: Pick<PlayerState, 'x' | 'y' | 'velocityX' | 'velocityY'>,
+  aimError: number,
+  leadFactor: number,
+  weaponType: WeaponType,
+  applyJitter: boolean = true
+): BotAimSolution {
+  const muzzleOriginY = bot.y - 6;
+  const targetCenterY = target.y - 4;
+
+  const rawDx = target.x - bot.x;
+  const aimFacingRight =
+    Math.abs(rawDx) >= 2 ? rawDx >= 0 : (bot.aimFacingRight ?? bot.facingRight);
+
+  const wData = WeaponDatabase[weaponType] || getWeapon(weaponType);
+  const projSpeed = Math.max(320, wData?.projectileSpeed || 850);
+  const dist = Math.hypot(rawDx, targetCenterY - muzzleOriginY);
+  const travelSec = Math.min(0.65, dist / projSpeed);
+
+  const predictedX = target.x + target.velocityX * travelSec * leadFactor;
+  const predictedY = targetCenterY + target.velocityY * travelSec * leadFactor * 0.45;
+
+  const predDx = predictedX - bot.x;
+  const effectiveFacingRight = Math.abs(rawDx) >= 10 ? aimFacingRight : (predDx >= 0);
+  const absDx = Math.max(14, Math.abs(predDx));
+
+  let dy = predictedY - muzzleOriginY;
+
+  // Compensación de caída balística para arco/lanzagranadas/bengala
+  const ballistic = getWeaponBallisticType(weaponType);
+  if (ballistic === 'grenade_launcher') {
+    dy -= 0.5 * 540 * travelSec * travelSec * 0.65;
+  } else if (ballistic === 'arrow') {
+    dy -= 0.5 * 340 * travelSec * travelSec * 0.55;
+  } else if (ballistic === 'flare') {
+    dy -= 0.5 * 220 * travelSec * travelSec * 0.55;
+  }
+
+  const rawAngle = Math.atan2(dy, absDx);
+  const jitter = applyJitter ? (Math.random() - 0.5) * 2 * aimError : 0;
+  const clampedAngle = Math.max(-1.32, Math.min(1.32, rawAngle + jitter));
+
+  return {
+    aimFacingRight: effectiveFacingRight,
+    aimAngle: clampedAngle,
+    rawAngleToTarget: Math.max(-1.32, Math.min(1.32, rawAngle)),
+  };
+}
+
+/**
+ * Encuentra un punto de salto sobre una plataforma intermedia para alcanzar un objetivo elevado.
+ */
+export function findPlatformStepToward(
+  botX: number,
+  botY: number,
+  goalX: number,
+  goalY: number,
+  platforms: PhysicsRect[]
+): { moveTargetX: number; shouldJump: boolean } {
+  const yDiff = goalY - botY;
+  // Si el objetivo está aproximadamente al mismo nivel o debajo, caminar directo
+  if (yDiff >= -35) {
+    return { moveTargetX: goalX, shouldJump: false };
+  }
+
+  // Buscar plataforma alcanzable de un salto por encima del bot (20..155 px arriba)
+  let bestPlat: PhysicsRect | null = null;
+  let bestScore = Infinity;
+
+  for (const p of platforms) {
+    if (p.w < 40) continue;
+    const heightAbove = botY - p.y;
+    if (heightAbove < 20 || heightAbove > 165) continue;
+
+    const clampedX = Math.max(p.x + 18, Math.min(p.x + p.w - 18, botX));
+    const distFromBot = Math.abs(clampedX - botX);
+    const distToGoal = Math.abs(clampedX - goalX);
+    const score = distFromBot * 1.1 + distToGoal * 0.55;
+    if (score < bestScore) {
+      bestScore = score;
+      bestPlat = p;
+    }
+  }
+
+  if (!bestPlat) {
+    return { moveTargetX: goalX, shouldJump: Math.abs(goalX - botX) < 160 };
+  }
+
+  // Punto de despegue óptimo sobre la plataforma elegida
+  const targetOnPlatX = Math.max(bestPlat.x + 20, Math.min(bestPlat.x + bestPlat.w - 20, goalX));
+  const distToTakeoff = Math.abs(targetOnPlatX - botX);
+
+  return {
+    moveTargetX: targetOnPlatX,
+    shouldJump: distToTakeoff < 95,
+  };
+}
+
+/**
+ * Evalúa si un proyectil activo representa una amenaza real hacia el hitbox del bot
+ * (se dirige hacia él y pasará cerca en los próximos ~0.5s).
+ */
+export function isProjectileThreatening(
+  bot: Pick<PlayerState, 'id' | 'x' | 'y'>,
+  proj: { shooterId: number; x: number; y: number; vx: number; vy: number; isGrenade?: boolean }
+): boolean {
+  if (proj.shooterId === bot.id) return false;
+  const relX = bot.x - proj.x;
+  const relY = bot.y - proj.y;
+  const dist = Math.hypot(relX, relY);
+
+  if (proj.isGrenade) {
+    return dist < 115;
+  }
+
+  if (dist > 220) return false;
+  const speedSq = proj.vx * proj.vx + proj.vy * proj.vy;
+  if (speedSq < 100) return dist < 60;
+
+  // Proyección del punto más cercano a lo largo del vector de velocidad
+  const dot = relX * proj.vx + relY * proj.vy;
+  if (dot <= 0) return false; // Se está alejando del bot
+
+  const tClosest = dot / speedSq;
+  if (tClosest > 0.55) return false; // Más de medio segundo de distancia
+
+  const closestX = proj.x + proj.vx * tClosest;
+  const closestY = proj.y + proj.vy * tClosest;
+  const perpDist = Math.hypot(bot.x - closestX, bot.y - closestY);
+
+  return perpDist < 42;
+}

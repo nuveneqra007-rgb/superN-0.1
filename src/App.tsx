@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { BotFaction, BotSlotConfig, getBotArchetype } from './game/BotData';
 import { LandingScreen } from './components/LandingScreen';
 import { ModeSelectScreen, GameMode } from './components/ModeSelectScreen';
@@ -11,19 +11,35 @@ import { MobileOrientationGuard } from './components/MobileOrientationGuard';
 export type Screen = 'landing' | 'mode' | 'select' | 'world' | 'arena';
 export type { GameMode };
 
+const isAutostartRequested = (): boolean => {
+  if (typeof window === 'undefined') return false;
+  return new URLSearchParams(window.location.search).get('autostart') === '1';
+};
+
 export const App: React.FC = () => {
-  const [screen, setScreen] = useState<Screen>('landing');
+  const autostart = isAutostartRequested();
+  const [screen, setScreen] = useState<Screen>(autostart ? 'arena' : 'landing');
   const [gameMode, setGameMode] = useState<GameMode>('vsBot');
   const [isTransitioning, setIsTransitioning] = useState<boolean>(false);
   const [showArsenal, setShowArsenal] = useState<boolean>(false);
 
   const [playerFaction, setPlayerFaction] = useState<BotFaction>(BotFaction.Ninja);
   const [botFaction, setBotFaction] = useState<BotFaction>(BotFaction.Thug);
-  const [botSlots, setBotSlots] = useState<BotSlotConfig[]>([
-    { faction: 'RANDOM', difficulty: 'normal', team: 'independent' },
-  ]);
+  const [botSlots, setBotSlots] = useState<BotSlotConfig[]>(
+    autostart
+      ? [{ faction: BotFaction.Soldier, difficulty: 'normal', team: 'independent' }]
+      : [{ faction: 'RANDOM', difficulty: 'normal', team: 'independent' }]
+  );
   const [rounds, setRounds] = useState<number>(5);
-  const [selectedWorldId, setSelectedWorldId] = useState<string | null>(null);
+  const [selectedWorldId, setSelectedWorldId] = useState<string | null>(autostart ? 'classic' : null);
+
+  useEffect(() => {
+    if (screen !== 'arena' || showArsenal) {
+      document.body.dataset.state = 'title';
+    } else if (!document.body.dataset.state || document.body.dataset.state === 'title') {
+      document.body.dataset.state = 'playing';
+    }
+  }, [screen, showArsenal]);
 
   const transitionTo = (nextScreen: Screen) => {
     setIsTransitioning(true);

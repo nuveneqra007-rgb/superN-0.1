@@ -207,6 +207,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({ onEnter }) => {
           {/* Botón "PLAY" pequeño amarillo estilo arcade justo debajo del logo */}
           <button
             type="button"
+            data-start="true"
             disabled={isFadingOut}
             onClick={handleEnter}
             onMouseEnter={() => {

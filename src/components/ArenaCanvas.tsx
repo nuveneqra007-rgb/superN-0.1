@@ -21,7 +21,16 @@ import { FighterBar, FighterBarData, FighterSlotInfo, SHOW_ENERGY_BAR } from './
 import { useMobileDevice } from '../hooks/useMobileDevice';
 import { MobilePSPControls } from './MobilePSPControls';
 import { getFighterSheetConfig, FighterSheetConfig, getCharacterDefByFaction, getUniformScaleConfig, UniformScaleAnchor, frameMetaData, getCharacterHandProfile } from '../game/CharacterData';
-import { renderEquippedWeaponIdle, renderWeaponAtHand } from '../game/WeaponRenderer';
+import { renderEquippedWeaponIdle, renderWeaponAtHand, renderWeaponWithKinematics } from '../game/WeaponRenderer';
+import {
+  clampAimAngle,
+  computeBowChargeMetrics,
+  computeWeaponKinematics,
+  computeWeaponMuzzleWorld,
+  getOneHandMeleeSwingAngle,
+  getThrowUpHandPose,
+  getTwoHandHeavySwingAngle,
+} from '../game/WeaponKinematics';
 import { fireWeaponProjectiles, FiredProjectileSpec } from '../game/WeaponFireSystem';
 import {
   GrenadeType,
@@ -943,6 +952,29 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   // SISTEMA MODULAR DE INVENTARIO Y EQUIPAMIENTO POR RANURAS (FASE F1)
   // ─────────────────────────────────────────────────────────────
 
+  const getFighterCharId = (fighter: PlayerState): 'ninja' | 'gymrat' | 'santaclo' => {
+    const f = (fighter.faction || '').toString().toLowerCase();
+    const n = (fighter.name || '').toUpperCase();
+    if (f === 'gymrat' || n.includes('GYMRAT')) return 'gymrat';
+    if (f === 'santaclo' || f === 'santa' || n.includes('SANTA')) return 'santaclo';
+    return 'ninja';
+  };
+
+  const getWeaponMaxDurability = (weaponType: WeaponType): number | undefined => {
+    switch (weaponType) {
+      case WeaponType.Bottle:
+        return 1;
+      case WeaponType.Chair:
+        return 3;
+      case WeaponType.CueStick:
+        return 5;
+      case WeaponType.Pipe:
+        return 10;
+      default:
+        return undefined;
+    }
+  };
+
   /**
    * Fija el estado de arma, animación del personaje y banderas del controlador según el arma.
    */
@@ -951,13 +983,36 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     type: WeaponType,
     controller?: PlayerController
   ): void => {
+    const prevWeapon = fighter.equippedWeapon;
     fighter.equippedWeapon = type;
     fighter.weaponPickupAnimTicks = type === WeaponType.Fists ? 0 : 6;
+    if (prevWeapon !== type) {
+      fighter.bowChargeTicks = 0;
+      fighter.isChargingBow = false;
+      fighter.bowChargeRatio = 0;
+      fighter.laserHeatTicks = 0;
+      fighter.laserOverheated = false;
+      const maxDur = getWeaponMaxDurability(type);
+      if (maxDur !== undefined) {
+        if (fighter.meleeDurabilityWeapon !== type) {
+          fighter.meleeDurability = maxDur;
+          fighter.meleeDurabilityWeapon = type;
+        }
+      } else {
+        fighter.meleeDurability = undefined;
+        fighter.meleeDurabilityWeapon = undefined;
+      }
+    }
+
     const isOneHand = isOneHandWeapon(type);
     const isThrowable = isThrowableWeapon(type);
     const isRifle = isRifleWeapon(type);
     const isTwoHand = isTwoHandWeapon(type);
     const isPistol = isPistolWeapon(type);
+
+    if (controller) {
+      controller.hasHeavyM60Equipped = type === WeaponType.M60;
+    }
 
     if (isOneHand) {
       fighter.characterState = 'arma_una_mano';
@@ -987,25 +1042,39 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   };
 
   /**
-   * Emite proyectiles, sonido diferenciado, chispas y retroceso usando WeaponFireSystem.
+   * Emite proyectiles desde la boca exacta rotada del arma usando computeWeaponMuzzleWorld,
+   * aplica sonido, chispas, retroceso visual de muñeca y retroceso físico calibrado.
    */
   const emitWeaponFire = (
     shooter: PlayerState,
-    muzzleX: number,
-    muzzleY: number,
+    _fallbackMuzzleX: number,
+    _fallbackMuzzleY: number,
     controller?: PlayerController,
     bulletColor?: string
   ): void => {
     const s = stateRef.current;
     if (!s) return;
     shooter.equipState = 'firing';
-    const dir: 1 | -1 = (shooter.aimFacingRight ?? shooter.facingRight) ? 1 : -1;
-    const aimAngle = shooter.aimAngle || 0;
-    const dx = muzzleX - shooter.x;
-    const dy = muzzleY - (shooter.y - 6);
-    const barrelDist = Math.max(20, Math.hypot(dx, dy));
-    const aimedMuzzleX = aimAngle !== 0 ? shooter.x + dir * Math.cos(aimAngle) * barrelDist : muzzleX;
-    const aimedMuzzleY = aimAngle !== 0 ? (shooter.y - 6) + Math.sin(aimAngle) * barrelDist : muzzleY;
+    const facingRight = shooter.aimFacingRight ?? shooter.facingRight;
+    const dir: 1 | -1 = facingRight ? 1 : -1;
+    const aimAngle = clampAimAngle(shooter.aimAngle || 0);
+    const isCrouching =
+      shooter.fsm === PlayerFSMState.Crouch || shooter.fsm === PlayerFSMState.CrouchSlide;
+
+    const muzzleWorld = computeWeaponMuzzleWorld({
+      x: shooter.x,
+      y: shooter.y,
+      facingRight,
+      aimAngle,
+      weaponType: shooter.equippedWeapon,
+      characterId: getFighterCharId(shooter),
+      characterName: shooter.name,
+      isCrouching,
+      bowChargeTicks: shooter.bowChargeTicks || 0,
+    });
+
+    const aimedMuzzleX = muzzleWorld.x;
+    const aimedMuzzleY = muzzleWorld.y;
 
     const res = fireWeaponProjectiles({
       weaponType: shooter.equippedWeapon,
@@ -1017,6 +1086,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       nextEntityId: () => s.nextEntityId++,
       bulletColor,
       aimAngle,
+      bowChargeTicks: shooter.bowChargeTicks || 0,
     });
 
     for (const proj of res.projectiles) {
@@ -1025,8 +1095,33 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     if (res.projectiles.length > 0) {
       metricsRef.current.recordShotFired(shooter.id, 1);
     }
-    addSparks(aimedMuzzleX, aimedMuzzleY, res.sparkColor, res.sparkCount);
+
+    const isStealth =
+      shooter.equippedWeapon === WeaponType.SilencedPistol ||
+      shooter.equippedWeapon === WeaponType.SilencedUzi ||
+      shooter.equippedWeapon === WeaponType.Bow;
+    if (!isStealth || res.sparkCount > 0) {
+      addSparks(aimedMuzzleX, aimedMuzzleY, res.sparkColor, res.sparkCount);
+    }
     s.screenShake = Math.max(s.screenShake, res.screenShake);
+
+    // Retroceso visual de la muñeca / arma en el renderizado IK
+    const recoilTicks = isPistolWeapon(shooter.equippedWeapon) ? 5 : 6;
+    shooter.visualRecoilMaxTicks = recoilTicks;
+    shooter.visualRecoilTicks = recoilTicks;
+
+    // TommyGun: elevación progresiva vertical de mira por ráfaga
+    if (shooter.equippedWeapon === WeaponType.TommyGun) {
+      shooter.aimAngle = clampAimAngle(aimAngle - 0.045);
+    }
+
+    // Revolver: patada horizontal física de ~5px hacia atrás
+    if (shooter.equippedWeapon === WeaponType.Revolver) {
+      shooter.x = Math.max(24, Math.min(936, shooter.x - dir * 5));
+      if (controller) {
+        controller.setPosition(shooter.x, shooter.y);
+      }
+    }
 
     if (res.recoilForce > 0) {
       const kickDir = -dir;
@@ -1035,6 +1130,22 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         controller.vx += kickDir * res.recoilForce * 0.45;
       }
     }
+  };
+
+  const triggerRemoteC4 = (
+    s: NonNullable<typeof stateRef.current>,
+    ownerId: number
+  ): boolean => {
+    let detonatedAny = false;
+    for (let i = s.projectiles.length - 1; i >= 0; i--) {
+      const pr = s.projectiles[i];
+      if (pr.isGrenade && pr.weaponType === WeaponType.C4 && pr.shooterId === ownerId) {
+        triggerGrenadeDetonation(s, pr);
+        s.projectiles.splice(i, 1);
+        detonatedAny = true;
+      }
+    }
+    return detonatedAny;
   };
 
   /**
@@ -1269,7 +1380,50 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     causedKnockdown?: boolean;
     isBlade?: boolean;
     floatingTextPrefix?: string;
+    allowZeroDamage?: boolean;
+    armorPierceRatio?: number;
+    guardBreak?: boolean;
   }
+
+  const consumeMeleeDurability = (
+    s: NonNullable<typeof stateRef.current>,
+    attacker: PlayerState,
+    controller?: PlayerController
+  ): void => {
+    const wType = attacker.equippedWeapon;
+    const maxUses = getWeaponMaxDurability(wType);
+    if (maxUses === undefined) return;
+
+    if (attacker.meleeDurabilityWeapon !== wType || attacker.meleeDurability === undefined) {
+      attacker.meleeDurability = maxUses;
+      attacker.meleeDurabilityWeapon = wType;
+    }
+
+    attacker.meleeDurability = Math.max(0, attacker.meleeDurability - 1);
+    if (attacker.meleeDurability <= 0) {
+      const wName = getWeapon(wType).name.toUpperCase();
+      if (wType === WeaponType.Bottle) {
+        sounds.playGlassBreak();
+        addSparks(attacker.x + (attacker.facingRight ? 20 : -20), attacker.y, '#bae6fd', 16);
+      } else {
+        sounds.playCrateBreak();
+        addSparks(attacker.x + (attacker.facingRight ? 20 : -20), attacker.y, '#fbbf24', 14);
+      }
+      if (attacker.inventory) {
+        attacker.inventory.melee = WeaponType.Fists;
+        attacker.inventory.activeSlot = 'melee';
+      }
+      equipWeaponState(attacker, WeaponType.Fists, controller);
+      s.floatingTexts.push({
+        id: s.nextEntityId++,
+        text: `¡${wName} ROTA!`,
+        x: attacker.x,
+        y: attacker.y - 38,
+        color: '#f59e0b',
+        life: 36,
+      });
+    }
+  };
 
   /**
    * Perfil de combate específico para armas cuerpo a cuerpo especiales (Motosierra,
@@ -1292,16 +1446,19 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     causedKnockdown: boolean;
     prefix: string;
     sparkColor: string;
+    allowZeroDamage?: boolean;
+    armorPierceRatio?: number;
+    guardBreak?: boolean;
   } => {
     const wpn = getWeapon(weaponType);
-    const dmgScale = isSanta ? 1.5 : 1.0;
+    const dmgScale = isSanta ? 1.35 : 1.0;
 
     switch (weaponType) {
       case WeaponType.Chainsaw:
         return {
           reachX: 78,
           reachY: 54,
-          baseDamage: 14 * dmgScale,
+          baseDamage: 18 * dmgScale,
           kbX: 110,
           kbY: -40,
           stunTicks: 14,
@@ -1315,7 +1472,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         return {
           reachX: 112,
           reachY: 64,
-          baseDamage: (wpn.damage || 22) * (isSanta ? 1.8 : 1.35),
+          baseDamage: (wpn.damage || 22) * (isSanta ? 1.5 : 1.15),
           kbX: 330,
           kbY: -120,
           stunTicks: 34,
@@ -1329,7 +1486,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         return {
           reachX: 104,
           reachY: 44,
-          baseDamage: (wpn.damage || 16) * (isGymrat ? 1.25 : 1.1),
+          baseDamage: (wpn.damage || 15) * (isGymrat ? 1.2 : 1.0),
           kbX: 240,
           kbY: -70,
           stunTicks: 28,
@@ -1343,7 +1500,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         return {
           reachX: 120,
           reachY: 66,
-          baseDamage: (wpn.damage || 22) * (isSanta ? 1.9 : 1.45),
+          baseDamage: (wpn.damage || 22) * (isSanta ? 1.5 : 1.2),
           kbX: 360,
           kbY: -140,
           stunTicks: 32,
@@ -1357,7 +1514,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         return {
           reachX: 106,
           reachY: 74,
-          baseDamage: (wpn.damage || 24) * (isSanta ? 1.9 : 1.5),
+          baseDamage: (wpn.damage || 24) * (isSanta ? 1.5 : 1.15),
           kbX: 370,
           kbY: -180,
           stunTicks: 38,
@@ -1369,26 +1526,139 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         };
       case WeaponType.Pillow:
         return {
-          reachX: 90,
+          reachX: 92,
           reachY: 60,
-          baseDamage: 6,
-          kbX: 470,
-          kbY: -225,
-          stunTicks: 30,
-          hitStop: 4,
-          screenShake: 14,
+          baseDamage: 0,
+          kbX: 520,
+          kbY: -235,
+          stunTicks: 32,
+          hitStop: 3,
+          screenShake: 12,
           causedKnockdown: true,
-          prefix: '¡ALMOHADAZO CÓSMICO! ',
+          prefix: '¡ALMOHADAZO! ',
           sparkColor: '#f8fafc',
+          allowZeroDamage: true,
+        };
+      case WeaponType.Axe:
+        return {
+          reachX: isSanta ? 112 : 96,
+          reachY: 70,
+          baseDamage: (wpn.damage || 28) * dmgScale,
+          kbX: 350,
+          kbY: -140,
+          stunTicks: 34,
+          hitStop: 6,
+          screenShake: 18,
+          causedKnockdown: true,
+          prefix: '¡HACHAZO ROMPE-GUARDIA! ',
+          sparkColor: '#ef4444',
+          guardBreak: true,
+        };
+      case WeaponType.Bat:
+        return {
+          reachX: isSanta ? 110 : 94,
+          reachY: 64,
+          baseDamage: (wpn.damage || 22) * dmgScale,
+          kbX: 430,
+          kbY: -195,
+          stunTicks: 34,
+          hitStop: 6,
+          screenShake: 17,
+          causedKnockdown: true,
+          prefix: '¡JONRÓN! ',
+          sparkColor: '#f59e0b',
+        };
+      case WeaponType.LeadPipe:
+        return {
+          reachX: isSanta ? 106 : 92,
+          reachY: 62,
+          baseDamage: (wpn.damage || 25) * dmgScale,
+          kbX: 320,
+          kbY: -120,
+          stunTicks: 30,
+          hitStop: 5,
+          screenShake: 15,
+          causedKnockdown: true,
+          prefix: '¡TUBO PERFORANTE! ',
+          sparkColor: '#94a3b8',
+          armorPierceRatio: 0.2,
+        };
+      case WeaponType.Hammer:
+        return {
+          reachX: isSanta ? 114 : 96,
+          reachY: 72,
+          baseDamage: (wpn.damage || 30) * dmgScale,
+          kbX: 380,
+          kbY: -175,
+          stunTicks: 45,
+          hitStop: 8,
+          screenShake: 22,
+          causedKnockdown: true,
+          prefix: '¡MARTILLAZO! ',
+          sparkColor: '#fbbf24',
+        };
+      case WeaponType.Bottle:
+        return {
+          reachX: 84,
+          reachY: 56,
+          baseDamage: (wpn.damage || 22) * dmgScale,
+          kbX: 250,
+          kbY: -90,
+          stunTicks: 26,
+          hitStop: 4,
+          screenShake: 13,
+          causedKnockdown: false,
+          prefix: '¡BOTELLAZO! ',
+          sparkColor: '#bae6fd',
+        };
+      case WeaponType.Teapot:
+        return {
+          reachX: 84,
+          reachY: 56,
+          baseDamage: (wpn.damage || 18) * dmgScale,
+          kbX: 220,
+          kbY: -80,
+          stunTicks: 24,
+          hitStop: 4,
+          screenShake: 11,
+          causedKnockdown: false,
+          prefix: '¡TÉ HIRVIENDO! ',
+          sparkColor: '#fb923c',
+        };
+      case WeaponType.Baton:
+        return {
+          reachX: 64,
+          reachY: 36,
+          baseDamage: (wpn.damage || 12) * dmgScale,
+          kbX: 165,
+          stunTicks: 15,
+          hitStop: 4,
+          screenShake: 7,
+          causedKnockdown: false,
+          prefix: '¡PORRAZO! ',
+          sparkColor: '#60a5fa',
+        };
+      case WeaponType.ShockBaton:
+        return {
+          reachX: 66,
+          reachY: 38,
+          baseDamage: (wpn.damage || 14) * dmgScale,
+          kbX: 185,
+          stunTicks: 30,
+          hitStop: 5,
+          screenShake: 11,
+          causedKnockdown: false,
+          prefix: '¡DESCARGA ELÉCTRICA! ',
+          sparkColor: '#38bdf8',
         };
       default:
         if (isTwoHand) {
           return {
             reachX: isSanta ? 114 : 98,
             reachY: isSanta ? 78 : 62,
-            baseDamage: (wpn.damage || 25) * (isSanta ? 2.2 : 1.6),
+            baseDamage: (wpn.damage || 25) * (isSanta ? 1.7 : 1.35),
             kbX: isSanta ? 390 : 340,
-            kbY: isSanta ? 220 : 150,
+            kbY: isSanta ? -220 : -150,
             stunTicks: isSanta ? 42 : 32,
             hitStop: isSanta ? 8 : 6,
             screenShake: isSanta ? 24 : 16,
@@ -1422,6 +1692,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     const allFighters = [s.p1, ...s.bots.map((b) => b.state)];
     const facingDir = attacker.facingRight ? 1 : -1;
     let didHitAny = false;
+    const hitTargets: PlayerState[] = [];
 
     for (const target of allFighters) {
       if (target.id === attacker.id || isSameTeam(attacker.id, target.id)) continue;
@@ -1452,27 +1723,52 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
       if (inReachX && inReachY) {
         didHitAny = true;
-        const soundProfile = getWeaponSoundProfile(attacker.equippedWeapon);
+        hitTargets.push(target);
+        const wType = attacker.equippedWeapon;
+        const soundProfile = getWeaponSoundProfile(wType);
         let extraDamage = 0;
         let extraStun = options.stunTicks ?? 24;
+        let prefix = options.floatingTextPrefix || '';
 
-        if (options.isBlade || soundProfile === 'knife' || soundProfile === 'blade_heavy') {
+        // Knife: 2x Backstab si el atacante golpea por la espalda del objetivo
+        const isBehindTarget =
+          attacker.facingRight === target.facingRight &&
+          ((attacker.facingRight && attacker.x < target.x) || (!attacker.facingRight && attacker.x > target.x));
+        const backstabMult = wType === WeaponType.Knife && isBehindTarget ? 2.0 : 1.0;
+        if (backstabMult > 1) {
+          prefix = '¡PUÑALADA POR LA ESPALDA! ';
+        }
+
+        if (wType === WeaponType.Pillow) {
+          sounds.playPunch();
+          for (let f = 0; f < 16; f++) {
+            s.particles.push({
+              x: target.x + (Math.random() - 0.5) * 18,
+              y: target.y - 6 + (Math.random() - 0.5) * 18,
+              vx: facingDir * (40 + Math.random() * 140) + (Math.random() - 0.5) * 60,
+              vy: -50 - Math.random() * 90,
+              life: 32,
+              maxLife: 32,
+              color: '#f8fafc',
+              size: 3.5,
+            });
+          }
+        } else if (options.isBlade || soundProfile === 'knife' || soundProfile === 'blade_heavy') {
           sounds.playBladeHit();
           addSparks(target.x, target.y, '#38bdf8', 22);
           addSparks(target.x, target.y, '#ffffff', 14);
         } else if (soundProfile === 'shock') {
           sounds.playShockHit();
-          extraStun = Math.max(extraStun, 42);
+          extraStun = Math.max(extraStun, 30);
+          target.paralysisTicks = Math.max(target.paralysisTicks || 0, 60);
           addSparks(target.x, target.y, '#38bdf8', 24);
           addSparks(target.x, target.y, '#e0f2fe', 12);
         } else if (soundProfile === 'chainsaw') {
           sounds.playChainsawAttack();
-          extraDamage = 4;
           addSparks(target.x, target.y, '#f97316', 26);
           addSparks(target.x, target.y, '#fde047', 14);
         } else if (soundProfile === 'glass') {
           sounds.playGlassBreak();
-          extraDamage = 4;
           addSparks(target.x, target.y, '#bae6fd', 18);
           addSparks(target.x, target.y, '#ffffff', 10);
         } else if (soundProfile === 'blunt_wood' || soundProfile === 'blunt_metal') {
@@ -1484,9 +1780,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           addSparks(target.x, target.y, '#fbbf24', 14);
         }
 
-        const finalDmg = (options.baseDamage + extraDamage) * (attacker.damageDealtModifier || 1.0);
+        const rawDmg = options.allowZeroDamage ? 0 : (options.baseDamage + extraDamage) * backstabMult * (attacker.damageDealtModifier || 1.0);
         const hitRes = CombatSystem.applyHit(target, {
-          damage: finalDmg,
+          damage: rawDmg,
           kbX: facingDir * options.kbX,
           kbY: options.kbY ?? -60,
           stunTicks: extraStun,
@@ -1494,8 +1790,31 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           screenShake: options.screenShake ?? 12,
           causedKnockdown: options.causedKnockdown,
           attacker,
-          weaponType: attacker.equippedWeapon,
+          weaponType: wType,
+          allowZeroDamage: options.allowZeroDamage,
+          armorPierceRatio: options.armorPierceRatio,
         });
+
+        // Efectos secundarios por arma (Cat 2 & Cat 3)
+        if (wType === WeaponType.Katana) {
+          target.bleedTicks = Math.max(target.bleedTicks || 0, 180);
+          target.bleedDamagePerTick = Math.max(target.bleedDamagePerTick || 0, 2 / 60);
+        } else if (wType === WeaponType.Bottle) {
+          target.bleedTicks = Math.max(target.bleedTicks || 0, 60);
+          target.bleedDamagePerTick = Math.max(target.bleedDamagePerTick || 0, 5 / 60);
+        } else if (wType === WeaponType.Teapot) {
+          target.fireTicks = Math.max(target.fireTicks || 0, 120);
+          target.isOnFire = true;
+          target.burnDamagePerTick = Math.max(target.burnDamagePerTick || 0, 2 / 60);
+          addSparks(target.x, target.y, '#fb923c', 14);
+        } else if (wType === WeaponType.Whip) {
+          CombatSystem.disarmPlayer(target);
+          metricsRef.current.recordDisarm(attacker.id, target.id);
+        }
+
+        if (options.guardBreak) {
+          target.weaponGuardTicks = 0;
+        }
 
         metricsRef.current.recordHit({
           attackerId: attacker.id,
@@ -1505,7 +1824,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           isMelee: true,
           causedKnockdown: hitRes.causedKnockdown,
           causedDeath: hitRes.isDead,
-          weaponLabel: formatWeaponKillLabel(attacker.equippedWeapon),
+          weaponLabel: formatWeaponKillLabel(wType),
         });
 
         s.screenShake = hitRes.screenShake;
@@ -1524,7 +1843,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         if (hitRes.isDead) {
           sounds.playHit();
         }
-        addBloodParticles(target.x, target.y, facingDir, hitRes.finalDamage);
+        if (!options.allowZeroDamage && hitRes.finalDamage > 0) {
+          addBloodParticles(target.x, target.y, facingDir, hitRes.finalDamage);
+        }
 
         target.isMeleeComboAttacking = false;
         target.comboStep = 0;
@@ -1540,13 +1861,60 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
         s.floatingTexts.push({
           id: s.nextEntityId++,
-          text: `${options.floatingTextPrefix || ''}-${Math.round(hitRes.finalDamage)}`,
+          text: options.allowZeroDamage ? `${prefix}0 DMG` : `${prefix}-${Math.round(hitRes.finalDamage)}`,
           x: target.x,
           y: target.y - 35,
-          color: options.isBlade ? '#38bdf8' : '#f97316',
+          color: wType === WeaponType.Pillow ? '#f8fafc' : options.isBlade ? '#38bdf8' : '#f97316',
           life: 30,
         });
       }
+    }
+
+    // Hammer: AOE de choque de 30px (45f stun) a luchadores cercanos al punto de impacto
+    if (didHitAny && attacker.equippedWeapon === WeaponType.Hammer && hitTargets.length > 0) {
+      const epicenter = hitTargets[0];
+      addSparks(epicenter.x, epicenter.y + 10, '#fbbf24', 18);
+      for (const extraTarget of allFighters) {
+        if (
+          extraTarget.id === attacker.id ||
+          isSameTeam(attacker.id, extraTarget.id) ||
+          !extraTarget.isAlive ||
+          hitTargets.includes(extraTarget)
+        ) {
+          continue;
+        }
+        if (Math.hypot(extraTarget.x - epicenter.x, extraTarget.y - epicenter.y) <= 30) {
+          const kbDir = extraTarget.x >= epicenter.x ? 1 : -1;
+          const splashRes = CombatSystem.applyHit(extraTarget, {
+            damage: 14 * (attacker.damageDealtModifier || 1.0),
+            kbX: kbDir * 210,
+            kbY: -120,
+            stunTicks: 45,
+            hitStop: 2,
+            screenShake: 10,
+            attacker,
+            weaponType: WeaponType.Hammer,
+          });
+          s.floatingTexts.push({
+            id: s.nextEntityId++,
+            text: `¡ONDA! -${Math.round(splashRes.finalDamage)}`,
+            x: extraTarget.x,
+            y: extraTarget.y - 34,
+            color: '#fbbf24',
+            life: 28,
+          });
+        }
+      }
+    }
+
+    if (didHitAny) {
+      const attackerCtrl =
+        attacker.id === s.p1.id
+          ? s.p1Controller
+          : attacker.id === 2 && (gameMode === 'local1v1' || gameMode === 'coop')
+          ? s.p2Controller
+          : undefined;
+      consumeMeleeDurability(s, attacker, attackerCtrl);
     }
 
     return didHitAny;
@@ -1877,6 +2245,45 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     const wData = getWeapon(w.weaponType);
     const wSlot = slotForWeapon(w.weaponType);
     s.lastPickupTickByFighter[fighter.id] = s.worldTick;
+
+    if (wSlot === 'powerup') {
+      if (w.weaponType === WeaponType.StrengthBoost) {
+        if (fighter.id === s.p1.id) {
+          if (s.p1BaseDamageModifier === undefined) {
+            s.p1BaseDamageModifier = fighter.damageDealtModifier || 1.0;
+          }
+          s.p1StrengthTicks = 600;
+          fighter.damageDealtModifier = (s.p1BaseDamageModifier || 1.0) * 2.5;
+        } else {
+          fighter.damageDealtModifier = (fighter.damageDealtModifier || 1.0) * 2.0;
+        }
+        addSparks(fighter.x, fighter.y, '#a855f7', 22);
+        sounds.playPickup();
+        s.floatingTexts.push({
+          id: s.nextEntityId++,
+          text: '¡SUPER FUERZA x2.5! (10s)',
+          x: fighter.x,
+          y: fighter.y - 38,
+          color: '#c084fc',
+          life: 55,
+        });
+      } else if (w.weaponType === WeaponType.SloMo10) {
+        s.slowMoTicks = 360;
+        addSparks(fighter.x, fighter.y, '#06b6d4', 22);
+        sounds.playPickup();
+        s.floatingTexts.push({
+          id: s.nextEntityId++,
+          text: '¡SLO-MO x0.4 ACTIVADO! (6s)',
+          x: fighter.x,
+          y: fighter.y - 38,
+          color: '#22d3ee',
+          life: 55,
+        });
+      }
+      clearSpawnSlotForWeapon(s, w);
+      s.worldWeapons.splice(bestIdx, 1);
+      return true;
+    }
 
     if (wSlot === 'throwable') {
       const gType = w.weaponType === WeaponType.Molotov ? GrenadeType.Molotov : GrenadeType.Frag;
@@ -2757,6 +3164,17 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     s.p1.throwAnimFrame = 0;
     s.p1.throwAnimTimer = 0;
     s.p1.throwHasReleased = false;
+    s.p1.bleedTicks = 0;
+    s.p1.bleedDamagePerTick = 0;
+    s.p1.paralysisTicks = 0;
+    s.p1.burnDamagePerTick = 0;
+    s.p1.laserHeatTicks = 0;
+    s.p1.laserOverheated = false;
+    s.p1.bowChargeTicks = 0;
+    s.p1.isChargingBow = false;
+    s.p1.bowChargeRatio = 0;
+    s.p1.visualRecoilTicks = 0;
+    s.p1.visualRecoilMaxTicks = 6;
     if (s.p1Controller) {
       s.p1Controller.setPlayerId(1);
       s.p1Controller.setPosition(spawnP1.x, spawnP1.y);
@@ -2765,6 +3183,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       s.p1Controller.isShootingRifle = false;
       s.p1Controller.isThrowing = false;
       s.p1Controller.hasHeavyRifleEquipped = false;
+      s.p1Controller.hasHeavyM60Equipped = false;
+      s.p1Controller.isParalyzed = false;
     }
 
     const scoreMap = new Map<number, number>();
@@ -2987,6 +3407,15 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     dummy.isGrabbed = false;
     dummy.isOnFire = false;
     dummy.fireTicks = 0;
+    dummy.burnDamagePerTick = 0;
+    dummy.bleedTicks = 0;
+    dummy.bleedDamagePerTick = 0;
+    dummy.paralysisTicks = 0;
+    dummy.laserHeatTicks = 0;
+    dummy.laserOverheated = false;
+    dummy.bowChargeTicks = 0;
+    dummy.isChargingBow = false;
+    dummy.visualRecoilTicks = 0;
     dummy.isMeleeComboAttacking = false;
     dummy.isOneHandAttacking = false;
     dummy.isTwoHandAttacking = false;
@@ -3396,7 +3825,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     }
 
     if (pr.weaponType === WeaponType.Mine) {
-      createExplosion(pr.x, pr.y, 60, pr.damage || 45, false, pr.shooterId);
+      createExplosion(pr.x, pr.y, pr.explosionRadius || 30, pr.damage || 60, false, pr.shooterId);
       addSparks(pr.x, pr.y, '#f59e0b', 28);
       s.screenShake = 14;
       sounds.playExplosion();
@@ -3412,7 +3841,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
     switch (gType) {
       case GrenadeType.Frag: {
-        createExplosion(pr.x, pr.y, gCfg.explosionRadius, gCfg.damage, false, pr.shooterId);
+        createExplosion(pr.x, pr.y, pr.explosionRadius || 40, pr.damage || 50, false, pr.shooterId);
         addSparks(pr.x, pr.y, '#f97316', 30);
         addSparks(pr.x, pr.y, '#e2e8f0', 20);
         addSparks(pr.x, pr.y, '#34d399', 15);
@@ -3544,7 +3973,18 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         sounds.playExplosion();
         addSparks(pr.x, pr.y, '#f97316', 30);
         addSparks(pr.x, pr.y, '#93c5fd', 15);
-        createExplosion(pr.x, pr.y, gCfg.explosionRadius, gCfg.damage, true, pr.shooterId);
+        const radius = pr.explosionRadius || gCfg.explosionRadius;
+        const dmg = pr.damage || 20;
+        createExplosion(pr.x, pr.y, radius, dmg, true, pr.shooterId);
+        // Quemadura específica de Molotov: 5 DMG/s durante 300 ticks (5s)
+        const allMolotovTargets = [s.p1, ...s.bots.map((b) => b.state)];
+        for (const t of allMolotovTargets) {
+          if (t.isAlive && Math.hypot(t.x - pr.x, t.y - pr.y) < radius) {
+            t.fireTicks = Math.max(t.fireTicks, 300);
+            t.burnDamagePerTick = Math.max(t.burnDamagePerTick || 0, 5 / 60);
+            t.isOnFire = true;
+          }
+        }
         break;
       }
     }

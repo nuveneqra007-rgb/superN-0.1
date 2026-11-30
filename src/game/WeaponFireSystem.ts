@@ -14,6 +14,7 @@ import {
   getWeaponBallisticType,
   getWeaponSoundProfile,
 } from './WeaponData';
+import { computeBowChargeMetrics } from './WeaponKinematics';
 
 export interface FiredProjectileSpec {
   id: number;
@@ -42,6 +43,17 @@ export interface FiredProjectileSpec {
   grenadeType?: GrenadeType;
   rotation?: number;
   rotationSpeed?: number;
+  pierceRemaining?: number;
+  hitFighterIds?: number[];
+  lifestealRatio?: number;
+  isStealth?: boolean;
+  knockbackOverrideX?: number;
+  armorPierceRatio?: number;
+  burnDamagePerTick?: number;
+  maxBounces?: number;
+  bounceCount?: number;
+  stunTicks?: number;
+  bowChargeRatio?: number;
 }
 
 export interface FireWeaponParams {
@@ -54,6 +66,7 @@ export interface FireWeaponParams {
   nextEntityId: () => number;
   bulletColor?: string;
   aimAngle?: number;
+  bowChargeTicks?: number;
 }
 
 export interface FireWeaponResult {
@@ -91,7 +104,7 @@ export function fireWeaponProjectiles(params: FireWeaponParams): FireWeaponResul
   const baseAim = params.aimAngle || 0;
 
   if (ballisticType === 'rocket') {
-    const speed = 460;
+    const speed = wpn.projectileSpeed || 480;
     const rocketDamage = Math.max(65, wpn.damage || 65) * damageMultiplier;
     projectiles.push({
       id: nextEntityId(),
@@ -101,7 +114,7 @@ export function fireWeaponProjectiles(params: FireWeaponParams): FireWeaponResul
       vy: speed * Math.sin(baseAim),
       damage: rocketDamage,
       onFireDuration: wpn.onFireDuration || 120,
-      explosionRadius: Math.max(110, wpn.explosionRadius || 110),
+      explosionRadius: wpn.explosionRadius || 65,
       shooterId,
       weaponType,
       pelletCount: 1,
@@ -134,7 +147,7 @@ export function fireWeaponProjectiles(params: FireWeaponParams): FireWeaponResul
       vy: speed * Math.sin(launchAngle),
       damage: totalDamage,
       onFireDuration: wpn.onFireDuration || 0,
-      explosionRadius: wpn.explosionRadius || 95,
+      explosionRadius: wpn.explosionRadius || 55,
       shooterId,
       weaponType,
       pelletCount: 1,
@@ -159,86 +172,90 @@ export function fireWeaponProjectiles(params: FireWeaponParams): FireWeaponResul
   }
 
   if (ballisticType === 'flame_stream') {
-    // Chorro denso de llamas reales en cono sobre un rango medio (~200-245px) entre tirador y enemigo
-    const flameCount = 7;
-    const speed = wpn.projectileSpeed || 390;
+    // Chorro denso de llamas siguiendo θ hasta ~50px de alcance real
+    const flameCount = 2;
+    const speed = 215;
     const flamePalette = ['#ef4444', '#f97316', '#fb923c', '#facc15', '#fef08a'];
     for (let i = 0; i < flameCount; i++) {
-      const coneNorm = flameCount > 1 ? (i / (flameCount - 1)) - 0.5 : 0;
+      const coneNorm = flameCount > 1 ? i / (flameCount - 1) - 0.5 : 0;
       const jitter = (Math.random() - 0.5) * 0.08;
-      const angle = baseAim + coneNorm * 0.26 + jitter;
-      const spd = speed * (0.86 + Math.random() * 0.28);
+      const angle = baseAim + coneNorm * 0.16 + jitter;
+      const spd = speed * (0.9 + Math.random() * 0.18);
       projectiles.push({
         id: nextEntityId(),
-        x: muzzleX + dir * (4 + Math.random() * 10),
-        y: muzzleY + (Math.random() - 0.5) * 6,
+        x: muzzleX + dir * (2 + Math.random() * 4),
+        y: muzzleY + (Math.random() - 0.5) * 4,
         vx: dir * spd * Math.cos(angle),
-        vy: spd * Math.sin(angle) - 14 - Math.random() * 18,
-        damage: Math.max(2.2, (totalDamage / flameCount) * 1.4),
+        vy: spd * Math.sin(angle) - 8 - Math.random() * 10,
+        damage: 1.5 * damageMultiplier,
         onFireDuration: wpn.onFireDuration || 180,
+        burnDamagePerTick: 5 / 60,
         explosionRadius: 0,
         shooterId,
         weaponType,
         pelletCount: flameCount,
         lifeTicks: 0,
-        maxLifeTicks: 28 + Math.floor(Math.random() * 9),
-        color: flamePalette[i % flamePalette.length],
+        maxLifeTicks: 14,
+        color: flamePalette[(i + Math.floor(Math.random() * 3)) % flamePalette.length],
         ballisticType,
         isFlame: true,
+        stunTicks: 2,
       });
     }
 
     return {
       projectiles,
       ballisticType,
-      recoilForce: 10,
-      screenShake: 2.5,
+      recoilForce: 8,
+      screenShake: 2,
       sparkColor: '#f97316',
-      sparkCount: 6,
+      sparkCount: 5,
     };
   }
 
   if (ballisticType === 'laser_beam') {
-    const speed = wpn.projectileSpeed || 1550;
+    const speed = wpn.projectileSpeed || 1650;
     projectiles.push({
       id: nextEntityId(),
       x: muzzleX,
       y: muzzleY,
       vx: dir * speed * Math.cos(baseAim),
       vy: speed * Math.sin(baseAim),
-      damage: totalDamage,
-      onFireDuration: wpn.onFireDuration || 60,
+      damage: (wpn.damage || 2) * damageMultiplier,
+      onFireDuration: 0,
       explosionRadius: 0,
       shooterId,
       weaponType,
       pelletCount: 1,
       lifeTicks: 0,
-      maxLifeTicks: 35,
+      maxLifeTicks: 24,
       color: '#22d3ee',
       ballisticType,
       isLaser: true,
+      stunTicks: 2,
     });
 
     return {
       projectiles,
       ballisticType,
-      recoilForce: 20,
-      screenShake: 4,
+      recoilForce: 6,
+      screenShake: 1.5,
       sparkColor: '#67e8f9',
-      sparkCount: 8,
+      sparkCount: 4,
     };
   }
 
   if (ballisticType === 'arrow') {
-    const speed = wpn.projectileSpeed || 680;
-    const arrowAngle = baseAim - 0.09;
+    const bowMetrics = computeBowChargeMetrics(params.bowChargeTicks ?? 10);
+    const speed = bowMetrics.projectileSpeed;
+    const arrowAngle = baseAim - 0.06;
     projectiles.push({
       id: nextEntityId(),
       x: muzzleX,
       y: muzzleY,
       vx: dir * speed * Math.cos(arrowAngle),
       vy: speed * Math.sin(arrowAngle),
-      damage: totalDamage,
+      damage: bowMetrics.damage * damageMultiplier,
       onFireDuration: 0,
       explosionRadius: 0,
       shooterId,
@@ -248,21 +265,23 @@ export function fireWeaponProjectiles(params: FireWeaponParams): FireWeaponResul
       maxLifeTicks: 95,
       color: '#fde68a',
       ballisticType,
-      gravity: 340,
+      gravity: 300,
       isArrow: true,
+      isStealth: true,
+      bowChargeRatio: bowMetrics.chargeRatio,
     });
 
     return {
       projectiles,
       ballisticType,
       recoilForce: 10,
-      screenShake: 1,
+      screenShake: 1.5 + bowMetrics.chargeRatio * 2,
       sparkColor: '#fef3c7',
       sparkCount: 0,
     };
   }
 
-  // Pistola de bengalas: proyectil luminoso en arco que incendia al impactar
+  // Pistola de bengalas: proyectil luminoso en arco que incendia (10 DMG/s × 5s = 300f)
   if (ballisticType === 'flare') {
     const speed = wpn.projectileSpeed || 540;
     const flareAngle = baseAim - 0.08;
@@ -272,8 +291,9 @@ export function fireWeaponProjectiles(params: FireWeaponParams): FireWeaponResul
       y: muzzleY,
       vx: dir * speed * Math.cos(flareAngle),
       vy: speed * Math.sin(flareAngle),
-      damage: totalDamage,
-      onFireDuration: wpn.onFireDuration || 180,
+      damage: (wpn.damage || 5) * damageMultiplier,
+      onFireDuration: wpn.onFireDuration || 300,
+      burnDamagePerTick: 10 / 60,
       explosionRadius: 0,
       shooterId,
       weaponType,
@@ -296,16 +316,16 @@ export function fireWeaponProjectiles(params: FireWeaponParams): FireWeaponResul
     };
   }
 
-  // Escopetas: abanico real de múltiples perdigones y corto alcance
+  // Escopetas: abanico real de 6 perdigones y corto alcance
   if (ballisticType === 'pellet_spread') {
-    const count = Math.max(4, wpn.pelletCount || 5);
+    const count = Math.max(6, wpn.pelletCount || 6);
     const isSawedOff = weaponType === WeaponType.SawedOff;
     const isDark = weaponType === WeaponType.DarkShotgun;
     const spreadDeg = isSawedOff ? 24 : isDark ? 18 : 16;
     const spreadRad = (spreadDeg * Math.PI) / 180;
-    const maxLife = isSawedOff ? 18 : 21;
+    const maxLife = isSawedOff ? 16 : isDark ? 19 : 18;
     const baseSpeed = wpn.projectileSpeed || 680;
-    const pelletDamage = (isSawedOff ? 9 : isDark ? 10 : 11) * damageMultiplier;
+    const pelletDamage = (isSawedOff ? 15 : 10) * damageMultiplier;
 
     for (let i = 0; i < count; i++) {
       const t = count > 1 ? i / (count - 1) - 0.5 : 0;
@@ -327,37 +347,50 @@ export function fireWeaponProjectiles(params: FireWeaponParams): FireWeaponResul
         pelletCount: count,
         lifeTicks: 0,
         maxLifeTicks: maxLife,
-        color: '#fbbf24',
+        color: isDark ? '#c084fc' : '#fbbf24',
         ballisticType,
+        lifestealRatio: isDark ? 0.5 : undefined,
+        knockbackOverrideX: isSawedOff ? 290 : undefined,
       });
     }
 
     return {
       projectiles,
       ballisticType,
-      recoilForce: isSawedOff ? 85 : 75,
+      recoilForce: isSawedOff ? 95 : 75,
       screenShake: 7,
-      sparkColor: '#fde047',
+      sparkColor: isDark ? '#c084fc' : '#fde047',
       sparkCount: 12,
     };
   }
 
-  // Balas convencionales, silenciadas y francotirador
+  // Balas convencionales, silenciadas, Magnum (perfora 2) y Francotirador (perfora a todos)
   const count = wpn.pelletCount || 1;
   const baseSpeed =
     ballisticType === 'sniper_pierce'
       ? wpn.projectileSpeed || 1500
       : wpn.projectileSpeed || 900;
   const maxLife = 65;
+  const isStealth =
+    ballisticType === 'silenced_bullet' ||
+    weaponType === WeaponType.SilencedPistol ||
+    weaponType === WeaponType.SilencedUzi ||
+    Boolean(wpn.isStealth);
+  const pierceRemaining =
+    weaponType === WeaponType.Magnum
+      ? 2
+      : ballisticType === 'sniper_pierce' || weaponType === WeaponType.Sniper
+      ? 99
+      : undefined;
   const projColor =
-    ballisticType === 'silenced_bullet'
+    isStealth
       ? '#94a3b8'
       : ballisticType === 'sniper_pierce'
       ? '#fef08a'
       : bulletColor || '#facc15';
 
   for (let i = 0; i < count; i++) {
-    const spreadAngle = ((Math.random() - 0.5) * ((wpn.accuracyDeg || 3) * Math.PI) / 180) / 2;
+    const spreadAngle = ((Math.random() - 0.5) * ((wpn.accuracyDeg || 3) * Math.PI)) / 180;
     const finalAngle = baseAim + spreadAngle;
     projectiles.push({
       id: nextEntityId(),
@@ -375,6 +408,9 @@ export function fireWeaponProjectiles(params: FireWeaponParams): FireWeaponResul
       maxLifeTicks: maxLife,
       color: projColor,
       ballisticType,
+      pierceRemaining,
+      hitFighterIds: pierceRemaining ? [] : undefined,
+      isStealth,
     });
   }
 
@@ -382,19 +418,19 @@ export function fireWeaponProjectiles(params: FireWeaponParams): FireWeaponResul
     ballisticType === 'sniper_pierce'
       ? 95
       : soundProfile === 'magnum'
-      ? 60
+      ? 65
       : soundProfile === 'rifle'
       ? 45
       : 25;
 
-  const screenShake = Math.min(10, Math.max(2, (wpn.damage || 15) / 4));
+  const screenShake = Math.min(10, Math.max(2, (wpn.damage || 15) / 5));
 
   return {
     projectiles,
     ballisticType,
     recoilForce,
     screenShake,
-    sparkColor: ballisticType === 'silenced_bullet' ? '#cbd5e1' : '#fde047',
-    sparkCount: ballisticType === 'silenced_bullet' ? 3 : 9,
+    sparkColor: isStealth ? '#cbd5e1' : '#fde047',
+    sparkCount: isStealth ? 3 : 9,
   };
 }

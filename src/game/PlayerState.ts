@@ -98,6 +98,19 @@ export interface PlayerState {
   burstRemaining?: number;
   burstTickTimer?: number;
   burstCooldownTicks?: number;
+  bleedTicks?: number;
+  bleedDamagePerTick?: number;
+  paralysisTicks?: number;
+  burnDamagePerTick?: number;
+  meleeDurability?: number;
+  meleeDurabilityWeapon?: WeaponType;
+  laserHeatTicks?: number;
+  laserOverheated?: boolean;
+  bowChargeTicks?: number;
+  isChargingBow?: boolean;
+  bowChargeRatio?: number;
+  visualRecoilTicks?: number;
+  visualRecoilMaxTicks?: number;
 
   // Contadores de estado
   rollTicks: number;
@@ -235,6 +248,17 @@ export function createPlayerState(
     comboWindowTicks: 0,
     equipState: 'holstered',
     aimFacingRight: id === 1,
+    bleedTicks: 0,
+    bleedDamagePerTick: 0,
+    paralysisTicks: 0,
+    burnDamagePerTick: 0,
+    laserHeatTicks: 0,
+    laserOverheated: false,
+    bowChargeTicks: 0,
+    isChargingBow: false,
+    bowChargeRatio: 0,
+    visualRecoilTicks: 0,
+    visualRecoilMaxTicks: 6,
     rollTicks: 0,
     slideTicks: 0,
     hitstunTicks: 0,

@@ -490,14 +490,42 @@ export const CombatSystem = {
 
   tickFireDamage(p: PlayerState): number {
     if (!p.isOnFire || p.fireTicks <= 0) return 0;
-    if (p.stateTicks % 2 !== 0) return 0;
 
-    const dmg = (GameConstants.FlameDmgPerTick / 8) * p.damageTakenModifier;
+    let dmg = 0;
+    if (p.burnDamagePerTick && p.burnDamagePerTick > 0) {
+      dmg = p.burnDamagePerTick * (p.damageTakenModifier || 1.0);
+      if (p.fireTicks <= 1) {
+        p.burnDamagePerTick = 0;
+      }
+    } else {
+      if (p.stateTicks % 2 !== 0) return 0;
+      dmg = (GameConstants.FlameDmgPerTick / 8) * (p.damageTakenModifier || 1.0);
+    }
+
     p.health = Math.max(0, p.health - dmg);
     if (p.health <= 0) {
       p.health = 0;
       p.isAlive = false;
       PlayerFSM.tryTransition(p, PlayerFSMState.Dead);
+    }
+    return dmg;
+  },
+
+  tickBleedDamage(p: PlayerState): number {
+    if (!p.isAlive || !(p.bleedTicks && p.bleedTicks > 0)) return 0;
+    p.bleedTicks--;
+    const dmg = (p.bleedDamagePerTick || 0) * (p.damageTakenModifier || 1.0);
+    if (dmg > 0) {
+      p.health = Math.max(0, p.health - dmg);
+      if (p.health <= 0) {
+        p.health = 0;
+        p.isAlive = false;
+        PlayerFSM.tryTransition(p, PlayerFSMState.Dead);
+      }
+    }
+    if (p.bleedTicks <= 0) {
+      p.bleedTicks = 0;
+      p.bleedDamagePerTick = 0;
     }
     return dmg;
   },
@@ -512,6 +540,9 @@ export const CombatSystem = {
     attacker?: PlayerState;
     weaponType?: WeaponType;
     screenShake?: number;
+    allowZeroDamage?: boolean;
+    armorPierceRatio?: number;
+    isStealthHit?: boolean;
   }): {
     finalDamage: number;
     isDead: boolean;
@@ -520,7 +551,14 @@ export const CombatSystem = {
     hitStop: number;
     screenShake: number;
   } {
-    const finalDamage = Math.max(1, params.damage * (target.damageTakenModifier || 1.0));
+    const rawTaken = target.damageTakenModifier || 1.0;
+    const effectiveTaken =
+      rawTaken < 1 && params.armorPierceRatio
+        ? rawTaken + (1 - rawTaken) * Math.max(0, Math.min(1, params.armorPierceRatio))
+        : rawTaken;
+    const computedDamage = params.damage * effectiveTaken;
+    const finalDamage =
+      params.allowZeroDamage && params.damage <= 0 ? 0 : Math.max(1, computedDamage);
     target.health = Math.max(0, target.health - finalDamage);
     target.hitFlashTicks = 2; // 2 frames de destello blanco retro
 
@@ -534,7 +572,7 @@ export const CombatSystem = {
     const hitStop = params.hitStop ?? (causedKnockdown ? 6 : 4);
     const screenShake = params.screenShake ?? (causedKnockdown ? 14 : 7);
 
-    if (params.attacker) {
+    if (params.attacker && !params.isStealthHit) {
       target.lastAttackerId = params.attacker.id;
       target.lastHitTicks = 0;
     }

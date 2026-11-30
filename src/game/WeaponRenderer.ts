@@ -1,13 +1,20 @@
 // =============================================================
 // WeaponRenderer.ts — Renderizado unificado de arma empuñada
-// Alinea la empuñadura (gripX, gripY) del arma con la mano del
-// protagonista (Ninja, Gymrat, Santa) según su estado de animación.
+// Alinea la empuñadura (gripX, gripY), antebrazo 2-Bone IK,
+// segunda mano (foregrip) y boca real del cañón para las 53 armas
+// en Ninja, Gymrat y Santa Claus en ángulos [-85°, +85°].
 // =============================================================
 
 import { CharacterHandProfile, CharacterHandStyle, HandAnchor } from './CharacterData';
 import { PlayerFSMState, WeaponEquipState } from './PlayerState';
 import { WeaponType, getWeapon, getWeaponBallisticType } from './WeaponData';
 import { CarryPose, getWeaponGripConfig } from './WeaponGripData';
+import {
+  CharacterSkeletonMetrics,
+  Point2D,
+  WeaponKinematicsResult,
+  computeWeaponKinematics,
+} from './WeaponKinematics';
 
 export interface WeaponRenderPose {
   fsm: PlayerFSMState;
@@ -26,6 +33,11 @@ export interface WeaponRenderPose {
   weaponGuardTicks?: number;
   equipState?: WeaponEquipState;
   debugGrip?: boolean;
+  characterId?: string;
+  characterName?: string;
+  recoilProgress?: number;
+  bowChargeTicks?: number;
+  attackProgress?: number;
 }
 
 const POSE_OFFSET_BY_CARRY: Record<CarryPose, { x: number; y: number }> = {
@@ -138,6 +150,56 @@ export function drawGripHand(
 }
 
 /**
+ * Dibuja un brazo articulado de 2 segmentos (hombro -> codo -> muñeca/puño)
+ * manteniendo el estilo visual de manga, venda o guante del protagonista.
+ */
+export function drawIKArmSegment(
+  ctx: CanvasRenderingContext2D,
+  shoulder: Point2D,
+  elbow: Point2D,
+  hand: Point2D,
+  skeleton: CharacterSkeletonMetrics,
+  style: CharacterHandStyle,
+  handScale: number = 1
+): void {
+  const armWidth = Math.max(4.4, style.radius * 1.42 * handScale);
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Contorno oscuro exterior para legibilidad pixel-art
+  ctx.strokeStyle = style.borderColor;
+  ctx.lineWidth = armWidth + 2.0;
+  ctx.beginPath();
+  ctx.moveTo(shoulder.x, shoulder.y);
+  ctx.lineTo(elbow.x, elbow.y);
+  ctx.lineTo(hand.x, hand.y);
+  ctx.stroke();
+
+  // Brazo superior (hombro -> codo)
+  ctx.strokeStyle = skeleton.sleeveColor;
+  ctx.lineWidth = armWidth;
+  ctx.beginPath();
+  ctx.moveTo(shoulder.x, shoulder.y);
+  ctx.lineTo(elbow.x, elbow.y);
+  ctx.stroke();
+
+  // Antebrazo (codo -> muñeca)
+  ctx.strokeStyle = skeleton.forearmColor;
+  ctx.lineWidth = Math.max(3.6, armWidth * 0.9);
+  ctx.beginPath();
+  ctx.moveTo(elbow.x, elbow.y);
+  ctx.lineTo(hand.x, hand.y);
+  ctx.stroke();
+
+  // Puño en la muñeca
+  drawGripHand(ctx, hand.x, hand.y, style, handScale);
+
+  ctx.restore();
+}
+
+/**
  * Dibuja un arma en una coordenada/ángulo específico usando su pivote real (gripX, gripY),
  * su escala proporcional y el puño envolvente propio del protagonista.
  * Reutilizable tanto en reposo/caminata como en frames de ataque o disparo.
@@ -154,12 +216,15 @@ export function renderWeaponAtHand(
     scale?: number;
     includeForegrip?: boolean;
     debugGrip?: boolean;
+    bowPullbackPx?: number;
+    drawHands?: boolean;
   }
 ): void {
   const grip = getWeaponGripConfig(weaponType);
   const offsetX = -grip.gripX * grip.drawW;
   const offsetY = -grip.gripY * grip.drawH;
   const scale = options?.scale ?? 1;
+  const drawHands = options?.drawHands ?? true;
 
   ctx.save();
   ctx.translate(handX, handY);
@@ -168,18 +233,53 @@ export function renderWeaponAtHand(
     ctx.scale(scale, scale);
   }
 
+  // Cuerda tensada dinámica y flecha preparada para el Arco (Bow)
+  if (grip.isBow && (options?.bowPullbackPx ?? 0) > 0.2) {
+    const pull = options!.bowPullbackPx!;
+    const topY = -grip.drawH * 0.42;
+    const botY = grip.drawH * 0.42;
+    const nockX = -pull;
+    ctx.strokeStyle = 'rgba(241, 245, 249, 0.85)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(-2, topY);
+    ctx.lineTo(nockX, 0);
+    ctx.lineTo(-2, botY);
+    ctx.stroke();
+
+    // Flecha apoyada sobre el arco
+    ctx.strokeStyle = '#fde68a';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(nockX, 0);
+    ctx.lineTo(grip.muzzleX + 4, 0);
+    ctx.stroke();
+
+    ctx.fillStyle = '#e2e8f0';
+    ctx.beginPath();
+    ctx.moveTo(grip.muzzleX + 6, 0);
+    ctx.lineTo(grip.muzzleX + 1, -2.2);
+    ctx.lineTo(grip.muzzleX + 1, 2.2);
+    ctx.closePath();
+    ctx.fill();
+  }
+
   // Capa 2: Sprite del arma alineado por su empuñadura
   ctx.drawImage(weaponImg, offsetX, offsetY, grip.drawW, grip.drawH);
 
   // Capa 3a: Mano principal envolviendo la empuñadura
-  drawGripHand(ctx, 0, 0, profile.handStyle, 1);
+  if (drawHands) {
+    drawGripHand(ctx, 0, 0, profile.handStyle, 1);
+  }
 
   // Capa 3b: Mano de apoyo en rifles y armas pesadas a dos manos
   const showForegrip = options?.includeForegrip ?? true;
   if (showForegrip && grip.foregripX !== undefined && grip.foregripY !== undefined) {
     const fx = (grip.foregripX - grip.gripX) * grip.drawW;
     const fy = (grip.foregripY - grip.gripY) * grip.drawH;
-    drawGripHand(ctx, fx, fy, profile.handStyle, 0.86);
+    if (drawHands && !grip.isBow) {
+      drawGripHand(ctx, fx, fy, profile.handStyle, 0.86);
+    }
 
     if (options?.debugGrip) {
       ctx.fillStyle = '#22d3ee';
@@ -196,28 +296,24 @@ export function renderWeaponAtHand(
 }
 
 /**
- * Dibuja la retícula / línea de mira o arco parabólico desde la boca del arma.
- * El contexto ya debe estar trasladado a la mano y sin rotar aún, o rotado al ángulo.
+ * Dibuja la retícula / línea de mira o arco parabólico desde la boca exacta del cañón.
  */
 function renderAimReticle(
   ctx: CanvasRenderingContext2D,
   weaponType: WeaponType,
-  handX: number,
-  handY: number,
-  aimAngle: number,
-  barrelLen: number
+  muzzleX: number,
+  muzzleY: number,
+  aimAngle: number
 ): void {
   const ballistic = getWeaponBallisticType(weaponType);
-  const muzzleX = handX + Math.cos(aimAngle) * barrelLen;
-  const muzzleY = handY + Math.sin(aimAngle) * barrelLen;
 
   ctx.save();
 
   if (ballistic === 'grenade_launcher' || ballistic === 'arrow' || ballistic === 'flare') {
     const wpn = getWeapon(weaponType);
-    const speed = wpn.projectileSpeed || (ballistic === 'arrow' ? 680 : 540);
-    const grav = ballistic === 'grenade_launcher' ? 540 : ballistic === 'arrow' ? 340 : 220;
-    const elev = ballistic === 'grenade_launcher' ? -0.28 : ballistic === 'arrow' ? -0.09 : -0.08;
+    const speed = wpn.projectileSpeed || (ballistic === 'arrow' ? 760 : 540);
+    const grav = ballistic === 'grenade_launcher' ? 540 : ballistic === 'arrow' ? 300 : 220;
+    const elev = ballistic === 'grenade_launcher' ? -0.28 : ballistic === 'arrow' ? -0.06 : -0.08;
     const launchAngle = aimAngle + elev;
     const vx = speed * Math.cos(launchAngle);
     const vy = speed * Math.sin(launchAngle);
@@ -278,6 +374,114 @@ function renderAimReticle(
 }
 
 /**
+ * Renderiza arma + cinemática completa de 2 segmentos (hombro -> codo -> mano + foregrip)
+ * y devuelve la cinemática calculada para alinear fogonazos en la boca exacta.
+ */
+export function renderWeaponWithKinematics(
+  ctx: CanvasRenderingContext2D,
+  weaponImg: HTMLImageElement | null,
+  weaponType: WeaponType,
+  profile: CharacterHandProfile,
+  pose: WeaponRenderPose,
+  options?: {
+    overrideHandPos?: Point2D;
+    overrideWeaponAngle?: number;
+    scale?: number;
+    hideReticle?: boolean;
+    isAttacking?: boolean;
+  }
+): WeaponKinematicsResult {
+  const kin = computeWeaponKinematics({
+    characterId: pose.characterId ?? profile.characterId,
+    characterName: pose.characterName,
+    weaponType,
+    aimAngle: pose.aimAngle ?? 0,
+    isAiming: Boolean(pose.isAiming),
+    isAttacking: options?.isAttacking,
+    attackProgress: pose.attackProgress,
+    recoilProgress: pose.recoilProgress ?? 0,
+    bowChargeTicks: pose.bowChargeTicks ?? 0,
+    animTick: pose.animFrame,
+    isCrouching: pose.isCrouching,
+    fsm: pose.fsm,
+    overrideHandPos: options?.overrideHandPos,
+    overrideWeaponAngle: options?.overrideWeaponAngle,
+  });
+
+  if (pose.isAiming && !options?.hideReticle) {
+    renderAimReticle(ctx, weaponType, kin.muzzleLocal.x, kin.muzzleLocal.y, kin.clampedAimAngle);
+  }
+
+  // Brazo trasero / principal (hombro -> codo -> mano)
+  const rearHandPos =
+    kin.grip.isBow && kin.bowPullbackPx > 0.2 && kin.foregripHand
+      ? kin.foregripHand
+      : kin.hand;
+  drawIKArmSegment(
+    ctx,
+    kin.shoulder,
+    kin.elbow,
+    rearHandPos,
+    kin.skeleton,
+    profile.handStyle,
+    1
+  );
+
+  if (weaponImg) {
+    renderWeaponAtHand(
+      ctx,
+      weaponImg,
+      weaponType,
+      profile,
+      kin.hand.x,
+      kin.hand.y,
+      kin.weaponAngle,
+      {
+        scale: options?.scale ?? 1,
+        includeForegrip: false,
+        debugGrip: pose.debugGrip,
+        bowPullbackPx: kin.bowPullbackPx,
+        drawHands: !kin.grip.isBow,
+      }
+    );
+  }
+
+  // Segundo brazo articulado (foregrip) para armas de 2 manos
+  if (kin.isTwoHanded && kin.foregripShoulder && kin.foregripElbow && kin.foregripHand) {
+    const frontHandPos = kin.grip.isBow ? kin.hand : kin.foregripHand;
+    drawIKArmSegment(
+      ctx,
+      kin.foregripShoulder,
+      kin.foregripElbow,
+      frontHandPos,
+      kin.skeleton,
+      profile.handStyle,
+      0.88
+    );
+  }
+
+  if (pose.debugGrip) {
+    ctx.save();
+    // Hombro (amarillo), Codo (magenta), Grip (verde), Foregrip (cian), Boca (rojo)
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(kin.shoulder.x - 1.5, kin.shoulder.y - 1.5, 3, 3);
+    ctx.fillStyle = '#e879f9';
+    ctx.fillRect(kin.elbow.x - 1.5, kin.elbow.y - 1.5, 3, 3);
+    ctx.fillStyle = '#22c55e';
+    ctx.fillRect(kin.hand.x - 1.5, kin.hand.y - 1.5, 3, 3);
+    if (kin.foregripHand) {
+      ctx.fillStyle = '#22d3ee';
+      ctx.fillRect(kin.foregripHand.x - 1.5, kin.foregripHand.y - 1.5, 3, 3);
+    }
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(kin.muzzleLocal.x - 2, kin.muzzleLocal.y - 2, 4, 4);
+    ctx.restore();
+  }
+
+  return kin;
+}
+
+/**
  * Dibuja el arma equipada anclada por su empuñadura a la mano del protagonista.
  * Si está en estado holstered/holstering, no dibuja nada sobre el cuerpo
  * (el arma permanece equipada únicamente en el HUD de ranuras).
@@ -311,29 +515,22 @@ export function renderEquippedWeaponIdle(
 
   const isAiming = Boolean(pose.isAiming);
   const aimAngle = pose.aimAngle || 0;
-  const handX = anchor.x + carryOffset.x + (isAiming ? Math.cos(aimAngle) * 2 : 0);
-  const handY = anchor.y + carryOffset.y + (isAiming ? Math.sin(aimAngle) * 4 : 0);
-  const finalAngle = isAiming
-    ? aimAngle
-    : anchor.angle + grip.idleAngle + pickupAngle;
 
   if (isAiming) {
-    const barrelLen = (1 - grip.gripX) * grip.drawW;
-    renderAimReticle(ctx, weaponType, handX, handY, aimAngle, barrelLen);
+    renderWeaponWithKinematics(ctx, weaponImg, weaponType, profile, pose, {
+      scale: pickupScale,
+    });
+    return;
   }
 
-  renderWeaponAtHand(
-    ctx,
-    weaponImg,
-    weaponType,
-    profile,
-    handX,
-    handY,
-    finalAngle,
-    {
-      scale: pickupScale,
-      includeForegrip: true,
-      debugGrip: pose.debugGrip,
-    }
-  );
+  const handX = anchor.x + carryOffset.x;
+  const handY = anchor.y + carryOffset.y;
+  const finalAngle = anchor.angle + grip.idleAngle + pickupAngle + aimAngle * 0.35;
+
+  renderWeaponWithKinematics(ctx, weaponImg, weaponType, profile, pose, {
+    overrideHandPos: { x: handX, y: handY },
+    overrideWeaponAngle: finalAngle,
+    scale: pickupScale,
+    hideReticle: true,
+  });
 }

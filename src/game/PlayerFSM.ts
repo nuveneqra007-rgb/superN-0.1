@@ -117,6 +117,7 @@ export const PlayerFSM = {
         if (p.isOnFire) {
           p.isOnFire = false;
           p.fireTicks = 0;
+          p.burnDamagePerTick = 0;
         }
         break;
 
@@ -156,7 +157,10 @@ export const PlayerFSM = {
 
     if (p.isOnFire) {
       p.fireTicks--;
-      if (p.fireTicks <= 0) p.isOnFire = false;
+      if (p.fireTicks <= 0) {
+        p.isOnFire = false;
+        p.burnDamagePerTick = 0;
+      }
     }
 
     switch (p.fsm) {

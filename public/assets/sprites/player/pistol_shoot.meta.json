@@ -57,7 +57,7 @@
     },
     {
       "index": 3,
-      "x": 684,
+      "x": 683,
       "y": 52,
       "w": 173,
       "h": 223,
@@ -68,7 +68,7 @@
       "cellW": 220,
       "cellH": 290,
       "groundY": 274,
-      "centerX": 770,
+      "centerX": 769,
       "durationTicks": 3
     }
   ],

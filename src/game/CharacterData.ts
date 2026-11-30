@@ -103,10 +103,10 @@ export const CHARACTERS: CharacterDef[] = [
       roll: {
         url: '/assets/sprites/player/ninja_roll.png',
         metaUrl: '/assets/sprites/player/ninja_roll.meta.json',
-        cols: 7,
+        cols: 6,
         rows: 1,
-        totalFrames: 7,
-        frameDurations: [2, 2, 2, 2, 2, 2, 3],
+        totalFrames: 6,
+        frameDurations: [2, 2, 2, 2, 2, 3],
       },
       melee: {
         url: '/assets/sprites/player/ninja_melee.png',
@@ -328,12 +328,12 @@ export const CHARACTERS: CharacterDef[] = [
       melee: {
         url: '/assets/sprites/player/santaclo_melee.png',
         metaUrl: '/assets/sprites/player/santaclo_melee.meta.json',
-        cols: 5,
+        cols: 6,
         rows: 1,
-        totalFrames: 5,
-        hitFrame: 2,
-        frameDurations: [4, 3, 2, 4, 5],
-        phases: ['windup', 'windup', 'active', 'recovery', 'recovery'],
+        totalFrames: 6,
+        hitFrame: 1,
+        frameDurations: [3, 2, 2, 2, 3, 3],
+        phases: ['windup', 'active', 'recovery', 'active', 'recovery', 'recovery'],
       },
       oneHandAttack: {
         url: '/assets/sprites/player/santaclo_one_hand_attack.png',
@@ -817,7 +817,7 @@ export const CHARACTER_HAND_PROFILES: Record<CharacterId, CharacterHandProfile> 
     fall: { x: 12, y: -1, angle: 0.12 },
     crouch: { x: 12, y: 10, angle: 0.04 },
     hideOnRoll: true,
-    hasBuiltInGun: true,
+    hasBuiltInGun: false,
   },
   santaclo: {
     characterId: 'santaclo',
@@ -848,7 +848,7 @@ export const CHARACTER_HAND_PROFILES: Record<CharacterId, CharacterHandProfile> 
     fall: { x: 11, y: 0, angle: 0.12 },
     crouch: { x: 11, y: 11, angle: 0.04 },
     hideOnRoll: true,
-    hasBuiltInGun: true,
+    hasBuiltInGun: false,
   },
 };
 

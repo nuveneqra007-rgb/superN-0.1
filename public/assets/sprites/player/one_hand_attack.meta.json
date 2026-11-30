@@ -44,7 +44,7 @@
     },
     {
       "index": 2,
-      "x": 460,
+      "x": 459,
       "y": 41,
       "w": 181,
       "h": 234,
@@ -55,7 +55,7 @@
       "cellW": 220,
       "cellH": 290,
       "groundY": 274,
-      "centerX": 550,
+      "centerX": 549,
       "phase": "active",
       "durationTicks": 2
     },

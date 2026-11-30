@@ -111,6 +111,10 @@ export class PlayerController {
 
   // Flag de arma pesada equipada (Rifle / Escopeta): reduce velocidad y desactiva carrera
   public hasHeavyRifleEquipped: boolean = false;
+  // Flag de ametralladora pesada M60: reduce velocidad de movimiento un 50%
+  public hasHeavyM60Equipped: boolean = false;
+  // Flag de parálisis eléctrica (ShockBaton): impide moverse/saltar/rodar temporalmente
+  public isParalyzed: boolean = false;
   // Flag de disparo activo con rifle
   public isShootingRifle: boolean = false;
 
@@ -387,7 +391,7 @@ export class PlayerController {
     // - Input de roll activo
     // - En el suelo
     // - Cooldown finalizado
-    if (input.roll && this.isOnFloor && this.rollCooldownTimer <= 0) {
+    if (input.roll && this.isOnFloor && this.rollCooldownTimer <= 0 && !this.isParalyzed) {
       this.rollTimer = PLAYER_CONFIG.ROLL_DURATION;
       // Impulso en la dirección que mira; si se presiona una dirección, usarla
       if (input.moveDir !== 0) {
@@ -412,6 +416,23 @@ export class PlayerController {
    * Al soltar: frena gradualmente (inercia) de Run a Walk y a Idle.
    */
   private handleHorizontalMovement(input: PlayerInput, dt: number): void {
+    if (this.isParalyzed) {
+      this.vx = 0;
+      return;
+    }
+
+    if (this.hasHeavyM60Equipped) {
+      if (input.moveDir === 0) {
+        this.vx = 0;
+      } else {
+        const targetDir = input.moveDir;
+        this.facingRight = targetDir > 0;
+        this.rollDirection = targetDir;
+        this.vx = targetDir * (PLAYER_CONFIG.WALK_SPEED * 0.5);
+      }
+      return;
+    }
+
     if (this.hasHeavyRifleEquipped || this.isShootingRifle) {
       if (input.moveDir === 0) {
         this.vx = 0;
@@ -494,6 +515,7 @@ export class PlayerController {
    * Sistema de salto con coyote time, jump buffer y corte al soltar.
    */
   private handleJump(input: PlayerInput): void {
+    if (this.isParalyzed) return;
     const canJump = this.isOnFloor || this.coyoteTimer > 0;
     const wantsToJump = this.jumpBufferTimer > 0;
 
@@ -717,7 +739,7 @@ export class PlayerController {
     const currentSpeed = Math.abs(this.vx);
     if (currentSpeed <= 10) {
       this.state = PlayerState.Idle;
-    } else if (this.hasHeavyRifleEquipped || this.isShootingRifle || this.isShootingPistol) {
+    } else if (this.hasHeavyM60Equipped || this.hasHeavyRifleEquipped || this.isShootingRifle || this.isShootingPistol) {
       this.state = PlayerState.Walk;
     } else if (currentSpeed >= PLAYER_CONFIG.RUN_THRESHOLD) {
       this.state = PlayerState.Run;

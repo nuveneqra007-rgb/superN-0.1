@@ -84,10 +84,10 @@ export const SHEETS_TO_PROCESS: SheetDefinition[] = [
   {
     id: 'ninja_roll',
     file: 'public/assets/sprites/player/ninja_roll.png',
-    cols: 7,
+    cols: 6,
     rows: 1,
-    totalFrames: 7,
-    frameDurations: [2, 2, 2, 2, 2, 2, 3],
+    totalFrames: 6,
+    frameDurations: [2, 2, 2, 2, 2, 3],
   },
   {
     id: 'ninja_melee',
@@ -270,12 +270,12 @@ export const SHEETS_TO_PROCESS: SheetDefinition[] = [
   {
     id: 'santaclo_melee',
     file: 'public/assets/sprites/player/santaclo_melee.png',
-    cols: 5,
+    cols: 6,
     rows: 1,
-    totalFrames: 5,
-    hitFrame: 2,
-    frameDurations: [4, 3, 2, 4, 5],
-    phases: ['windup', 'windup', 'active', 'recovery', 'recovery'],
+    totalFrames: 6,
+    hitFrame: 1,
+    frameDurations: [3, 2, 2, 2, 3, 3],
+    phases: ['windup', 'active', 'recovery', 'active', 'recovery', 'recovery'],
   },
   {
     id: 'santaclo_one_hand_attack',
@@ -337,6 +337,15 @@ export const SHEETS_TO_PROCESS: SheetDefinition[] = [
     hitFrame: 1,
     frameDurations: [2, 1, 3, 4],
     phases: ['windup', 'active', 'recovery', 'recovery'],
+  },
+  {
+    id: 'santaclo_throw_up',
+    file: 'public/assets/sprites/player/santaclo_throw_up.png',
+    cols: 5,
+    rows: 1,
+    totalFrames: 5,
+    releaseFrame: 3,
+    frameDurations: [4, 4, 3, 3, 4],
   },
 ];
 
@@ -695,10 +704,14 @@ export function runSmartSlicer() {
     }
   }
 
-  // 1. Guardar archivo global frameMeta.json en public/assets/sprites/player/ y src/game/
+  // 1. Guardar archivo global frameMeta.json en public/assets/sprites/player/, src/data/ y src/game/
   const metaOutPath = path.resolve('public/assets/sprites/player/frameMeta.json');
   fs.writeFileSync(metaOutPath, JSON.stringify(allMeta, null, 2));
   console.log(`[SmartSlicer] Generado frameMeta.json con ${Object.keys(allMeta).length} hojas en: ${metaOutPath}`);
+
+  const dataMetaOutPath = path.resolve('src/data/frameMeta.json');
+  fs.writeFileSync(dataMetaOutPath, JSON.stringify(allMeta, null, 2));
+  console.log(`[SmartSlicer] Generado src/data/frameMeta.json con ${Object.keys(allMeta).length} hojas en: ${dataMetaOutPath}`);
 
   const srcMetaOutPath = path.resolve('src/game/frameMeta.json');
   fs.writeFileSync(srcMetaOutPath, JSON.stringify(allMeta, null, 2));

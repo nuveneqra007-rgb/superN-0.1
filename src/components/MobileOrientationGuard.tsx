@@ -31,11 +31,11 @@ export const MobileOrientationGuard: React.FC<MobileOrientationGuardProps> = ({ 
     >
       {children}
 
-      {/* Botón flotante discreto abajo-centro (entre controles) si el navegador bloqueó fullscreen automático */}
-      {isMobile && !isPortrait && !isFullscreen && (
+      {/* Botón flotante discreto en menú cuando el navegador bloqueó fullscreen automático (nunca tapa la arena ni modales) */}
+      {isMobile && !isPortrait && !isFullscreen && typeof document !== 'undefined' && document.body.dataset.state === 'title' && (
         <button
           onClick={() => void enterFullscreenLandscape()}
-          className="fixed bottom-1.5 left-1/2 -translate-x-1/2 z-[90] flex items-center gap-1 px-2 py-1 rounded-md bg-black/75 border border-amber-400/60 text-amber-300 text-[9px] font-bold uppercase tracking-wider shadow-lg active:scale-95"
+          className="fixed bottom-1.5 left-1/2 -translate-x-1/2 z-[90] flex items-center gap-1 px-2 py-1 bg-black/80 border border-amber-400/60 text-amber-300 text-[9px] font-bold uppercase tracking-wider shadow-lg active:scale-95"
           title="Activar pantalla completa"
         >
           <Maximize2 className="w-3 h-3" />

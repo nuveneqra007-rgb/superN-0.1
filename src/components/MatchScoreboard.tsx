@@ -63,6 +63,7 @@ interface MatchScoreboardProps {
   p1Score: number;
   botScore: number;
   matchHeadline?: string;
+  fullscreenOverlay?: boolean;
   onNextRound?: () => void;
   onRematch?: () => void;
   onExitToMenu?: () => void;
@@ -74,19 +75,21 @@ export const MatchScoreboard: React.FC<MatchScoreboardProps> = ({
   p1Score,
   botScore,
   matchHeadline,
+  fullscreenOverlay = false,
   onNextRound,
   onRematch,
   onExitToMenu,
 }) => {
   const isMatch = mode === 'match';
+  const useFixed = isMatch || fullscreenOverlay;
 
   return (
     <div
       className={`${
-        isMatch ? 'fixed inset-0 z-50 bg-black/90' : 'absolute inset-0 z-30 bg-black/80'
+        useFixed ? 'fixed inset-0 z-50 bg-black/90' : 'absolute inset-0 z-30 bg-black/80'
       } flex items-center justify-center p-2 sm:p-4 font-pixel`}
     >
-      <div className="border-2 border-white bg-neutral-950 p-3.5 sm:p-5 flex flex-col gap-3 max-w-xl w-full max-h-[92dvh] overflow-y-auto shadow-[0_0_28px_rgba(0,0,0,0.9)]">
+      <div className="border-2 border-white bg-neutral-950 p-3 sm:p-5 flex flex-col gap-2.5 sm:gap-3 max-w-xl w-full max-h-[92dvh] overflow-y-auto shadow-[0_0_28px_rgba(0,0,0,0.9)]">
         {/* Cabecera */}
         <div className="flex flex-col items-center text-center border-b border-white/20 pb-2.5 gap-1">
           <span className="text-[9px] text-cyan-400 tracking-widest uppercase">

@@ -5,10 +5,12 @@ import { BotAI, BotAIState, createBotFSMData } from './BotFSM';
 import {
   BOT_TACTICAL_PROFILES,
   computeBotAim,
+  computeBotCombatTuning,
   findPlatformStepToward,
   getWeaponEffectiveRange,
   hasLineOfSight,
   isProjectileThreatening,
+  stepSmoothedAimAngle,
 } from './BotTactics';
 import { createPlayerState } from './PlayerState';
 import { WeaponType } from './WeaponData';
@@ -27,6 +29,32 @@ test('los 15 arquetipos canónicos tienen perfil táctico diferenciado', () => {
   );
 });
 
+test('jerarquía escalada de 15 niveles del Matón al Jefe Tanque modulada por dificultad', () => {
+  let prevSkill = 0;
+  for (let i = 0; i < CANONICAL_BOT_FACTIONS.length; i++) {
+    const faction = CANONICAL_BOT_FACTIONS[i];
+    const tNormal = computeBotCombatTuning(faction, 'normal');
+    assert.equal(tNormal.tier, i + 1);
+    assert.ok(
+      tNormal.skillRating > prevSkill,
+      `Tier ${tNormal.tier} (${faction}) debe superar al nivel anterior`
+    );
+    prevSkill = tNormal.skillRating;
+    // Ningún bot tiene aimError = 0 (cero aimbot perfecto)
+    assert.ok(tNormal.aimError >= 0.065);
+  }
+
+  const matonEasy = computeBotCombatTuning(BotFaction.Thug, 'easy');
+  const matonNormal = computeBotCombatTuning(BotFaction.Thug, 'normal');
+  const matonHard = computeBotCombatTuning(BotFaction.Thug, 'hard');
+  const tanqueHard = computeBotCombatTuning(BotFaction.Boss_Tank, 'hard');
+
+  assert.ok(matonEasy.skillRating < matonNormal.skillRating);
+  assert.ok(matonNormal.skillRating < matonHard.skillRating);
+  assert.ok(matonHard.aimError > tanqueHard.aimError);
+  assert.ok(matonNormal.reactionTicks > tanqueHard.reactionTicks);
+});
+
 test('computeBotAim siempre orienta aimFacingRight hacia el enemigo (nunca de espalda)', () => {
   // Bot a la izquierda (x=200), Jugador 1 a la derecha (x=620)
   const botLeft = createPlayerState(2, 'BOT', true, 200, 460, BotFaction.Soldier);
@@ -43,6 +71,23 @@ test('computeBotAim siempre orienta aimFacingRight hacia el enemigo (nunca de es
   assert.ok(aimLeftUp.aimAngle < -0.1, 'Debe apuntar hacia arriba cuando P1 está en plataforma superior');
 });
 
+test('bot lejos del rango de combate avanza/patrulla sin disparar desde el otro extremo', () => {
+  const bot = createPlayerState(2, 'Matón', true, 120, 460, BotFaction.Thug);
+  bot.equippedWeapon = WeaponType.Pistol;
+  bot.ammo = 12;
+  const targetFar = createPlayerState(1, 'P1', false, 700, 460, BotFaction.Ninja);
+  const openPlatforms = [{ x: 0, y: 501, w: 960, h: 40, isOneWay: false }];
+
+  const ai = createBotFSMData(BotAIType.Grunt, 'normal', BotFaction.Thug);
+  let state = BotAIState.Idle;
+  for (let i = 0; i < 40; i++) {
+    state = BotAI.evaluate(bot, ai, targetFar, false, 9999, { platforms: openPlatforms });
+    const inp = BotAI.computeInput(bot, ai, targetFar, state, null, openPlatforms);
+    assert.equal(inp.fire, false, 'Matón lejos del rango cercano-medio no debe disparar');
+  }
+  assert.equal(state, BotAIState.Chase);
+});
+
 test('hasLineOfSight detecta paredes sólidas e ignora plataformas atravesables', () => {
   const platforms = [
     { x: 400, y: 380, w: 30, h: 120, isOneWay: false }, // muro sólido en medio
@@ -52,14 +97,15 @@ test('hasLineOfSight detecta paredes sólidas e ignora plataformas atravesables'
   assert.equal(hasLineOfSight(200, 300, 650, 300, platforms), true);
 });
 
-test('bot en Strafe no dispara si no tiene línea de visión o está en pausa de ráfaga', () => {
+test('bot en Strafe respeta línea de visión, inercia angular, retroceso y pausas de ráfaga', () => {
   const bot = createPlayerState(2, 'Gánster', true, 200, 460, BotFaction.Gangster);
   bot.equippedWeapon = WeaponType.Uzi;
   bot.ammo = 25;
-  const target = createPlayerState(1, 'P1', false, 450, 460, BotFaction.Ninja);
+  const target = createPlayerState(1, 'P1', false, 420, 460, BotFaction.Ninja);
 
   const ai = createBotFSMData(BotAIType.Grunt, 'hard', BotFaction.Gangster);
   ai.currentState = BotAIState.Strafe;
+  ai.inEngageZone = true;
   ai.aimSettleTicks = 0;
   ai.turnConfirmTicks = 0;
 
@@ -69,15 +115,17 @@ test('bot en Strafe no dispara si no tiene línea de visión o está en pausa de
   const inputBlocked = BotAI.computeInput(bot, ai, target, BotAIState.Strafe, null, blockedPlatforms);
   assert.equal(inputBlocked.fire, false);
 
-  // Caso 2: Línea libre y rango óptimo -> dispara orientado hacia el enemigo
+  // Caso 2: Línea libre y rango cercano-medio -> dispara con bloom creciente y pausa entre ráfagas
   const openPlatforms = [{ x: 0, y: 501, w: 960, h: 40, isOneWay: false }];
   BotAI.evaluate(bot, ai, target, false, 9999, { platforms: openPlatforms });
   ai.currentState = BotAIState.Strafe;
+  ai.inEngageZone = true;
   ai.aimSettleTicks = 0;
   ai.turnConfirmTicks = 0;
   const inputClear = BotAI.computeInput(bot, ai, target, BotAIState.Strafe, null, openPlatforms);
   assert.equal(inputClear.fire, true);
   assert.equal(inputClear.aimFacingRight, true);
+  assert.ok(ai.aimBurstBloom > 0, 'Debe acumular dispersión por retroceso al disparar');
 
   // Al completar la ráfaga del Gánster (4 disparos), entra en pausa táctica para no vaciar el cargador
   for (let s = 0; s < 3; s++) {
@@ -86,6 +134,10 @@ test('bot en Strafe no dispara si no tiene línea de visión o está en pausa de
   assert.ok(ai.burstCooldownTicks > 0, 'Debe activar pausa entre ráfagas para conservar munición');
   const inputPaused = BotAI.computeInput(bot, ai, target, BotAIState.Strafe, null, openPlatforms);
   assert.equal(inputPaused.fire, false);
+
+  // Inercia angular: un cambio brusco de ángulo no salta en 1 solo tick
+  const slewed = stepSmoothedAimAngle(0, -1.0, 0.08);
+  assert.ok(Math.abs(slewed - -0.08) < 1e-6);
 });
 
 test('escopetas y explosivos respetan sus rangos efectivos', () => {

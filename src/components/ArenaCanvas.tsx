@@ -592,31 +592,38 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   }, [controlScheme]);
 
   // Detección de dispositivo móvil para controles táctiles PSP y resolución exacta adaptativa
-  const { isMobile, viewportWidth, viewportHeight } = useMobileDevice();
+  const { isMobile, isFullscreen, enterFullscreenLandscape, viewportWidth, viewportHeight } = useMobileDevice();
   const isMobileRef = useRef(isMobile);
   useEffect(() => {
     isMobileRef.current = isMobile;
   }, [isMobile]);
 
-  const [mobileCameraMode, setMobileCameraMode] = useState<'adaptive' | 'classic'>('adaptive');
-  const mobileCameraModeRef = useRef<'adaptive' | 'classic'>('adaptive');
-  useEffect(() => {
-    mobileCameraModeRef.current = mobileCameraMode;
-  }, [mobileCameraMode]);
-
   const canvasViewportRef = useRef<HTMLDivElement | null>(null);
-  const mobileCanvasSizeRef = useRef<{ w: number; h: number }>({ w: ARENA_WIDTH, h: ARENA_HEIGHT });
-  const mobileCamPosRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const mobileArenaSlotRef = useRef<HTMLDivElement | null>(null);
+  const [mobileArenaBox, setMobileArenaBox] = useState<{ w: number; h: number }>({
+    w: 560,
+    h: 315,
+  });
 
   useEffect(() => {
-    const el = canvasViewportRef.current;
+    if (!isMobile) return;
+    const el = mobileArenaSlotRef.current;
     if (!el) return;
 
     const updateBoxSize = () => {
       const rect = el.getBoundingClientRect();
-      if (rect.width > 10 && rect.height > 10) {
-        mobileCanvasSizeRef.current = { w: rect.width, h: rect.height };
+      if (rect.width <= 10 || rect.height <= 10) return;
+      const availW = Math.max(240, Math.floor(rect.width - 4));
+      const availH = Math.max(135, Math.floor(rect.height - 4));
+      let fitW = availW;
+      let fitH = Math.floor((fitW * ARENA_HEIGHT) / ARENA_WIDTH);
+      if (fitH > availH) {
+        fitH = availH;
+        fitW = Math.floor((fitH * ARENA_WIDTH) / ARENA_HEIGHT);
       }
+      setMobileArenaBox((prev) =>
+        prev.w === fitW && prev.h === fitH ? prev : { w: fitW, h: fitH }
+      );
     };
 
     updateBoxSize();
@@ -627,7 +634,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       ro?.disconnect();
       window.removeEventListener('resize', updateBoxSize);
     };
-  }, [isMobile, mobileCameraMode, viewportWidth, viewportHeight]);
+  }, [isMobile, viewportWidth, viewportHeight]);
 
   // Menú de pausa y modales retro
   const [isPaused, setIsPaused] = useState(false);
@@ -2040,7 +2047,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         slot: 0,
         faction: effectiveP2Faction,
         state,
-        ai: createBotFSMData(BotAIType.Hard),
+        ai: createBotFSMData(arch.aiType, 'normal', effectiveP2Faction),
         grenades: createGrenadeInventory(
           GRENADE_MAX_CAPACITY,
           GrenadeType.Frag,
@@ -9800,60 +9807,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
       ctx.setTransform(1, 0, 0, 1, 0, 0);
 
-      // Resolución adaptativa exacta para móvil: ajusta el buffer al tamaño real del dispositivo
-      // y aplica cámara clamped a la arena para apreciar todos los detalles sin franjas negras.
-      if (isMobileRef.current && mobileCameraModeRef.current === 'adaptive') {
-        const box = mobileCanvasSizeRef.current;
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const targetW = Math.max(320, Math.round(box.w * dpr));
-        const targetH = Math.max(180, Math.round(box.h * dpr));
-        if (canvas.width !== targetW || canvas.height !== targetH) {
-          canvas.width = targetW;
-          canvas.height = targetH;
-        }
-
-        const zoom = Math.max(targetW / ARENA_WIDTH, (targetH / ARENA_HEIGHT) * 1.06);
-        const viewW = targetW / zoom;
-        const viewH = targetH / zoom;
-
-        let focusX = s.p1.x;
-        let focusY = s.p1.y - 16;
-        let nearestBotX: number | null = null;
-        let nearestBotY: number | null = null;
-        let bestDist = Infinity;
-        for (const b of s.bots) {
-          if (!b.state.isAlive) continue;
-          const d = Math.hypot(b.state.x - s.p1.x, b.state.y - s.p1.y);
-          if (d < bestDist) {
-            bestDist = d;
-            nearestBotX = b.state.x;
-            nearestBotY = b.state.y - 16;
-          }
-        }
-        if (nearestBotX !== null && nearestBotY !== null) {
-          focusX = s.p1.x * 0.72 + nearestBotX * 0.28;
-          focusY = (s.p1.y - 16) * 0.72 + nearestBotY * 0.28;
-        }
-
-        const maxCamX = Math.max(0, ARENA_WIDTH - viewW);
-        const maxCamY = Math.max(0, ARENA_HEIGHT - viewH);
-        const targetCamX = Math.max(0, Math.min(maxCamX, focusX - viewW / 2));
-        const targetCamY = Math.max(0, Math.min(maxCamY, focusY - viewH / 2));
-
-        mobileCamPosRef.current.x += (targetCamX - mobileCamPosRef.current.x) * 0.14;
-        mobileCamPosRef.current.y += (targetCamY - mobileCamPosRef.current.y) * 0.14;
-
-        ctx.clearRect(0, 0, targetW, targetH);
-        ctx.save();
-        ctx.scale(zoom, zoom);
-        ctx.translate(-mobileCamPosRef.current.x, -mobileCamPosRef.current.y);
-      } else {
-        if (canvas.width !== ARENA_WIDTH || canvas.height !== ARENA_HEIGHT) {
-          canvas.width = ARENA_WIDTH;
-          canvas.height = ARENA_HEIGHT;
-        }
-        ctx.save();
+      // Resolución única fija 16:9 (sin recorte de esquinas): en móvil se encuadra en zona segura exclusiva
+      if (canvas.width !== ARENA_WIDTH || canvas.height !== ARENA_HEIGHT) {
+        canvas.width = ARENA_WIDTH;
+        canvas.height = ARENA_HEIGHT;
       }
+      ctx.save();
 
       ctx.imageSmoothingEnabled = false;
       (ctx as any).webkitImageSmoothingEnabled = false;
@@ -12147,6 +12106,17 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               </>
             )}
 
+            {!isFullscreen && (
+              <button
+                onClick={() => void enterFullscreenLandscape()}
+                className="px-1.5 py-1 bg-neutral-900 active:bg-neutral-700 text-amber-300 border border-amber-400/70 text-[7px] font-pixel cursor-pointer whitespace-nowrap"
+                title="Pantalla completa"
+                aria-label="Pantalla completa"
+              >
+                ⛶
+              </button>
+            )}
+
             <button
               onClick={() => setIsPaused(true)}
               className="px-2 py-1 bg-neutral-900 active:bg-neutral-700 text-white border border-white text-[7px] font-pixel cursor-pointer whitespace-nowrap"
@@ -12251,145 +12221,181 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         </>
       )}
 
-      {/* Viewport del Canvas Retro (Escritorio: max 1240px / Móvil: resolución exacta del dispositivo) */}
+      {/* Viewport del Canvas Retro: en móvil usa zona segura exclusiva con rieles laterales para controles PSP */}
       <div
-        ref={canvasViewportRef}
         className={
           isMobile
-            ? 'relative flex-1 min-h-0 w-full flex items-center justify-center bg-black overflow-hidden'
-            : 'relative border-2 border-white bg-black'
+            ? 'flex-1 min-h-0 w-full flex items-stretch bg-neutral-950 overflow-hidden'
+            : 'contents'
         }
       >
-        <canvas
-          ref={canvasRef}
-          width={ARENA_WIDTH}
-          height={ARENA_HEIGHT}
-          onMouseDown={(e) => {
-            sounds.resumeAudio();
-            if (e.button === 0 && stateRef.current) {
-              stateRef.current.mouseFireJust = true;
-              stateRef.current.mouseFireHeld = true;
-            }
-          }}
-          onMouseUp={(e) => {
-            if (e.button === 0 && stateRef.current) {
-              stateRef.current.mouseFireHeld = false;
-            }
-          }}
-          tabIndex={0}
-          className={
-            isMobile
-              ? mobileCameraMode === 'adaptive'
-                ? 'w-full h-full block focus:outline-none'
-                : 'h-full w-auto max-w-full max-h-full aspect-[16/9] object-contain block focus:outline-none border-x border-white/25'
-              : 'w-full max-w-[1240px] max-h-[75vh] aspect-[16/9] object-contain block focus:outline-none'
-          }
-          style={{ imageRendering: 'pixelated' }}
-        />
-
-        {/* Rachas discretas de combate y Killfeed compacto */}
-        <ArenaLiveOverlays
-          killfeed={hudState.killfeed}
-          playerStreak={hudState.playerStreak}
-          playerRoundDamage={hudState.playerRoundDamage}
-          visible={!isPaused && !hudState.isMatchOver && gameMode !== 'practice'}
-        />
-
-        {/* Marcador Post-Ronda con MVP y métricas por luchador */}
-        {hudState.roundSummary && !hudState.isMatchOver && !isPaused && (
-          <MatchScoreboard
-            mode="round"
-            summary={hudState.roundSummary}
-            p1Score={hudState.p1Score}
-            botScore={hudState.botScore}
-            onNextRound={handleAdvanceNextRound}
-          />
-        )}
-
-        {/* Controles Táctiles PSP para Móvil (Joystick + Botonera △□○✕) */}
-        {isMobile && !isPaused && !showPracticeArsenal && !hudState.isMatchOver && (
-          <MobilePSPControls onVirtualKey={handleVirtualKey} />
-        )}
-
-        {/* Cuadro Tutorial de Pasos Estilo Superfighters */}
-        {gameMode === 'practice' && tutorialVisible && (
-          <div className={`absolute left-1/2 -translate-x-1/2 z-20 pointer-events-auto ${isMobile ? 'top-1.5 w-[86%] max-w-[430px]' : 'top-4 w-[92%] max-w-[560px]'}`}>
-            <div className={`bg-black/95 border-2 border-white shadow-[0_4px_25px_rgba(0,0,0,0.95)] flex flex-col items-center text-center max-h-[80dvh] overflow-y-auto ${isMobile ? 'p-2.5' : 'p-4'}`}>
-              {/* Encabezado */}
-              <div className="flex items-center justify-between w-full border-b border-white/20 pb-1 mb-1.5">
-                <span className="text-[8px] sm:text-[9px] text-neutral-400 font-pixel">
-                  PASO {tutorialStep + 1} / {PRACTICE_TUTORIAL_STEPS.length}
-                </span>
-                <span className="text-yellow-400 font-pixel text-[9px] sm:text-xs tracking-widest font-bold uppercase truncate px-2">
-                  {PRACTICE_TUTORIAL_STEPS[tutorialStep]?.title || 'ENTRENAMIENTO'}
-                </span>
-                <button
-                  onClick={() => setTutorialVisible(false)}
-                  className="text-neutral-400 hover:text-white text-[9px] font-pixel px-1.5 py-0.5 border border-white/30 hover:border-white transition cursor-pointer shrink-0"
-                  title="Ocultar guía (H)"
-                >
-                  ✕
-                </button>
-              </div>
-
-              {/* Contenido / Instrucciones estilo Superfighters */}
-              <p className={`text-white font-pixel leading-relaxed max-w-md ${isMobile ? 'text-[9px] my-1' : 'text-[11px] sm:text-xs my-2'}`}>
-                {PRACTICE_TUTORIAL_STEPS[tutorialStep]?.description}
-              </p>
-
-              {/* Meta objetivo */}
-              <div className={`w-full bg-neutral-900/90 border border-white/20 font-pixel text-cyan-300 flex items-center justify-center gap-2 ${isMobile ? 'p-1 my-1 text-[8px]' : 'p-2 my-1.5 text-[10px]'}`}>
-                <span>🎯 {PRACTICE_TUTORIAL_STEPS[tutorialStep]?.goalText}</span>
-              </div>
-
-              {/* Botones de navegación de pasos */}
-              <div className="flex items-center justify-between w-full mt-2 pt-2 border-t border-white/20 text-[9px] font-pixel">
-                <button
-                  onClick={() => setTutorialStep((prev) => Math.max(0, prev - 1))}
-                  disabled={tutorialStep === 0}
-                  className="px-2.5 py-1 bg-neutral-900 hover:bg-neutral-800 disabled:opacity-30 disabled:pointer-events-none text-white border border-white/50 transition cursor-pointer"
-                >
-                  ◀ ANTERIOR
-                </button>
-
-                <div className="flex items-center gap-1.5">
-                  {PRACTICE_TUTORIAL_STEPS.map((_, idx) => (
-                    <span
-                      key={idx}
-                      onClick={() => setTutorialStep(idx)}
-                      className={`inline-block w-2.5 h-2.5 cursor-pointer border ${
-                        idx === tutorialStep
-                          ? 'bg-yellow-400 border-white'
-                          : idx < tutorialStep
-                          ? 'bg-cyan-500/80 border-cyan-400'
-                          : 'bg-neutral-800 border-neutral-600'
-                      }`}
-                      title={`Paso ${idx + 1}`}
-                    />
-                  ))}
-                </div>
-
-                <button
-                  onClick={() => setTutorialStep((prev) => Math.min(PRACTICE_TUTORIAL_STEPS.length - 1, prev + 1))}
-                  disabled={tutorialStep === PRACTICE_TUTORIAL_STEPS.length - 1}
-                  className="px-2.5 py-1 bg-yellow-400 hover:bg-yellow-300 disabled:opacity-30 disabled:pointer-events-none text-black font-bold border border-white transition cursor-pointer"
-                >
-                  SIGUIENTE ▶
-                </button>
-              </div>
-            </div>
+        {isMobile && (
+          <div
+            data-testid="mobile-left-dock"
+            className="w-[112px] sm:w-[120px] shrink-0 bg-neutral-950 border-r border-white/15 flex flex-col justify-end items-center pb-2 px-1"
+          >
+            {!isPaused && !showPracticeArsenal && !hudState.isMatchOver && !hudState.roundSummary && (
+              <MobilePSPControls onVirtualKey={handleVirtualKey} dockSide="left" />
+            )}
           </div>
         )}
 
-        {/* Botón flotante para mostrar guía si fue ocultada (solo escritorio; en móvil está en el header) */}
-        {gameMode === 'practice' && !tutorialVisible && !isMobile && (
-          <button
-            onClick={() => setTutorialVisible(true)}
-            className="absolute top-3 right-4 z-20 px-3 py-1.5 bg-black/90 hover:bg-neutral-800 text-yellow-300 border-2 border-white text-[9px] font-pixel shadow-lg transition cursor-pointer"
+        <div
+          ref={mobileArenaSlotRef}
+          data-testid={isMobile ? 'mobile-arena-safe-stage' : undefined}
+          className={
+            isMobile
+              ? 'flex-1 min-w-0 h-full flex items-center justify-center bg-black overflow-hidden p-0.5'
+              : 'contents'
+          }
+        >
+          <div
+            ref={canvasViewportRef}
+            style={isMobile ? { width: mobileArenaBox.w, height: mobileArenaBox.h } : undefined}
+            className={
+              isMobile
+                ? 'relative border border-white/40 bg-black shrink-0'
+                : 'relative border-2 border-white bg-black'
+            }
           >
-            [ MOSTRAR GUÍA TUTORIAL (H) ]
-          </button>
+            <canvas
+              ref={canvasRef}
+              width={ARENA_WIDTH}
+              height={ARENA_HEIGHT}
+              onMouseDown={(e) => {
+                sounds.resumeAudio();
+                if (e.button === 0 && stateRef.current) {
+                  stateRef.current.mouseFireJust = true;
+                  stateRef.current.mouseFireHeld = true;
+                }
+              }}
+              onMouseUp={(e) => {
+                if (e.button === 0 && stateRef.current) {
+                  stateRef.current.mouseFireHeld = false;
+                }
+              }}
+              tabIndex={0}
+              className={
+                isMobile
+                  ? 'w-full h-full block focus:outline-none'
+                  : 'w-full max-w-[1240px] max-h-[75vh] aspect-[16/9] object-contain block focus:outline-none'
+              }
+              style={{ imageRendering: 'pixelated' }}
+            />
+
+            {/* Rachas discretas de combate y Killfeed compacto */}
+            <ArenaLiveOverlays
+              killfeed={hudState.killfeed}
+              playerStreak={hudState.playerStreak}
+              playerRoundDamage={hudState.playerRoundDamage}
+              visible={!isPaused && !hudState.isMatchOver && gameMode !== 'practice'}
+            />
+
+            {/* Marcador Post-Ronda con MVP y métricas por luchador */}
+            {hudState.roundSummary && !hudState.isMatchOver && !isPaused && (
+              <MatchScoreboard
+                mode="round"
+                summary={hudState.roundSummary}
+                p1Score={hudState.p1Score}
+                botScore={hudState.botScore}
+                fullscreenOverlay={isMobile}
+                onNextRound={handleAdvanceNextRound}
+              />
+            )}
+
+            {/* Cuadro Tutorial de Pasos Estilo Superfighters */}
+            {gameMode === 'practice' && tutorialVisible && (
+              <div className={`absolute left-1/2 -translate-x-1/2 z-20 pointer-events-auto ${isMobile ? 'top-1.5 w-[90%] max-w-[400px]' : 'top-4 w-[92%] max-w-[560px]'}`}>
+                <div className={`bg-black/95 border-2 border-white shadow-[0_4px_25px_rgba(0,0,0,0.95)] flex flex-col items-center text-center max-h-[80dvh] overflow-y-auto ${isMobile ? 'p-2' : 'p-4'}`}>
+                  {/* Encabezado */}
+                  <div className="flex items-center justify-between w-full border-b border-white/20 pb-1 mb-1.5">
+                    <span className="text-[8px] sm:text-[9px] text-neutral-400 font-pixel">
+                      PASO {tutorialStep + 1} / {PRACTICE_TUTORIAL_STEPS.length}
+                    </span>
+                    <span className="text-yellow-400 font-pixel text-[9px] sm:text-xs tracking-widest font-bold uppercase truncate px-2">
+                      {PRACTICE_TUTORIAL_STEPS[tutorialStep]?.title || 'ENTRENAMIENTO'}
+                    </span>
+                    <button
+                      onClick={() => setTutorialVisible(false)}
+                      className="text-neutral-400 hover:text-white text-[9px] font-pixel px-1.5 py-0.5 border border-white/30 hover:border-white transition cursor-pointer shrink-0"
+                      title="Ocultar guía (H)"
+                    >
+                      ✕
+                    </button>
+                  </div>
+
+                  {/* Contenido / Instrucciones estilo Superfighters */}
+                  <p className={`text-white font-pixel leading-relaxed max-w-md ${isMobile ? 'text-[9px] my-1' : 'text-[11px] sm:text-xs my-2'}`}>
+                    {PRACTICE_TUTORIAL_STEPS[tutorialStep]?.description}
+                  </p>
+
+                  {/* Meta objetivo */}
+                  <div className={`w-full bg-neutral-900/90 border border-white/20 font-pixel text-cyan-300 flex items-center justify-center gap-2 ${isMobile ? 'p-1 my-1 text-[8px]' : 'p-2 my-1.5 text-[10px]'}`}>
+                    <span>🎯 {PRACTICE_TUTORIAL_STEPS[tutorialStep]?.goalText}</span>
+                  </div>
+
+                  {/* Botones de navegación de pasos */}
+                  <div className="flex items-center justify-between w-full mt-2 pt-2 border-t border-white/20 text-[9px] font-pixel">
+                    <button
+                      onClick={() => setTutorialStep((prev) => Math.max(0, prev - 1))}
+                      disabled={tutorialStep === 0}
+                      className="px-2.5 py-1 bg-neutral-900 hover:bg-neutral-800 disabled:opacity-30 disabled:pointer-events-none text-white border border-white/50 transition cursor-pointer"
+                    >
+                      ◀ ANTERIOR
+                    </button>
+
+                    <div className="flex items-center gap-1.5">
+                      {PRACTICE_TUTORIAL_STEPS.map((_, idx) => (
+                        <span
+                          key={idx}
+                          onClick={() => setTutorialStep(idx)}
+                          className={`inline-block w-2.5 h-2.5 cursor-pointer border ${
+                            idx === tutorialStep
+                              ? 'bg-yellow-400 border-white'
+                              : idx < tutorialStep
+                              ? 'bg-cyan-500/80 border-cyan-400'
+                              : 'bg-neutral-800 border-neutral-600'
+                          }`}
+                          title={`Paso ${idx + 1}`}
+                        />
+                      ))}
+                    </div>
+
+                    <button
+                      onClick={() => setTutorialStep((prev) => Math.min(PRACTICE_TUTORIAL_STEPS.length - 1, prev + 1))}
+                      disabled={tutorialStep === PRACTICE_TUTORIAL_STEPS.length - 1}
+                      className="px-2.5 py-1 bg-yellow-400 hover:bg-yellow-300 disabled:opacity-30 disabled:pointer-events-none text-black font-bold border border-white transition cursor-pointer"
+                    >
+                      SIGUIENTE ▶
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Botón flotante para mostrar guía si fue ocultada (solo escritorio; en móvil está en el header) */}
+            {gameMode === 'practice' && !tutorialVisible && !isMobile && (
+              <button
+                onClick={() => setTutorialVisible(true)}
+                className="absolute top-3 right-4 z-20 px-3 py-1.5 bg-black/90 hover:bg-neutral-800 text-yellow-300 border-2 border-white text-[9px] font-pixel shadow-lg transition cursor-pointer"
+              >
+                [ MOSTRAR GUÍA TUTORIAL (H) ]
+              </button>
+            )}
+          </div>
+        </div>
+
+        {isMobile && (
+          <div
+            data-testid="mobile-right-dock"
+            className="w-[138px] sm:w-[148px] shrink-0 bg-neutral-950 border-l border-white/15 flex flex-col justify-end items-center pb-2 px-1"
+          >
+            {!isPaused && !showPracticeArsenal && !hudState.isMatchOver && !hudState.roundSummary && (
+              <MobilePSPControls onVirtualKey={handleVirtualKey} dockSide="right" />
+            )}
+          </div>
         )}
+      </div>
 
         {/* Modal de Arsenal (Armería de Práctica) para selección de armas con munición infinita */}
         {showPracticeArsenal && (
@@ -12533,20 +12539,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 </button>
               )}
 
-              {isMobile && (
-                <button
-                  onClick={() =>
-                    setMobileCameraMode((prev) => (prev === 'adaptive' ? 'classic' : 'adaptive'))
-                  }
-                  className="w-full px-4 py-2 bg-neutral-900 hover:bg-neutral-800 text-neutral-200 font-pixel text-[9px] border border-white/60 transition cursor-pointer flex items-center justify-between"
-                >
-                  <span>RESOLUCIÓN MÓVIL:</span>
-                  <span className="text-cyan-400 font-bold">
-                    [{mobileCameraMode === 'adaptive' ? 'EXACTA (ZOOM+)' : 'CLÁSICA 16:9'}]
-                  </span>
-                </button>
-              )}
-
               <button
                 onClick={() => setShowControlsModal(true)}
                 className="w-full px-4 py-2 bg-neutral-900 hover:bg-neutral-800 text-yellow-300 font-pixel text-[9px] border border-white/60 transition cursor-pointer text-center"
@@ -12667,7 +12659,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             </div>
           )
         )}
-      </div>
     </div>
   );
 };

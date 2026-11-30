@@ -9,10 +9,12 @@ import React, { useRef, useState, useCallback } from 'react';
 
 interface MobilePSPControlsProps {
   onVirtualKey: (code: string, pressed: boolean) => void;
+  dockSide?: 'left' | 'right' | 'both';
 }
 
 export const MobilePSPControls: React.FC<MobilePSPControlsProps> = ({
   onVirtualKey,
+  dockSide = 'both',
 }) => {
   const stickBaseRef = useRef<HTMLDivElement>(null);
   const stickPointerIdRef = useRef<number | null>(null);
@@ -111,107 +113,134 @@ export const MobilePSPControls: React.FC<MobilePSPControlsProps> = ({
     },
   });
 
+  const joystickNode = (
+    <div
+      ref={stickBaseRef}
+      data-testid="mobile-joystick"
+      onPointerDown={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+        stickPointerIdRef.current = e.pointerId;
+        processStickPosition(e.clientX, e.clientY);
+      }}
+      onPointerMove={(e) => {
+        if (stickPointerIdRef.current !== e.pointerId) return;
+        e.preventDefault();
+        processStickPosition(e.clientX, e.clientY);
+      }}
+      onPointerUp={(e) => {
+        if (stickPointerIdRef.current !== e.pointerId) return;
+        e.preventDefault();
+        resetStick();
+      }}
+      onPointerCancel={(e) => {
+        if (stickPointerIdRef.current !== e.pointerId) return;
+        resetStick();
+      }}
+      className="relative w-24 h-24 rounded-full bg-neutral-900/75 border-2 border-white/30 shadow-[0_0_16px_rgba(0,0,0,0.75)] flex items-center justify-center touch-none pointer-events-auto select-none"
+    >
+      {/* Anillo interior PSP */}
+      <div className="w-14 h-14 rounded-full border border-white/15 pointer-events-none" />
+
+      {/* Knob móvil texturizado PSP */}
+      <div
+        style={{
+          transform: `translate(${knobPos.x}px, ${knobPos.y}px)`,
+        }}
+        className="absolute w-11 h-11 rounded-full bg-gradient-to-b from-neutral-600/90 to-neutral-900/95 border-2 border-white/45 shadow-[0_4px_10px_rgba(0,0,0,0.8)] flex items-center justify-center pointer-events-none"
+      >
+        <div className="w-5 h-5 rounded-full border border-white/15 bg-neutral-800/85" />
+      </div>
+    </div>
+  );
+
+  const buttonsNode = (
+    <div
+      data-testid="mobile-psp-buttons"
+      className="relative w-32 h-32 sm:w-34 sm:h-34 pointer-events-auto touch-none select-none"
+    >
+      {/* △ Triángulo (Arriba) — Granadas */}
+      <button
+        {...bindActionButton('triangle', 'Comma')}
+        aria-label="Granada"
+        className={`absolute top-0 left-1/2 -translate-x-1/2 w-11 h-11 rounded-full border-2 flex flex-col items-center justify-center transition-transform touch-none ${
+          pressedBtns.triangle
+            ? 'bg-emerald-500/85 border-emerald-200 scale-90'
+            : 'bg-neutral-900/75 border-emerald-400/75'
+        } shadow-lg`}
+      >
+        <span className="text-sm font-black text-emerald-300 leading-none">△</span>
+        <span className="text-[6px] font-mono-code text-white/80 uppercase">Bomba</span>
+      </button>
+
+      {/* □ Cuadrado (Izquierda) — Melee / Espada */}
+      <button
+        {...bindActionButton('square', 'KeyN')}
+        aria-label="Combate Melee"
+        className={`absolute top-1/2 left-0 -translate-y-1/2 w-11 h-11 rounded-full border-2 flex flex-col items-center justify-center transition-transform touch-none ${
+          pressedBtns.square
+            ? 'bg-pink-500/85 border-pink-200 scale-90'
+            : 'bg-neutral-900/75 border-pink-400/75'
+        } shadow-lg`}
+      >
+        <span className="text-sm font-black text-pink-300 leading-none">□</span>
+        <span className="text-[6px] font-mono-code text-white/80 uppercase">Melee</span>
+      </button>
+
+      {/* ○ Círculo (Derecha) — Disparar / Apuntar */}
+      <button
+        {...bindActionButton('circle', 'KeyM')}
+        aria-label="Disparar o Apuntar"
+        className={`absolute top-1/2 right-0 -translate-y-1/2 w-11 h-11 rounded-full border-2 flex flex-col items-center justify-center transition-transform touch-none ${
+          pressedBtns.circle
+            ? 'bg-rose-500/90 border-rose-200 scale-90'
+            : 'bg-neutral-900/75 border-rose-400/80'
+        } shadow-lg`}
+      >
+        <span className="text-sm font-black text-rose-300 leading-none">○</span>
+        <span className="text-[6px] font-mono-code text-white/80 uppercase">Fuego</span>
+      </button>
+
+      {/* ✕ Equis (Abajo) — Saltar */}
+      <button
+        {...bindActionButton('cross', 'KeyW')}
+        aria-label="Saltar"
+        className={`absolute bottom-0 left-1/2 -translate-x-1/2 w-11 h-11 rounded-full border-2 flex flex-col items-center justify-center transition-transform touch-none ${
+          pressedBtns.cross
+            ? 'bg-sky-500/90 border-sky-200 scale-90'
+            : 'bg-neutral-900/75 border-sky-400/80'
+        } shadow-lg`}
+      >
+        <span className="text-sm font-black text-sky-300 leading-none">✕</span>
+        <span className="text-[6px] font-mono-code text-white/80 uppercase">Salto</span>
+      </button>
+    </div>
+  );
+
+  if (dockSide === 'left') {
+    return (
+      <div className="w-full flex items-end justify-center select-none touch-none">
+        {joystickNode}
+      </div>
+    );
+  }
+
+  if (dockSide === 'right') {
+    return (
+      <div className="w-full flex items-end justify-center select-none touch-none">
+        {buttonsNode}
+      </div>
+    );
+  }
+
   return (
     <div className="fixed inset-0 z-40 pointer-events-none select-none touch-none">
-      {/* LADO IZQUIERDO: Joystick Virtual Estilo PSP */}
       <div className="absolute bottom-3 left-3 sm:bottom-5 sm:left-5 pointer-events-auto">
-        <div
-          ref={stickBaseRef}
-          onPointerDown={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-            stickPointerIdRef.current = e.pointerId;
-            processStickPosition(e.clientX, e.clientY);
-          }}
-          onPointerMove={(e) => {
-            if (stickPointerIdRef.current !== e.pointerId) return;
-            e.preventDefault();
-            processStickPosition(e.clientX, e.clientY);
-          }}
-          onPointerUp={(e) => {
-            if (stickPointerIdRef.current !== e.pointerId) return;
-            e.preventDefault();
-            resetStick();
-          }}
-          onPointerCancel={(e) => {
-            if (stickPointerIdRef.current !== e.pointerId) return;
-            resetStick();
-          }}
-          className="relative w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-neutral-900/45 border-2 border-white/25 shadow-[0_0_16px_rgba(0,0,0,0.6)] flex items-center justify-center touch-none"
-        >
-          {/* Anillo interior PSP */}
-          <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full border border-white/10 pointer-events-none" />
-
-          {/* Knob móvil texturizado PSP */}
-          <div
-            style={{
-              transform: `translate(${knobPos.x}px, ${knobPos.y}px)`,
-            }}
-            className="absolute w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-gradient-to-b from-neutral-600/85 to-neutral-900/90 border-2 border-white/40 shadow-[0_4px_10px_rgba(0,0,0,0.8)] flex items-center justify-center pointer-events-none"
-          >
-            <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-full border border-white/15 bg-neutral-800/80" />
-          </div>
-        </div>
+        {joystickNode}
       </div>
-
-      {/* LADO DERECHO: Botonera PSP (△, □, ○, ✕) */}
-      <div className="absolute bottom-3 right-3 sm:bottom-5 sm:right-5 w-36 h-36 sm:w-40 sm:h-40 pointer-events-auto">
-        {/* △ Triángulo (Arriba) — Granadas */}
-        <button
-          {...bindActionButton('triangle', 'Comma')}
-          aria-label="Granada"
-          className={`absolute top-0 left-1/2 -translate-x-1/2 w-12 h-12 sm:w-13 sm:h-13 rounded-full border-2 flex flex-col items-center justify-center transition-transform touch-none ${
-            pressedBtns.triangle
-              ? 'bg-emerald-500/80 border-emerald-200 scale-90'
-              : 'bg-neutral-900/55 border-emerald-400/70'
-          } shadow-lg`}
-        >
-          <span className="text-base font-black text-emerald-300 leading-none">△</span>
-          <span className="text-[6px] font-mono-code text-white/75 uppercase">Bomba</span>
-        </button>
-
-        {/* □ Cuadrado (Izquierda) — Melee / Espada */}
-        <button
-          {...bindActionButton('square', 'KeyN')}
-          aria-label="Combate Melee"
-          className={`absolute top-1/2 left-0 -translate-y-1/2 w-12 h-12 sm:w-13 sm:h-13 rounded-full border-2 flex flex-col items-center justify-center transition-transform touch-none ${
-            pressedBtns.square
-              ? 'bg-pink-500/80 border-pink-200 scale-90'
-              : 'bg-neutral-900/55 border-pink-400/70'
-          } shadow-lg`}
-        >
-          <span className="text-base font-black text-pink-300 leading-none">□</span>
-          <span className="text-[6px] font-mono-code text-white/75 uppercase">Melee</span>
-        </button>
-
-        {/* ○ Círculo (Derecha) — Disparar / Apuntar */}
-        <button
-          {...bindActionButton('circle', 'KeyM')}
-          aria-label="Disparar o Apuntar"
-          className={`absolute top-1/2 right-0 -translate-y-1/2 w-12 h-12 sm:w-13 sm:h-13 rounded-full border-2 flex flex-col items-center justify-center transition-transform touch-none ${
-            pressedBtns.circle
-              ? 'bg-rose-500/85 border-rose-200 scale-90'
-              : 'bg-neutral-900/55 border-rose-400/75'
-          } shadow-lg`}
-        >
-          <span className="text-base font-black text-rose-300 leading-none">○</span>
-          <span className="text-[6px] font-mono-code text-white/75 uppercase">Fuego</span>
-        </button>
-
-        {/* ✕ Equis (Abajo) — Saltar */}
-        <button
-          {...bindActionButton('cross', 'KeyW')}
-          aria-label="Saltar"
-          className={`absolute bottom-0 left-1/2 -translate-x-1/2 w-12 h-12 sm:w-13 sm:h-13 rounded-full border-2 flex flex-col items-center justify-center transition-transform touch-none ${
-            pressedBtns.cross
-              ? 'bg-sky-500/85 border-sky-200 scale-90'
-              : 'bg-neutral-900/55 border-sky-400/75'
-          } shadow-lg`}
-        >
-          <span className="text-base font-black text-sky-300 leading-none">✕</span>
-          <span className="text-[6px] font-mono-code text-white/75 uppercase">Salto</span>
-        </button>
+      <div className="absolute bottom-3 right-3 sm:bottom-5 sm:right-5 pointer-events-auto">
+        {buttonsNode}
       </div>
     </div>
   );

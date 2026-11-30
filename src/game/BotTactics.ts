@@ -354,11 +354,164 @@ export const BOT_TACTICAL_PROFILES: Record<BotFaction, BotTacticalProfile> = {
   },
 };
 
+export const BOT_HIERARCHY_TIER: Record<BotFaction, number> = {
+  [BotFaction.Thug]: 1,
+  [BotFaction.Punk]: 2,
+  [BotFaction.Biker]: 3,
+  [BotFaction.Gangster]: 4,
+  [BotFaction.Police]: 5,
+  [BotFaction.MetroCop]: 6,
+  [BotFaction.Mutant]: 7,
+  [BotFaction.Zombie]: 8,
+  [BotFaction.Soldier]: 9,
+  [BotFaction.Agent]: 10,
+  [BotFaction.Assassin]: 11,
+  [BotFaction.Cowboy]: 12,
+  [BotFaction.Sniper]: 13,
+  [BotFaction.Boss_Berserker]: 14,
+  [BotFaction.Boss_Tank]: 15,
+  // Facciones de jugador si se usan como bot
+  [BotFaction.Ninja]: 10,
+  [BotFaction.Gymrat]: 9,
+  [BotFaction.Santa]: 9,
+};
+
+export function getBotHierarchyTier(faction?: BotFaction): number {
+  if (faction && BOT_HIERARCHY_TIER[faction] !== undefined) {
+    return BOT_HIERARCHY_TIER[faction];
+  }
+  return 1;
+}
+
 export function getBotTacticalProfile(faction?: BotFaction): BotTacticalProfile {
   if (faction && BOT_TACTICAL_PROFILES[faction]) {
     return BOT_TACTICAL_PROFILES[faction];
   }
   return BOT_TACTICAL_PROFILES[BotFaction.Thug];
+}
+
+export interface BotCombatTuning {
+  tier: number;
+  skillRating: number;
+  reactionTicks: number;
+  aimError: number;
+  maxAimTurnPerTick: number;
+  recoilPerShot: number;
+  maxRecoilBloom: number;
+  leadFactor: number;
+  dodgeChance: number;
+  comboPauseTicks: number;
+  burstCooldownScale: number;
+  engageDist: number;
+  aimAcquireTicks: number;
+}
+
+export function computeBotCombatTuning(
+  faction?: BotFaction,
+  difficulty?: string
+): BotCombatTuning {
+  const tier = getBotHierarchyTier(faction);
+  const tierNorm = Math.max(0, Math.min(1, (tier - 1) / 14));
+  const profile = getBotTacticalProfile(faction);
+  const diff = (difficulty || 'normal').toLowerCase();
+
+  let diffFactor = 1.0;
+  if (diff === 'easy') {
+    diffFactor = 0.72;
+  } else if (diff === 'hard') {
+    diffFactor = 1.22;
+  } else if (diff === 'expert') {
+    diffFactor = 1.34;
+  }
+
+  // Índice compuesto estrictamente creciente del Matón (1) al Jefe Tanque (15)
+  const skillRating = Math.round((15 + tier * 5.2) * diffFactor);
+
+  // Reacción humana: Matón lento (~27 ticks), Tanque ágil (~10 ticks), escalado por dificultad
+  const reactionTicks = Math.max(6, Math.round((27 - tierNorm * 17) / diffFactor));
+
+  // Dispersión base realista (nunca 0 aimbot): Matón ~0.31 rad (±18°), Tanque ~0.12 rad (±7°)
+  const aimError = Math.max(
+    0.065,
+    Number(((0.31 - tierNorm * 0.19) / Math.pow(diffFactor, 0.85)).toFixed(4))
+  );
+
+  // Inercia angular de seguimiento de mira (rad/tick)
+  const maxAimTurnPerTick = Number(((0.048 + tierNorm * 0.088) * diffFactor).toFixed(4));
+
+  // Retroceso por disparo consecutivo en ráfaga
+  const recoilPerShot = Math.max(
+    0.022,
+    Number(((0.078 - tierNorm * 0.042) / diffFactor).toFixed(4))
+  );
+  const maxRecoilBloom = Math.max(
+    0.08,
+    Number(((0.26 - tierNorm * 0.13) / diffFactor).toFixed(4))
+  );
+
+  // Predicción parcial de movimiento (nunca 1.0 robótico)
+  const leadFactor = Math.min(
+    0.78,
+    Number(((0.10 + tierNorm * 0.56) * profile.leadMultiplier * diffFactor).toFixed(4))
+  );
+
+  // Probabilidad de esquiva reactiva modulada por perfil y nivel
+  const dodgeChance = Math.min(
+    0.85,
+    Number(((0.18 + tierNorm * 0.52) * profile.dodgeMultiplier * diffFactor).toFixed(4))
+  );
+
+  // Pausa tras combos melee para abrir ventanas justas de contraataque
+  const comboPauseTicks = Math.max(7, Math.round((30 - tierNorm * 19) / diffFactor));
+
+  // Escala de pausa entre ráfagas
+  const burstCooldownScale = Math.max(
+    0.75,
+    Number(((1.42 - tierNorm * 0.48) / Math.pow(diffFactor, 0.6)).toFixed(4))
+  );
+
+  // Rango cercano-medio de activación de fuego (no disparar desde la otra punta del mapa)
+  const baseEngage = 255 + tierNorm * 165; // Matón ~255px .. Tanque ~420px
+  const specialtyBonus =
+    faction === BotFaction.Sniper ? 70 : faction === BotFaction.Soldier ? 20 : 0;
+  const engageDist = Math.round(
+    Math.min(500, (baseEngage + specialtyBonus) * (diff === 'easy' ? 0.9 : diff === 'hard' || diff === 'expert' ? 1.06 : 1.0))
+  );
+
+  // Tiempo breve de encare antes del primer disparo al entrar en rango
+  const aimAcquireTicks = Math.max(8, Math.round((24 - tierNorm * 14) / diffFactor));
+
+  return {
+    tier,
+    skillRating,
+    reactionTicks,
+    aimError,
+    maxAimTurnPerTick,
+    recoilPerShot,
+    maxRecoilBloom,
+    leadFactor,
+    dodgeChance,
+    comboPauseTicks,
+    burstCooldownScale,
+    engageDist,
+    aimAcquireTicks,
+  };
+}
+
+/**
+ * Interpola el ángulo de puntería respetando la velocidad angular máxima humana por tick.
+ */
+export function stepSmoothedAimAngle(
+  currentAngle: number,
+  targetAngle: number,
+  maxTurnPerTick: number
+): number {
+  const clampedTarget = Math.max(-1.32, Math.min(1.32, targetAngle));
+  const delta = clampedTarget - currentAngle;
+  if (Math.abs(delta) <= maxTurnPerTick) {
+    return clampedTarget;
+  }
+  return Math.max(-1.32, Math.min(1.32, currentAngle + Math.sign(delta) * maxTurnPerTick));
 }
 
 export interface WeaponEffectiveRange {

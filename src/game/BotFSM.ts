@@ -9,10 +9,12 @@ import { BotAIType, BotFaction } from './BotData';
 import {
   BotTacticalProfile,
   computeBotAim,
+  computeBotCombatTuning,
   findPlatformStepToward,
   getBotTacticalProfile,
   getWeaponEffectiveRange,
   hasLineOfSight,
+  stepSmoothedAimAngle,
 } from './BotTactics';
 import { GameConstants } from './GameConstants';
 import { PhysicsRect } from './PhysicsStep';
@@ -44,16 +46,23 @@ export interface BotFSMData {
   pickupTicks: number;
   pickupCooldown: number;
 
-  // Parámetros adaptativos por dificultad
+  // Parámetros adaptativos por jerarquía (1..15) y dificultad global
+  tier: number;
+  skillRating: number;
   reactionTicks: number;
   aimError: number;
+  maxAimTurnPerTick: number;
+  recoilPerShot: number;
+  maxRecoilBloom: number;
   dodgeChance: number;
   comboPauseTicks: number;
   currentComboPause: number;
   leadFactor: number;
   burstCooldownScale: number;
+  engageDist: number;
+  aimAcquireTicks: number;
 
-  // Estado táctico de ráfagas, puntería y LOS
+  // Estado táctico de ráfagas, puntería suavizada, cercanía y LOS
   pendingState: BotAIState | null;
   pendingTimer: number;
   movementPattern: 'advance' | 'circle' | 'wait';
@@ -61,6 +70,9 @@ export interface BotFSMData {
   burstShotsFired: number;
   burstCooldownTicks: number;
   aimSettleTicks: number;
+  smoothedAimAngle: number;
+  aimBurstBloom: number;
+  inEngageZone: boolean;
   hasLineOfSight: boolean;
   lastTargetFacingRight?: boolean;
   turnConfirmTicks: number;
@@ -81,29 +93,7 @@ export function createBotFSMData(
 ): BotFSMData {
   const diff = (difficulty || 'normal').toLowerCase();
   const profile = getBotTacticalProfile(faction);
-
-  let reactionTicks = 14;
-  let baseDodgeChance = 0.48;
-  let aimError = 0.10;
-  let comboPauseTicks = 18;
-  let baseLead = 0.55;
-  let burstCooldownScale = 1.0;
-
-  if (diff === 'easy') {
-    reactionTicks = 24;
-    baseDodgeChance = 0.22;
-    aimError = 0.22;
-    comboPauseTicks = 32;
-    baseLead = 0.18;
-    burstCooldownScale = 1.45;
-  } else if (diff === 'hard' || diff === 'expert') {
-    reactionTicks = 7;
-    baseDodgeChance = 0.78;
-    aimError = 0.03;
-    comboPauseTicks = 8;
-    baseLead = 0.95;
-    burstCooldownScale = 0.72;
-  }
+  const tuning = computeBotCombatTuning(faction, diff);
 
   return {
     currentState: BotAIState.Idle,
@@ -118,20 +108,30 @@ export function createBotFSMData(
     jumpCooldown: 0,
     pickupTicks: 0,
     pickupCooldown: 0,
-    reactionTicks,
-    aimError,
-    dodgeChance: Math.min(0.92, baseDodgeChance * profile.dodgeMultiplier),
-    comboPauseTicks,
+    tier: tuning.tier,
+    skillRating: tuning.skillRating,
+    reactionTicks: tuning.reactionTicks,
+    aimError: tuning.aimError,
+    maxAimTurnPerTick: tuning.maxAimTurnPerTick,
+    recoilPerShot: tuning.recoilPerShot,
+    maxRecoilBloom: tuning.maxRecoilBloom,
+    dodgeChance: tuning.dodgeChance,
+    comboPauseTicks: tuning.comboPauseTicks,
     currentComboPause: 0,
-    leadFactor: baseLead * profile.leadMultiplier,
-    burstCooldownScale,
+    leadFactor: tuning.leadFactor,
+    burstCooldownScale: tuning.burstCooldownScale,
+    engageDist: tuning.engageDist,
+    aimAcquireTicks: tuning.aimAcquireTicks,
     pendingState: null,
     pendingTimer: 0,
     movementPattern: 'advance',
     movementPatternTicks: Math.floor(35 + Math.random() * 35),
     burstShotsFired: 0,
     burstCooldownTicks: 0,
-    aimSettleTicks: 6,
+    aimSettleTicks: tuning.aimAcquireTicks,
+    smoothedAimAngle: 0,
+    aimBurstBloom: 0,
+    inEngageZone: false,
     hasLineOfSight: true,
     lastTargetFacingRight: undefined,
     turnConfirmTicks: 0,
@@ -178,8 +178,11 @@ export const BotAI = {
     if (ai.turnConfirmTicks > 0) ai.turnConfirmTicks--;
     if (ai.coverTicks > 0) ai.coverTicks--;
     if (ai.grenadeCooldown > 0) ai.grenadeCooldown--;
+    if (ai.aimBurstBloom > 0) {
+      ai.aimBurstBloom = Math.max(0, ai.aimBurstBloom - 0.008);
+    }
 
-    // Actualizar patrón dinámico de movimiento / fintas
+    // Actualizar patrón dinámico de movimiento / patrulla
     ai.movementPatternTicks--;
     if (ai.movementPatternTicks <= 0) {
       const roll = Math.random();
@@ -199,6 +202,7 @@ export const BotAI = {
     if (!target || !target.isAlive) {
       ai.currentState = BotAIState.Idle;
       ai.hasLineOfSight = false;
+      ai.inEngageZone = false;
       return BotAIState.Idle;
     }
 
@@ -209,8 +213,8 @@ export const BotAI = {
 
     // Retardo humano realista al cambiar de lado respecto al objetivo
     if (ai.lastTargetFacingRight !== undefined && ai.lastTargetFacingRight !== targetIsRight && Math.abs(dx) > 10) {
-      ai.turnConfirmTicks = ai.difficulty === 'easy' ? 7 : ai.difficulty === 'hard' || ai.difficulty === 'expert' ? 2 : 4;
-      ai.aimSettleTicks = Math.max(ai.aimSettleTicks, ai.turnConfirmTicks + 2);
+      ai.turnConfirmTicks = ai.difficulty === 'easy' ? 10 : ai.difficulty === 'hard' || ai.difficulty === 'expert' ? 4 : 7;
+      ai.aimSettleTicks = Math.max(ai.aimSettleTicks, ai.turnConfirmTicks + 4);
     }
     if (Math.abs(dx) > 4) {
       ai.lastTargetFacingRight = targetIsRight;
@@ -230,18 +234,28 @@ export const BotAI = {
       ai.profile.firearmAffinity > 0;
     const wpnRange = getWeaponEffectiveRange(bot.equippedWeapon);
 
+    // Rango efectivo de combate: a distancia larga el bot patrulla o avanza SIN disparar
+    const effectiveEngageDist = Math.min(ai.engageDist, wpnRange.maxFireDist + 20);
+    const insideEngageRange = dist <= effectiveEngageDist;
+    if (insideEngageRange && !ai.inEngageZone) {
+      ai.inEngageZone = true;
+      ai.aimSettleTicks = Math.max(ai.aimSettleTicks, ai.aimAcquireTicks);
+    } else if (!insideEngageRange && dist > effectiveEngageDist + 35) {
+      ai.inEngageZone = false;
+    }
+
     let desiredState = BotAIState.Chase;
 
     // 1. Defensa reactiva / Dodge roll si viene proyectil real hacia el bot
     if (projectileIncoming && ai.dodgeCooldown <= 0 && ai.profile.dodgeMultiplier > 0.25) {
       if (Math.random() < ai.dodgeChance) {
-        ai.dodgeCooldown = Math.max(24, 46 - (ai.reactionTicks <= 10 ? 16 : 0));
+        ai.dodgeCooldown = Math.max(24, 48 - (ai.reactionTicks <= 12 ? 14 : 0));
         ai.currentState = BotAIState.Dodge;
         ai.pendingState = null;
         ai.pendingTimer = 0;
         return BotAIState.Dodge;
       } else {
-        ai.dodgeCooldown = 16;
+        ai.dodgeCooldown = 18;
       }
     }
 
@@ -291,17 +305,18 @@ export const BotAI = {
         desiredState = BotAIState.Pickup;
       }
     }
-    // 6. Combate a distancia (Strafe) si tiene arma con balas, tiene línea de visión y está en rango útil
+    // 6. Combate a distancia (Strafe): SOLO si ya entró en rango cercano-medio y tiene LOS
     else if (
       hasUsableFirearm &&
-      dist <= GameConstants.AI_DetectionRange &&
+      ai.inEngageZone &&
+      dist <= effectiveEngageDist &&
       ai.hasLineOfSight &&
-      dist <= wpnRange.maxFireDist + 40
+      dist <= wpnRange.maxFireDist + 20
     ) {
       desiredState = BotAIState.Strafe;
     }
-    // 7. Persecución / flanqueo para cerrar rango efectivo o conseguir línea de visión
-    else if (dist <= GameConstants.AI_DetectionRange) {
+    // 7. Aproximación / patrulla sin disparar mientras esté lejos o sin línea de visión
+    else if (dist <= GameConstants.AI_DetectionRange * 1.45) {
       desiredState = BotAIState.Chase;
     } else {
       desiredState = BotAIState.Idle;
@@ -344,16 +359,12 @@ export const BotAI = {
       ai.lastStuckY = bot.y;
     }
 
-    // Tiempo de reacción humano en transiciones tácticas (inmediato ante peligro melee o tiro limpio en Strafe)
+    // Tiempo de reacción humano en transiciones tácticas (sin snap instantáneo al entrar en rango de disparo)
     const isUrgentMelee = desiredState === BotAIState.Attack && dist < 44;
-    const isUrgentStrafe = desiredState === BotAIState.Strafe && hasUsableFirearm && ai.hasLineOfSight && dist < wpnRange.optimalMax;
-    if (isUrgentMelee || (isUrgentStrafe && ai.currentState !== BotAIState.Strafe && ai.pendingState === null && ai.reactionTicks <= 10)) {
+    if (isUrgentMelee) {
       ai.currentState = desiredState;
       ai.pendingState = null;
       ai.pendingTimer = 0;
-      if (desiredState === BotAIState.Strafe) {
-        ai.aimSettleTicks = Math.max(ai.aimSettleTicks, Math.round(ai.reactionTicks * 0.45));
-      }
     } else if (desiredState !== ai.currentState) {
       if (ai.pendingState !== desiredState) {
         ai.pendingState = desiredState;
@@ -364,7 +375,7 @@ export const BotAI = {
           ai.currentState = desiredState;
           ai.pendingState = null;
           if (desiredState === BotAIState.Strafe) {
-            ai.aimSettleTicks = Math.max(ai.aimSettleTicks, 5);
+            ai.aimSettleTicks = Math.max(ai.aimSettleTicks, Math.round(ai.aimAcquireTicks * 0.65));
           }
         }
       }
@@ -398,14 +409,30 @@ export const BotAI = {
     const absDx = target ? Math.abs(targetDx) : 9999;
     const targetYDiff = target ? target.y - bot.y : 0;
 
-    // Puntería precisa en 2 ejes sincronizada con el objetivo
-    const aimSolution = target
-      ? computeBotAim(bot, target, ai.aimError, ai.leadFactor, bot.equippedWeapon, true)
+    // Puntería con inercia angular humana + dispersión y bloom de retroceso (adiós aimbot)
+    const idealAim = target
+      ? computeBotAim(bot, target, 0, ai.leadFactor, bot.equippedWeapon, false)
       : {
           aimFacingRight: bot.facingRight,
           aimAngle: 0,
           rawAngleToTarget: 0,
         };
+
+    ai.smoothedAimAngle = stepSmoothedAimAngle(
+      ai.smoothedAimAngle,
+      idealAim.rawAngleToTarget,
+      ai.maxAimTurnPerTick
+    );
+
+    const totalSpread = ai.aimError + ai.aimBurstBloom;
+    const shotJitter = target ? (Math.random() - 0.5) * 2 * totalSpread : 0;
+    const finalAimAngle = Math.max(-1.32, Math.min(1.32, ai.smoothedAimAngle + shotJitter));
+
+    const aimSolution = {
+      aimFacingRight: idealAim.aimFacingRight,
+      aimAngle: finalAimAngle,
+      rawAngleToTarget: idealAim.rawAngleToTarget,
+    };
 
     const wpnRange = getWeaponEffectiveRange(bot.equippedWeapon);
     const hasUsableFirearm =
@@ -518,8 +545,12 @@ export const BotAI = {
           moveX = ai.strafeDirX * 0.6;
         }
 
-        // Control estricto de disparo: solo dispara con LOS, rango seguro/efectivo, ráfaga lista y sin girar de espaldas
-        const inSafeRange = targetDist >= wpnRange.minSafeDist && targetDist <= wpnRange.maxFireDist;
+        // Control estricto de disparo: solo dispara en rango cercano-medio, con LOS, encare listo y ráfaga controlada
+        const effectiveEngageDist = Math.min(ai.engageDist, wpnRange.maxFireDist + 20);
+        const inSafeRange =
+          targetDist >= wpnRange.minSafeDist &&
+          targetDist <= wpnRange.maxFireDist &&
+          targetDist <= effectiveEngageDist;
         const canFireBurst =
           hasUsableFirearm &&
           bot.attackCooldown <= 0 &&
@@ -531,12 +562,13 @@ export const BotAI = {
 
         if (canFireBurst) {
           fire = true;
+          ai.aimBurstBloom = Math.min(ai.maxRecoilBloom, ai.aimBurstBloom + ai.recoilPerShot);
           ai.burstShotsFired++;
           const maxBurst = Math.max(1, ai.profile.burstShots);
           if (ai.burstShotsFired >= maxBurst) {
             ai.burstShotsFired = 0;
             ai.burstCooldownTicks = Math.max(
-              8,
+              10,
               Math.round(ai.profile.burstPauseTicks * ai.burstCooldownScale)
             );
           }
@@ -548,18 +580,18 @@ export const BotAI = {
           melee = true;
         }
 
-        // Granadas tácticas inteligentes si el rival está en distancia media y bloqueado o agrupado
+        // Granadas tácticas inteligentes si el rival está en rango de combate medio
         if (
           target &&
           !fire &&
           ai.grenadeCooldown <= 0 &&
           bot.attackCooldown <= 0 &&
           targetDist >= 150 &&
-          targetDist <= 380 &&
-          Math.random() < 0.035 * ai.profile.grenadeTendency
+          targetDist <= Math.min(360, effectiveEngageDist) &&
+          Math.random() < 0.03 * ai.profile.grenadeTendency
         ) {
           throwGrenade = true;
-          ai.grenadeCooldown = 160;
+          ai.grenadeCooldown = 180;
         }
         break;
       }
@@ -606,18 +638,20 @@ export const BotAI = {
       case BotAIState.Cover:
         crouch = true;
         moveX = 0;
-        // Si tiene tiro limpio en Strafe después de cubrirse y el enemigo está cerca, responde con fuego breve
+        // Si tiene tiro limpio en rango cercano-medio después de cubrirse, responde con fuego breve
         if (
           target &&
           hasUsableFirearm &&
           ai.hasLineOfSight &&
           targetDist >= wpnRange.minSafeDist &&
-          targetDist <= wpnRange.maxFireDist &&
+          targetDist <= Math.min(ai.engageDist, wpnRange.maxFireDist) &&
           bot.attackCooldown <= 0 &&
           ai.burstCooldownTicks <= 0 &&
+          ai.aimSettleTicks <= 0 &&
           ai.coverTicks < 10
         ) {
           fire = true;
+          ai.aimBurstBloom = Math.min(ai.maxRecoilBloom, ai.aimBurstBloom + ai.recoilPerShot);
         }
         break;
     }

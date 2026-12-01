@@ -195,6 +195,125 @@ class SoundEngine {
     osc.stop(t + 0.19);
   }
 
+  public playWeaponDraw(category: 'blade' | 'firearm' | 'throwable') {
+    if (this.isMuted) return;
+    this.initContext();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+
+    if (category === 'blade') {
+      // Shing metálico agudo sincronizado exactamente con el destello del cuadro 3
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(1650, t);
+      osc.frequency.exponentialRampToValueAtTime(3100, t + 0.045);
+      osc.frequency.exponentialRampToValueAtTime(1450, t + 0.11);
+      gain.gain.setValueAtTime(0.24, t);
+      gain.gain.exponentialRampToValueAtTime(0.01, t + 0.11);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.12);
+
+      const bufLen = Math.floor(this.ctx.sampleRate * 0.07);
+      const buf = this.ctx.createBuffer(1, bufLen, this.ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < bufLen; i++) data[i] = Math.random() * 2 - 1;
+      const noise = this.ctx.createBufferSource();
+      noise.buffer = buf;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'highpass';
+      filter.frequency.setValueAtTime(3400, t);
+      const nGain = this.ctx.createGain();
+      nGain.gain.setValueAtTime(0.18, t);
+      nGain.gain.exponentialRampToValueAtTime(0.01, t + 0.07);
+      noise.connect(filter);
+      filter.connect(nGain);
+      nGain.connect(this.ctx.destination);
+      noise.start(t);
+      noise.stop(t + 0.075);
+      return;
+    }
+
+    if (category === 'throwable') {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(620, t);
+      osc.frequency.exponentialRampToValueAtTime(1250, t + 0.055);
+      gain.gain.setValueAtTime(0.22, t);
+      gain.gain.exponentialRampToValueAtTime(0.01, t + 0.06);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.065);
+      return;
+    }
+
+    // Firearm: clack mecánico seco (cerrojo / seguro listo)
+    const bufLen = Math.floor(this.ctx.sampleRate * 0.045);
+    const buf = this.ctx.createBuffer(1, bufLen, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < bufLen; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufLen * 0.35));
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buf;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(2200, t);
+    bp.Q.setValueAtTime(2.4, t);
+    const nGain = this.ctx.createGain();
+    nGain.gain.setValueAtTime(0.32, t);
+    nGain.gain.exponentialRampToValueAtTime(0.01, t + 0.045);
+    noise.connect(bp);
+    bp.connect(nGain);
+    nGain.connect(this.ctx.destination);
+    noise.start(t);
+    noise.stop(t + 0.05);
+
+    const clickOsc = this.ctx.createOscillator();
+    const clickGain = this.ctx.createGain();
+    clickOsc.type = 'square';
+    clickOsc.frequency.setValueAtTime(980, t + 0.022);
+    clickOsc.frequency.exponentialRampToValueAtTime(340, t + 0.055);
+    clickGain.gain.setValueAtTime(0.16, t + 0.022);
+    clickGain.gain.exponentialRampToValueAtTime(0.01, t + 0.055);
+    clickOsc.connect(clickGain);
+    clickGain.connect(this.ctx.destination);
+    clickOsc.start(t + 0.022);
+    clickOsc.stop(t + 0.06);
+  }
+
+  public playC4Plant() {
+    if (this.isMuted) return;
+    this.initContext();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+
+    const thud = this.ctx.createOscillator();
+    const thudGain = this.ctx.createGain();
+    thud.type = 'triangle';
+    thud.frequency.setValueAtTime(190, t);
+    thud.frequency.exponentialRampToValueAtTime(70, t + 0.08);
+    thudGain.gain.setValueAtTime(0.28, t);
+    thudGain.gain.exponentialRampToValueAtTime(0.01, t + 0.08);
+    thud.connect(thudGain);
+    thudGain.connect(this.ctx.destination);
+    thud.start(t);
+    thud.stop(t + 0.09);
+
+    const beep = this.ctx.createOscillator();
+    const beepGain = this.ctx.createGain();
+    beep.type = 'sine';
+    beep.frequency.setValueAtTime(1320, t + 0.03);
+    beepGain.gain.setValueAtTime(0.18, t + 0.03);
+    beepGain.gain.exponentialRampToValueAtTime(0.01, t + 0.1);
+    beep.connect(beepGain);
+    beepGain.connect(this.ctx.destination);
+    beep.start(t + 0.03);
+    beep.stop(t + 0.11);
+  }
+
   public playSwordSwing() {
     if (this.isMuted) return;
     this.initContext();

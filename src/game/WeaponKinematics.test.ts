@@ -12,14 +12,23 @@ import {
 } from './WeaponData';
 import { getWeaponGripConfig } from './WeaponGripData';
 import {
+  ARM_ATLAS_CONFIGS,
+  getArmAtlasCell,
+  quantizeAngle15Deg,
+} from './ArmAtlasData';
+import {
   MAX_AIM_ANGLE_RAD,
   checkWeaponKinematicsCoverage,
   clampAimAngle,
   computeBowChargeMetrics,
   computeWeaponKinematics,
   computeWeaponMuzzleWorld,
+  getC4PlantPose3,
+  getGymratWalkShoulderAnchor,
   getOneHandMeleeSwingAngle,
   getThrowUpHandPose,
+  getThrowableChestHoldPose,
+  getThrowableThrowPose6,
   getTwoHandHeavySwingAngle,
   solveTwoBoneArmIK,
 } from './WeaponKinematics';
@@ -375,4 +384,108 @@ test('Sprites refinados (6 cuadros) existen como PNG válidos y frameMeta.json c
     assert.equal(pngH, entry.height, `Alto PNG (${pngH}) != frameMeta (${entry.height}) en ${key}`);
     assert.ok(pngW >= 64 && pngH >= 64, `Dimensiones sospechosamente pequeñas en ${key}`);
   }
+
+  // Verificar específicamente gymrat_walk 1680x400 (6 cuadros de 280x400) y ancla de hombros
+  assert.equal(frameMeta.gymrat_walk.width, 1680);
+  assert.equal(frameMeta.gymrat_walk.height, 400);
+  assert.equal(frameMeta.gymrat_walk.totalFrames, 6);
+  for (let f = 0; f < 6; f++) {
+    const anchor = getGymratWalkShoulderAnchor(f);
+    assert.ok(anchor !== null, `Falta shoulderX/shoulderY en gymrat_walk frame ${f}`);
+    assert.ok(Number.isFinite(anchor!.x) && Number.isFinite(anchor!.y));
+  }
 });
+
+test('Atlas modulares de 24 ángulos (15°) para Ninja, Gymrat y SantaClo existen y cuantizan a múltiplos de 15°', () => {
+  assert.equal(quantizeAngle15Deg(0), 0);
+  assert.equal(quantizeAngle15Deg((14 * Math.PI) / 180), 15);
+  assert.equal(quantizeAngle15Deg((23 * Math.PI) / 180), 30);
+  assert.equal(quantizeAngle15Deg((-15 * Math.PI) / 180), 345);
+
+  for (const charId of ['ninja', 'gymrat', 'santaclo'] as const) {
+    const cfg = ARM_ATLAS_CONFIGS[charId];
+    assert.equal(cfg.cells.length, 24);
+    assert.equal(cfg.width, 384);
+    assert.equal(cfg.height, 256);
+
+    const relUrl = cfg.imageUrl.replace(/^\//, '');
+    const pngPath = path.resolve(process.cwd(), 'public', relUrl);
+    assert.ok(fs.existsSync(pngPath), `Falta atlas PNG ${pngPath}`);
+    const buf = fs.readFileSync(pngPath);
+    assert.equal(buf.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+    assert.equal(buf.readUInt32BE(16), 384);
+    assert.equal(buf.readUInt32BE(20), 256);
+
+    for (let i = 0; i < 24; i++) {
+      const cell = getArmAtlasCell(charId, (i * 15 * Math.PI) / 180);
+      assert.equal(cell.angleDeg, i * 15);
+      assert.ok(Number.isFinite(cell.gripOffsetX) && Number.isFinite(cell.gripOffsetY));
+    }
+  }
+});
+
+test('Regla anti-clipping en armas largas agachadas mantiene el cañón sobre el suelo y sincroniza origen del proyectil', () => {
+  const longWeapons: WeaponType[] = [
+    WeaponType.Sniper,
+    WeaponType.Bazooka,
+    WeaponType.M60,
+    WeaponType.Flamethrower,
+  ];
+  const platforms = [{ x: 0, y: 500, w: 1200, h: 40 }];
+  let nextId = 1;
+
+  for (const weaponType of longWeapons) {
+    const muzzleWorld = computeWeaponMuzzleWorld({
+      x: 300,
+      y: 472,
+      facingRight: true,
+      aimAngle: (75 * Math.PI) / 180,
+      weaponType,
+      characterId: 'gymrat',
+      isCrouching: true,
+      platforms,
+    });
+    assert.equal(muzzleWorld.antiClipAdjusted, true, `${weaponType} debe activar anti-clipping al apuntar abajo agachado`);
+    assert.ok(muzzleWorld.y <= 500 - 2.5, `${weaponType} cañón (${muzzleWorld.y}) no debe perforar suelo y=500`);
+    assert.ok(muzzleWorld.adjustedAimAngle < (75 * Math.PI) / 180);
+
+    const shot = fireWeaponProjectiles({
+      weaponType,
+      shooterId: 1,
+      muzzleX: muzzleWorld.x,
+      muzzleY: muzzleWorld.y,
+      dir: 1,
+      aimAngle: muzzleWorld.adjustedAimAngle,
+      damageMultiplier: 1,
+      nextEntityId: () => nextId++,
+    });
+    assert.ok(shot.projectiles.length >= 1);
+    if (weaponType === WeaponType.Flamethrower) {
+      assert.ok(Math.abs(shot.projectiles[0].x - muzzleWorld.x) <= 7);
+      assert.ok(Math.abs(shot.projectiles[0].y - muzzleWorld.y) <= 3);
+    } else {
+      assert.equal(shot.projectiles[0].x, muzzleWorld.x);
+      assert.equal(shot.projectiles[0].y, muzzleWorld.y);
+    }
+  }
+});
+
+test('Posturas de arrojadizas (holding_throwable pecho, throwing 6 cuadros, planting_c4 3 cuadros)', () => {
+  const hold = getThrowableChestHoldPose();
+  assert.ok(hold.handOffset.x > 0);
+  assert.equal(hold.armAngleDeg % 15, 0);
+
+  const windup = getThrowableThrowPose6(0);
+  const release = getThrowableThrowPose6(2);
+  const follow = getThrowableThrowPose6(5);
+  assert.ok(windup.handOffset.x < 0, 'Wind-up de arrojadiza debe ir atrás');
+  assert.ok(release.handOffset.x > 0, 'Release cuadro 3 debe ir adelante');
+  assert.ok(follow.handOffset.x > 0, 'Follow-through vuelve a guardia frontal');
+
+  const plant0 = getC4PlantPose3(0);
+  const plant1 = getC4PlantPose3(1);
+  const plant2 = getC4PlantPose3(2);
+  assert.ok(plant1.handOffset.y > plant0.handOffset.y, 'Cuadro 2 de C4 debe bajar a adherir');
+  assert.ok(plant2.handOffset.y < plant1.handOffset.y, 'Cuadro 3 de C4 regresa a guardia');
+});
+

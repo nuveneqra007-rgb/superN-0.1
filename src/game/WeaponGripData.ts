@@ -45,6 +45,14 @@ export interface WeaponGripConfig {
   isBow?: boolean;
   /** Amplitud de vibración en px al sostener ataque (p.ej. Motosierra = 1.5) */
   chainsawVibration?: number;
+  /** Postura de porte al caminar/correr */
+  walkStance?: 'firearm_upright' | 'melee_loose' | 'throwable_chest';
+  /** Arma pesada con patada visual del torso (2-3px) al disparar */
+  isHeavyRecoil?: boolean;
+  /** Cañón o hoja larga sujeta a anti-clipping contra suelo/plataformas */
+  isLongBarrel?: boolean;
+  /** Artefacto plantable (C4 / Mina) en 3 frames */
+  isPlantable?: boolean;
 }
 
 const DEFAULT_BY_POSE: Record<CarryPose, WeaponGripConfig> = {
@@ -689,6 +697,17 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
 };
 
+const HEAVY_RECOIL_WEAPONS = new Set<WeaponType>([
+  WeaponType.Shotgun,
+  WeaponType.SawedOff,
+  WeaponType.DarkShotgun,
+  WeaponType.Magnum,
+  WeaponType.Sniper,
+  WeaponType.Bazooka,
+  WeaponType.GLauncher,
+  WeaponType.M60,
+]);
+
 /**
  * Retorna la configuración de agarre y tamaño proporcional para cualquier WeaponType.
  */
@@ -696,5 +715,23 @@ export function getWeaponGripConfig(weaponType: WeaponType): WeaponGripConfig {
   const override = WEAPON_GRIP_OVERRIDES[weaponType];
   const pose: CarryPose = override?.carryPose || 'one_hand_blunt';
   const base = DEFAULT_BY_POSE[pose];
-  return override ? { ...base, ...override } : base;
+  const merged: WeaponGripConfig = override ? { ...base, ...override } : { ...base };
+  if (!merged.walkStance) {
+    merged.walkStance =
+      pose === 'pistol' || pose === 'rifle'
+        ? 'firearm_upright'
+        : pose === 'throwable'
+        ? 'throwable_chest'
+        : 'melee_loose';
+  }
+  if (merged.isHeavyRecoil === undefined) {
+    merged.isHeavyRecoil = HEAVY_RECOIL_WEAPONS.has(weaponType);
+  }
+  if (merged.isLongBarrel === undefined) {
+    merged.isLongBarrel = merged.muzzleX >= 25 || merged.drawW >= 36;
+  }
+  if (merged.isPlantable === undefined) {
+    merged.isPlantable = weaponType === WeaponType.C4 || weaponType === WeaponType.Mine;
+  }
+  return merged;
 }

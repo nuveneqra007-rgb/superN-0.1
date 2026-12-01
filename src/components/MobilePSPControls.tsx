@@ -4,7 +4,7 @@
 // libre personalizado en toda la pantalla desde el Editor HUD.
 // =============================================================
 
-import React, { useRef, useState, useCallback } from 'react';
+import React, { useRef, useState, useCallback, useEffect } from 'react';
 import { MobileHudSettings } from '../game/GameSettings';
 
 interface MobilePSPControlsProps {
@@ -12,6 +12,7 @@ interface MobilePSPControlsProps {
   dockSide?: 'left' | 'right' | 'both';
   joystickSensitivity?: number;
   customHud?: MobileHudSettings;
+  resetSignal?: number;
 }
 
 export const MobilePSPControls: React.FC<MobilePSPControlsProps> = ({
@@ -19,10 +20,12 @@ export const MobilePSPControls: React.FC<MobilePSPControlsProps> = ({
   dockSide = 'both',
   joystickSensitivity = 1.0,
   customHud,
+  resetSignal = 0,
 }) => {
   const stickBaseRef = useRef<HTMLDivElement>(null);
   const stickPointerIdRef = useRef<number | null>(null);
   const activeStickKeysRef = useRef<Set<string>>(new Set());
+  const activeButtonKeysRef = useRef<Map<string, string>>(new Map());
   const [knobPos, setKnobPos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [pressedBtns, setPressedBtns] = useState<Record<string, boolean>>({});
 
@@ -98,24 +101,67 @@ export const MobilePSPControls: React.FC<MobilePSPControlsProps> = ({
     updateStickKeys(new Set());
   }, [updateStickKeys]);
 
+  const resetAllControls = useCallback(() => {
+    resetStick();
+    if (activeButtonKeysRef.current.size > 0) {
+      activeButtonKeysRef.current.forEach((keyCode) => {
+        onVirtualKey(keyCode, false);
+      });
+      activeButtonKeysRef.current.clear();
+    }
+    setPressedBtns({});
+  }, [resetStick, onVirtualKey]);
+
+  useEffect(() => {
+    resetAllControls();
+  }, [resetSignal, resetAllControls]);
+
+  useEffect(() => {
+    const handleGlobalRelease = () => {
+      resetAllControls();
+    };
+    window.addEventListener('blur', handleGlobalRelease);
+    window.addEventListener('orientationchange', handleGlobalRelease);
+    document.addEventListener('visibilitychange', handleGlobalRelease);
+    return () => {
+      window.removeEventListener('blur', handleGlobalRelease);
+      window.removeEventListener('orientationchange', handleGlobalRelease);
+      document.removeEventListener('visibilitychange', handleGlobalRelease);
+    };
+  }, [resetAllControls]);
+
   const bindActionButton = (id: string, keyCode: string) => ({
     onPointerDown: (e: React.PointerEvent) => {
       e.preventDefault();
       e.stopPropagation();
-      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      try {
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if pointer already inactive
+      }
+      activeButtonKeysRef.current.set(id, keyCode);
       setPressedBtns((prev) => ({ ...prev, [id]: true }));
       onVirtualKey(keyCode, true);
     },
     onPointerUp: (e: React.PointerEvent) => {
       e.preventDefault();
       e.stopPropagation();
+      activeButtonKeysRef.current.delete(id);
       setPressedBtns((prev) => ({ ...prev, [id]: false }));
       onVirtualKey(keyCode, false);
     },
     onPointerCancel: (e: React.PointerEvent) => {
       e.preventDefault();
+      activeButtonKeysRef.current.delete(id);
       setPressedBtns((prev) => ({ ...prev, [id]: false }));
       onVirtualKey(keyCode, false);
+    },
+    onLostPointerCapture: () => {
+      if (activeButtonKeysRef.current.has(id)) {
+        activeButtonKeysRef.current.delete(id);
+        setPressedBtns((prev) => ({ ...prev, [id]: false }));
+        onVirtualKey(keyCode, false);
+      }
     },
   });
 
@@ -126,7 +172,11 @@ export const MobilePSPControls: React.FC<MobilePSPControlsProps> = ({
       onPointerDown={(e) => {
         e.preventDefault();
         e.stopPropagation();
-        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+        try {
+          (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore if pointer already inactive
+        }
         stickPointerIdRef.current = e.pointerId;
         processStickPosition(e.clientX, e.clientY);
       }}
@@ -141,6 +191,10 @@ export const MobilePSPControls: React.FC<MobilePSPControlsProps> = ({
         resetStick();
       }}
       onPointerCancel={(e) => {
+        if (stickPointerIdRef.current !== e.pointerId) return;
+        resetStick();
+      }}
+      onLostPointerCapture={(e) => {
         if (stickPointerIdRef.current !== e.pointerId) return;
         resetStick();
       }}

@@ -4,74 +4,16 @@
 // proyección exacta de boca de cañón (Muzzle Tip) en mundo.
 // =============================================================
 
-import { CharacterId, frameMetaData } from './CharacterData';
+import { CharacterId } from './CharacterData';
 import { PlayerFSMState } from './PlayerState';
 import { WeaponType, getWeapon } from './WeaponData';
 import { CarryPose, WeaponGripConfig, getWeaponGripConfig } from './WeaponGripData';
-import {
-  ArmAngleCell,
-  getArmAtlasCell,
-  quantizeAngle15Deg,
-  snapAngleTo15Rad,
-} from './ArmAtlasData';
 
 export const MAX_AIM_ANGLE_RAD = (85 * Math.PI) / 180;
 
 export function clampAimAngle(angle: number): number {
   if (!Number.isFinite(angle)) return 0;
   return Math.max(-MAX_AIM_ANGLE_RAD, Math.min(MAX_AIM_ANGLE_RAD, angle));
-}
-
-export interface PlatformFloorRect {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
-/**
- * Resuelve la Y del suelo o plataforma más cercana debajo del luchador.
- */
-export function resolveSupportFloorY(
-  x: number,
-  fighterY: number,
-  platforms?: PlatformFloorRect[],
-  defaultFloorY: number = 500
-): number {
-  let floorY = defaultFloorY;
-  if (!platforms || platforms.length === 0) return floorY;
-  const feetApproxY = fighterY + 28;
-  for (const plat of platforms) {
-    if (x >= plat.x - 12 && x <= plat.x + plat.w + 12 && plat.y >= feetApproxY - 14) {
-      if (plat.y < floorY) {
-        floorY = plat.y;
-      }
-    }
-  }
-  return floorY;
-}
-
-/**
- * Lee el ancla de hombro calibrada de gymrat_walk (frameMeta.json) en coordenadas locales del luchador.
- */
-export function getGymratWalkShoulderAnchor(
-  frameIndex: number,
-  charW: number = 52,
-  charH: number = 74
-): Point2D | null {
-  const walkMeta = (frameMetaData as Record<string, any>)['gymrat_walk'];
-  if (!walkMeta?.frames || walkMeta.frames.length === 0) return null;
-  const safeIdx = Math.max(0, Math.min(walkMeta.frames.length - 1, Math.floor(frameIndex)));
-  const f = walkMeta.frames[safeIdx];
-  if (typeof f?.shoulderX !== 'number' || typeof f?.shoulderY !== 'number') return null;
-  const cellW = f.cellW || 280;
-  const cellH = f.cellH || 400;
-  const scaleX = charW / cellW;
-  const scaleY = charH / cellH;
-  return {
-    x: -charW / 2 + f.shoulderX * scaleX,
-    y: -charH / 2 + f.shoulderY * scaleY,
-  };
 }
 
 export interface Point2D {
@@ -130,66 +72,6 @@ export const CHARACTER_SKELETON_METRICS: Record<CharacterId, CharacterSkeletonMe
     elbowBendDir: 1,
   },
 };
-
-export type UnarmedArmPoseCol = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
-
-export interface UnarmedArmConfig {
-  characterId: CharacterId;
-  imageUrl: string;
-  cols: number;
-  rows: number;
-  cellSize: number;
-  shoulderPivotX: number;
-  shoulderPivotY: number;
-}
-
-export const UNARMED_ARM_CONFIGS: Record<CharacterId, UnarmedArmConfig> = {
-  ninja: {
-    characterId: 'ninja',
-    imageUrl: '/assets/sprites/player/ninja_unarmed_arms.png',
-    cols: 8,
-    rows: 2,
-    cellSize: 64,
-    shoulderPivotX: 32,
-    shoulderPivotY: 32,
-  },
-  gymrat: {
-    characterId: 'gymrat',
-    imageUrl: '/assets/sprites/player/gymrat_unarmed_arms.png',
-    cols: 8,
-    rows: 2,
-    cellSize: 64,
-    shoulderPivotX: 32,
-    shoulderPivotY: 32,
-  },
-  santaclo: {
-    characterId: 'santaclo',
-    imageUrl: '/assets/sprites/player/santaclo_unarmed_arms.png',
-    cols: 8,
-    rows: 2,
-    cellSize: 64,
-    shoulderPivotX: 32,
-    shoulderPivotY: 32,
-  },
-};
-
-export function resolveUnarmedArmCol(opts: {
-  onGround: boolean;
-  isWalking: boolean;
-  isRunning: boolean;
-  animFrame: number;
-  unarmedGuardTicks?: number;
-}): UnarmedArmPoseCol {
-  if (!opts.onGround) return 7;
-  if (opts.isRunning) {
-    return (5 + (Math.abs(Math.floor(opts.animFrame / 2)) % 2)) as UnarmedArmPoseCol;
-  }
-  if (opts.isWalking) {
-    return (2 + (Math.abs(Math.floor(opts.animFrame)) % 3)) as UnarmedArmPoseCol;
-  }
-  if ((opts.unarmedGuardTicks ?? 0) > 0) return 1;
-  return 0;
-}
 
 export function getCharacterSkeletonMetrics(
   characterOrFaction?: string,
@@ -356,53 +238,6 @@ export function getThrowUpHandPose(frameIndex: number): Point2D {
   return keyframes[idx];
 }
 
-export interface ThrowablePoseFrame {
-  handOffset: Point2D;
-  armAngleDeg: number;
-  itemAngleRad: number;
-}
-
-/**
- * Postura idle holding_throwable: mano principal cerca del pecho con el explosivo sobre el torso (Capa 2).
- */
-export function getThrowableChestHoldPose(): ThrowablePoseFrame {
-  return {
-    handOffset: { x: 8, y: -2 },
-    armAngleDeg: 30,
-    itemAngleRad: -0.15,
-  };
-}
-
-/**
- * Secuencia de 6 cuadros para arrojadizas (Granada / Molotov / Baseball):
- * Frames 0-1: Wind-up atrás, Frame 2 (cuadro 3): Release adelante, Frames 3-5: Follow-through a guardia.
- */
-export function getThrowableThrowPose6(frameIndex: number): ThrowablePoseFrame {
-  const frames: ThrowablePoseFrame[] = [
-    { handOffset: { x: -8, y: -10 }, armAngleDeg: 225, itemAngleRad: -0.55 },
-    { handOffset: { x: -11, y: -14 }, armAngleDeg: 210, itemAngleRad: -0.85 },
-    { handOffset: { x: 14, y: -11 }, armAngleDeg: 330, itemAngleRad: 0.2 },
-    { handOffset: { x: 16, y: -4 }, armAngleDeg: 0, itemAngleRad: 0.35 },
-    { handOffset: { x: 13, y: 2 }, armAngleDeg: 15, itemAngleRad: 0.2 },
-    { handOffset: { x: 9, y: 0 }, armAngleDeg: 30, itemAngleRad: -0.1 },
-  ];
-  const idx = Math.max(0, Math.min(frames.length - 1, Math.floor(frameIndex)));
-  return frames[idx];
-}
-
-/**
- * Secuencia rápida de 3 cuadros para adherir C4 o Mina al suelo/pared antes de volver a guardia.
- */
-export function getC4PlantPose3(frameIndex: number): ThrowablePoseFrame {
-  const frames: ThrowablePoseFrame[] = [
-    { handOffset: { x: 9, y: 1 }, armAngleDeg: 30, itemAngleRad: -0.1 },
-    { handOffset: { x: 15, y: 10 }, armAngleDeg: 45, itemAngleRad: 0.35 },
-    { handOffset: { x: 12, y: 4 }, armAngleDeg: 30, itemAngleRad: 0.05 },
-  ];
-  const idx = Math.max(0, Math.min(frames.length - 1, Math.floor(frameIndex)));
-  return frames[idx];
-}
-
 export interface WeaponKinematicsInput {
   characterId?: CharacterId | string;
   characterName?: string;
@@ -414,18 +249,10 @@ export interface WeaponKinematicsInput {
   recoilProgress?: number; // 0..1 (1 = justo al disparar, 0 = reposo)
   bowChargeTicks?: number;
   animTick?: number;
-  animFrame?: number;
-  isWalking?: boolean;
-  isRunning?: boolean;
   isCrouching?: boolean;
   fsm?: PlayerFSMState;
   overrideHandPos?: Point2D;
   overrideWeaponAngle?: number;
-  overrideArmAngleDeg?: number;
-  fighterY?: number;
-  groundY?: number;
-  platforms?: PlatformFloorRect[];
-  fighterX?: number;
 }
 
 export interface WeaponKinematicsResult {
@@ -433,21 +260,13 @@ export interface WeaponKinematicsResult {
   grip: WeaponGripConfig;
   skeleton: CharacterSkeletonMetrics;
   clampedAimAngle: number;
-  adjustedAimAngle: number;
-  antiClipAdjusted: boolean;
-  snappedAngleDeg: number;
   weaponAngle: number;
   shoulder: Point2D;
   elbow: Point2D;
   hand: Point2D;
-  atlasHand: Point2D;
-  armCell: ArmAngleCell;
-  armDrawPos: Point2D;
   foregripShoulder?: Point2D;
   foregripElbow?: Point2D;
   foregripHand?: Point2D;
-  forearmCell?: ArmAngleCell;
-  forearmDrawPos?: Point2D;
   muzzleLocal: Point2D;
   recoilKickX: number;
   recoilRotRad: number;
@@ -534,274 +353,171 @@ export function computeWeaponKinematics(input: WeaponKinematicsInput): WeaponKin
     vibY = Math.cos(tick * 2.5) * amp;
   }
 
-  // Resolución de altura local del suelo para regla anti-clipping en armas largas
-  const hasFloorRef =
-    input.fighterY !== undefined &&
-    (input.groundY !== undefined || (input.platforms && input.platforms.length > 0));
-  const resolvedGroundY = hasFloorRef
-    ? input.groundY ??
-      resolveSupportFloorY(input.fighterX ?? 0, input.fighterY!, input.platforms, 500)
-    : undefined;
-  const maxLocalMuzzleY =
-    resolvedGroundY !== undefined && input.fighterY !== undefined
-      ? resolvedGroundY - input.fighterY - 3
-      : Number.POSITIVE_INFINITY;
+  const { shoulderLiftY, reachDist, forwardBiasX, baseHandYOffset } = getPoseShoulderAndReach(
+    grip.carryPose,
+    grip,
+    clampedAim,
+    Boolean(input.isCrouching)
+  );
 
-  const solveForAim = (effectiveAim: number, extraLiftY: number) => {
-    const { shoulderLiftY, reachDist, forwardBiasX, baseHandYOffset } = getPoseShoulderAndReach(
-      grip.carryPose,
-      grip,
-      effectiveAim,
-      Boolean(input.isCrouching)
-    );
+  const shoulder: Point2D = {
+    x: skeleton.shoulderOffset.x,
+    y: skeleton.shoulderOffset.y + shoulderLiftY,
+  };
 
-    // Anclaje de hombro sincronizado con gymrat_walk cuando camina sin apuntar
-    let baseShoulderX = skeleton.shoulderOffset.x;
-    let baseShoulderY = skeleton.shoulderOffset.y;
-    if (
-      skeleton.characterId === 'gymrat' &&
-      input.isWalking &&
-      !input.isRunning &&
-      !input.isCrouching &&
-      input.animFrame !== undefined
-    ) {
-      const walkAnchor = getGymratWalkShoulderAnchor(input.animFrame);
-      if (walkAnchor) {
-        baseShoulderX = walkAnchor.x;
-        baseShoulderY = walkAnchor.y;
-      }
+  let weaponAngle = input.overrideWeaponAngle ?? (input.isAiming ? clampedAim + recoilRot : clampedAim * 0.5 + grip.idleAngle + recoilRot);
+  if (input.isAttacking && input.attackProgress !== undefined && input.overrideWeaponAngle === undefined) {
+    if (grip.carryPose === 'one_hand_blade' || grip.carryPose === 'one_hand_blunt') {
+      weaponAngle = getOneHandMeleeSwingAngle(input.attackProgress, clampedAim);
+    } else if (grip.carryPose === 'two_hand_heavy') {
+      weaponAngle = getTwoHandHeavySwingAngle(input.attackProgress, clampedAim);
     }
+  }
 
-    const shoulder: Point2D = {
-      x: Math.round(baseShoulderX),
-      y: Math.round(baseShoulderY + shoulderLiftY - extraLiftY),
+  const desiredHandX =
+    input.overrideHandPos?.x ??
+    shoulder.x +
+      forwardBiasX +
+      Math.cos(clampedAim) * reachDist -
+      Math.cos(weaponAngle) * recoilKickPx +
+      vibX;
+
+  const desiredHandY =
+    input.overrideHandPos?.y ??
+    shoulder.y +
+      4 +
+      baseHandYOffset +
+      Math.sin(clampedAim) * reachDist -
+      Math.sin(weaponAngle) * recoilKickPx +
+      vibY;
+
+  // Para Bow: el brazo delantero (foregripShoulder -> foregripElbow -> hand) sostiene el arco adelante,
+  // mientras el brazo trasero (shoulder -> elbow -> foregripHand) tensa la cuerda hacia atrás.
+  const isTwoHanded =
+    grip.carryPose === 'two_hand_heavy' ||
+    grip.carryPose === 'rifle' ||
+    (grip.foregripX !== undefined && grip.foregripY !== undefined);
+
+  let hand: Point2D;
+  let elbow: Point2D;
+  let foregripHand: Point2D | undefined;
+  let foregripElbow: Point2D | undefined;
+  let foregripShoulder: Point2D | undefined;
+
+  if (grip.isBow) {
+    foregripShoulder = {
+      x: skeleton.foregripShoulderOffset.x,
+      y: skeleton.foregripShoulderOffset.y + shoulderLiftY,
     };
 
-    let weaponAngle =
-      input.overrideWeaponAngle ??
-      (input.isAiming || input.isAttacking || recoilT > 0
-        ? effectiveAim + recoilRot
-        : grip.idleAngle);
-    if (input.isAttacking && input.attackProgress !== undefined && input.overrideWeaponAngle === undefined) {
-      if (grip.carryPose === 'one_hand_blade' || grip.carryPose === 'one_hand_blunt') {
-        weaponAngle = getOneHandMeleeSwingAngle(input.attackProgress, effectiveAim);
-      } else if (grip.carryPose === 'two_hand_heavy') {
-        weaponAngle = getTwoHandHeavySwingAngle(input.attackProgress, effectiveAim);
-      }
-    }
+    const frontIk = solveTwoBoneArmIK(
+      foregripShoulder.x,
+      foregripShoulder.y,
+      desiredHandX,
+      desiredHandY,
+      skeleton.upperArmLen + 1.5,
+      skeleton.forearmLen + 1.5,
+      skeleton.elbowBendDir
+    );
 
-    const desiredHandX =
-      input.overrideHandPos?.x ??
-      shoulder.x +
-        forwardBiasX +
-        Math.cos(effectiveAim) * reachDist -
-        Math.cos(weaponAngle) * recoilKickPx +
-        vibX;
+    hand = input.overrideHandPos !== undefined
+      ? { x: desiredHandX, y: desiredHandY }
+      : { x: frontIk.handX, y: frontIk.handY };
+    foregripElbow = { x: frontIk.elbowX, y: frontIk.elbowY };
 
-    const desiredHandY =
-      input.overrideHandPos?.y ??
-      shoulder.y +
-        4 +
-        baseHandYOffset -
-        extraLiftY +
-        Math.sin(effectiveAim) * reachDist -
-        Math.sin(weaponAngle) * recoilKickPx +
-        vibY;
+    const stringTargetX = hand.x - Math.cos(weaponAngle) * bowPullbackPx;
+    const stringTargetY = hand.y - Math.sin(weaponAngle) * bowPullbackPx;
 
-    const isTwoHanded =
-      grip.carryPose === 'two_hand_heavy' ||
-      grip.carryPose === 'rifle' ||
-      (grip.foregripX !== undefined && grip.foregripY !== undefined);
+    const rearIk = solveTwoBoneArmIK(
+      shoulder.x,
+      shoulder.y,
+      stringTargetX,
+      stringTargetY,
+      skeleton.upperArmLen,
+      skeleton.forearmLen,
+      skeleton.elbowBendDir
+    );
 
-    let hand: Point2D;
-    let elbow: Point2D;
-    let foregripHand: Point2D | undefined;
-    let foregripElbow: Point2D | undefined;
-    let foregripShoulder: Point2D | undefined;
+    elbow = { x: rearIk.elbowX, y: rearIk.elbowY };
+    foregripHand = { x: rearIk.handX, y: rearIk.handY };
+  } else {
+    // Para rifles/armas largas el codo flexiona naturalmente más abajo cuando apunta recto y se extiende arriba/abajo
+    const ik = solveTwoBoneArmIK(
+      shoulder.x,
+      shoulder.y,
+      desiredHandX,
+      desiredHandY,
+      skeleton.upperArmLen,
+      skeleton.forearmLen,
+      skeleton.elbowBendDir
+    );
 
-    if (grip.isBow) {
+    hand = { x: ik.handX, y: ik.handY };
+    elbow = { x: ik.elbowX, y: ik.elbowY };
+
+    // Segundo brazo (foregrip) para armas de 2 manos
+    if (isTwoHanded && grip.foregripX !== undefined && grip.foregripY !== undefined) {
+      const localFx = (grip.foregripX - grip.gripX) * grip.drawW;
+      const localFy = (grip.foregripY - grip.gripY) * grip.drawH;
+      const cosA = Math.cos(weaponAngle);
+      const sinA = Math.sin(weaponAngle);
+
+      const targetFx = hand.x + localFx * cosA - localFy * sinA;
+      const targetFy = hand.y + localFx * sinA + localFy * cosA;
+
       foregripShoulder = {
-        x: Math.round(skeleton.foregripShoulderOffset.x),
-        y: Math.round(skeleton.foregripShoulderOffset.y + shoulderLiftY - extraLiftY),
+        x: skeleton.foregripShoulderOffset.x,
+        y: skeleton.foregripShoulderOffset.y + shoulderLiftY,
       };
 
-      const frontIk = solveTwoBoneArmIK(
+      const foreIk = solveTwoBoneArmIK(
         foregripShoulder.x,
         foregripShoulder.y,
-        desiredHandX,
-        desiredHandY,
+        targetFx,
+        targetFy,
         skeleton.upperArmLen + 1.5,
         skeleton.forearmLen + 1.5,
         skeleton.elbowBendDir
       );
 
-      hand =
-        input.overrideHandPos !== undefined
-          ? { x: desiredHandX, y: desiredHandY }
-          : { x: frontIk.handX, y: frontIk.handY };
-      foregripElbow = { x: frontIk.elbowX, y: frontIk.elbowY };
-
-      const stringTargetX = hand.x - Math.cos(weaponAngle) * bowPullbackPx;
-      const stringTargetY = hand.y - Math.sin(weaponAngle) * bowPullbackPx;
-
-      const rearIk = solveTwoBoneArmIK(
-        shoulder.x,
-        shoulder.y,
-        stringTargetX,
-        stringTargetY,
-        skeleton.upperArmLen,
-        skeleton.forearmLen,
-        skeleton.elbowBendDir
-      );
-
-      elbow = { x: rearIk.elbowX, y: rearIk.elbowY };
-      foregripHand = { x: rearIk.handX, y: rearIk.handY };
-    } else {
-      const ik = solveTwoBoneArmIK(
-        shoulder.x,
-        shoulder.y,
-        desiredHandX,
-        desiredHandY,
-        skeleton.upperArmLen,
-        skeleton.forearmLen,
-        skeleton.elbowBendDir
-      );
-
-      hand = { x: ik.handX, y: ik.handY };
-      elbow = { x: ik.elbowX, y: ik.elbowY };
-
-      if (isTwoHanded && grip.foregripX !== undefined && grip.foregripY !== undefined) {
-        const localFx = (grip.foregripX - grip.gripX) * grip.drawW;
-        const localFy = (grip.foregripY - grip.gripY) * grip.drawH;
-        const cosA = Math.cos(weaponAngle);
-        const sinA = Math.sin(weaponAngle);
-
-        const targetFx = hand.x + localFx * cosA - localFy * sinA;
-        const targetFy = hand.y + localFx * sinA + localFy * cosA;
-
-        foregripShoulder = {
-          x: Math.round(skeleton.foregripShoulderOffset.x),
-          y: Math.round(skeleton.foregripShoulderOffset.y + shoulderLiftY - extraLiftY),
-        };
-
-        const foreIk = solveTwoBoneArmIK(
-          foregripShoulder.x,
-          foregripShoulder.y,
-          targetFx,
-          targetFy,
-          skeleton.upperArmLen + 1.5,
-          skeleton.forearmLen + 1.5,
-          skeleton.elbowBendDir
-        );
-
-        foregripElbow = { x: foreIk.elbowX, y: foreIk.elbowY };
-        foregripHand = { x: targetFx, y: targetFy };
-      }
-    }
-
-    // Selección discreta de celda del Atlas 24 ángulos (múltiplos de 15°) sin ctx.rotate
-    const rawArmRad =
-      input.overrideArmAngleDeg !== undefined
-        ? (input.overrideArmAngleDeg * Math.PI) / 180
-        : Math.atan2(hand.y - shoulder.y, hand.x - shoulder.x);
-    const snappedAngleDeg = quantizeAngle15Deg(rawArmRad);
-    const armCell = getArmAtlasCell(skeleton.characterId, (snappedAngleDeg * Math.PI) / 180);
-    const armDrawPos: Point2D = {
-      x: Math.round(shoulder.x - armCell.shoulderPivotX),
-      y: Math.round(shoulder.y - armCell.shoulderPivotY),
-    };
-    const atlasHand: Point2D =
-      input.overrideHandPos !== undefined
-        ? { x: Math.round(hand.x), y: Math.round(hand.y) }
-        : {
-            x: Math.round(shoulder.x + armCell.gripOffsetX - Math.cos(weaponAngle) * recoilKickPx + vibX),
-            y: Math.round(shoulder.y + armCell.gripOffsetY - Math.sin(weaponAngle) * recoilKickPx + vibY),
-          };
-
-    let forearmCell: ArmAngleCell | undefined;
-    let forearmDrawPos: Point2D | undefined;
-    if (isTwoHanded && foregripShoulder && foregripHand) {
-      const fRad = Math.atan2(foregripHand.y - foregripShoulder.y, foregripHand.x - foregripShoulder.x);
-      forearmCell = getArmAtlasCell(skeleton.characterId, snapAngleTo15Rad(fRad));
-      forearmDrawPos = {
-        x: Math.round(foregripShoulder.x - forearmCell.shoulderPivotX),
-        y: Math.round(foregripShoulder.y - forearmCell.shoulderPivotY),
-      };
-    }
-
-    // Boca real calculada sobre el socket del arma para mantener paridad render <-> proyectil
-    const localMuzzleX = grip.muzzleX ?? Math.max(8, (1 - grip.gripX) * grip.drawW);
-    const localMuzzleY = grip.muzzleY ?? -1.5;
-    const cosM = Math.cos(weaponAngle);
-    const sinM = Math.sin(weaponAngle);
-
-    const muzzleLocal: Point2D = {
-      x: hand.x + localMuzzleX * cosM - localMuzzleY * sinM,
-      y: hand.y + localMuzzleX * sinM + localMuzzleY * cosM,
-    };
-
-    return {
-      effectiveAim,
-      snappedAngleDeg,
-      weaponAngle,
-      shoulder,
-      elbow,
-      hand,
-      atlasHand,
-      armCell,
-      armDrawPos,
-      foregripShoulder,
-      foregripElbow,
-      foregripHand,
-      forearmCell,
-      forearmDrawPos,
-      muzzleLocal,
-      isTwoHanded,
-    };
-  };
-
-  let adjustedAimAngle = clampedAim;
-  let antiClipAdjusted = false;
-  let solved = solveForAim(adjustedAimAngle, 0);
-
-  // Regla anti-clipping: si un arma larga apunta hacia abajo/agachado y el cañón toca el suelo,
-  // rotar gradualmente hacia arriba en incrementos de 15° (y elevar ligeramente el hombro) hasta librar el piso.
-  if (Number.isFinite(maxLocalMuzzleY) && (grip.isLongBarrel || solved.muzzleLocal.y > maxLocalMuzzleY)) {
-    const step15 = (15 * Math.PI) / 180;
-    for (let step = 1; step <= 6 && solved.muzzleLocal.y > maxLocalMuzzleY; step++) {
-      antiClipAdjusted = true;
-      adjustedAimAngle = clampAimAngle(clampedAim - step * step15);
-      const liftY = Math.min(4, step * 0.75);
-      solved = solveForAim(adjustedAimAngle, liftY);
+      foregripElbow = { x: foreIk.elbowX, y: foreIk.elbowY };
+      // Mantiene la mano delantera exactamente en el punto rotado del guardamanos
+      foregripHand = { x: targetFx, y: targetFy };
     }
   }
+
+  const weaponPivotX = hand.x;
+  const weaponPivotY = hand.y;
+
+  // Posición exacta de la boca del cañón / punta rotada
+  const localMuzzleX = grip.muzzleX ?? Math.max(8, (1 - grip.gripX) * grip.drawW);
+  const localMuzzleY = grip.muzzleY ?? -1.5;
+  const cosM = Math.cos(weaponAngle);
+  const sinM = Math.sin(weaponAngle);
+
+  const muzzleLocal: Point2D = {
+    x: weaponPivotX + localMuzzleX * cosM - localMuzzleY * sinM,
+    y: weaponPivotY + localMuzzleX * sinM + localMuzzleY * cosM,
+  };
 
   return {
     weaponType: input.weaponType,
     grip,
     skeleton,
     clampedAimAngle: clampedAim,
-    adjustedAimAngle,
-    antiClipAdjusted,
-    snappedAngleDeg: solved.snappedAngleDeg,
-    weaponAngle: solved.weaponAngle,
-    shoulder: solved.shoulder,
-    elbow: solved.elbow,
-    hand: solved.hand,
-    atlasHand: solved.atlasHand,
-    armCell: solved.armCell,
-    armDrawPos: solved.armDrawPos,
-    foregripShoulder: solved.foregripShoulder,
-    foregripElbow: solved.foregripElbow,
-    foregripHand: solved.foregripHand,
-    forearmCell: solved.forearmCell,
-    forearmDrawPos: solved.forearmDrawPos,
-    muzzleLocal: solved.muzzleLocal,
+    weaponAngle,
+    shoulder,
+    elbow,
+    hand,
+    foregripShoulder,
+    foregripElbow,
+    foregripHand,
+    muzzleLocal,
     recoilKickX: recoilKickPx,
     recoilRotRad: recoilRot,
     bowPullbackPx,
     vibrationOffset: { x: vibX, y: vibY },
-    isTwoHanded: solved.isTwoHanded,
+    isTwoHanded,
   };
 }
 
@@ -816,22 +532,13 @@ export interface WorldMuzzleParams {
   isCrouching?: boolean;
   recoilProgress?: number;
   bowChargeTicks?: number;
-  groundY?: number;
-  platforms?: PlatformFloorRect[];
-}
-
-export interface WorldMuzzleResult extends Point2D {
-  adjustedAimAngle: number;
-  antiClipAdjusted: boolean;
-  snappedAngleDeg: number;
 }
 
 /**
  * Proyecta la punta real del cañón / boca del arma en coordenadas del mundo
- * aplicando la regla anti-clipping contra suelo/plataformas y devolviendo el ángulo corregido
- * para que los proyectiles salgan exactamente desde la nueva posición del cañón.
+ * para cualquier ángulo de mira (-85° .. +85°) y orientación izquierda/derecha.
  */
-export function computeWeaponMuzzleWorld(params: WorldMuzzleParams): WorldMuzzleResult {
+export function computeWeaponMuzzleWorld(params: WorldMuzzleParams): Point2D {
   const kin = computeWeaponKinematics({
     characterId: params.characterId,
     characterName: params.characterName,
@@ -841,19 +548,12 @@ export function computeWeaponMuzzleWorld(params: WorldMuzzleParams): WorldMuzzle
     isCrouching: params.isCrouching,
     recoilProgress: params.recoilProgress,
     bowChargeTicks: params.bowChargeTicks,
-    fighterX: params.x,
-    fighterY: params.y,
-    groundY: params.groundY,
-    platforms: params.platforms,
   });
 
   const dir = params.facingRight ? 1 : -1;
   return {
     x: params.x + dir * kin.muzzleLocal.x,
     y: params.y + kin.muzzleLocal.y,
-    adjustedAimAngle: kin.adjustedAimAngle,
-    antiClipAdjusted: kin.antiClipAdjusted,
-    snappedAngleDeg: kin.snappedAngleDeg,
   };
 }
 

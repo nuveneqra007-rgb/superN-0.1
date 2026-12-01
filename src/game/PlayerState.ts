@@ -37,14 +37,10 @@ export type WeaponSlotType = 'melee' | 'handgun' | 'primary' | 'throwable';
 export type WeaponEquipState =
   | 'holstered'
   | 'drawing'
-  | 'carrying'
   | 'using'
   | 'aiming'
   | 'firing'
-  | 'holstering'
-  | 'holding_throwable'
-  | 'throwing'
-  | 'planting_c4';
+  | 'holstering';
 
 export interface PlayerInventory {
   melee: WeaponType;
@@ -95,10 +91,6 @@ export interface PlayerState {
   weaponGuardTicks?: number;
   equipState?: WeaponEquipState;
   equipTransitionTicks?: number;
-  pendingDrawWeapon?: WeaponType | null;
-  pendingDrawSlot?: WeaponSlotType | null;
-  pendingDrawAmmo?: number;
-  unarmedGuardTicks?: number;
   isAiming?: boolean;
   aimAngle?: number;
   aimFacingRight?: boolean;
@@ -119,18 +111,6 @@ export interface PlayerState {
   bowChargeRatio?: number;
   visualRecoilTicks?: number;
   visualRecoilMaxTicks?: number;
-  drawVfxTicks?: number;
-  drawVfxOriginX?: number;
-  drawVfxOriginY?: number;
-  drawVfxTargetX?: number;
-  drawVfxTargetY?: number;
-  drawSoundPlayed?: boolean;
-  bodyRecoilTicks?: number;
-  bodyRecoilDir?: 1 | -1;
-  isC4Planting?: boolean;
-  c4PlantTicks?: number;
-  c4PlantHasStuck?: boolean;
-  isInteractingHideWeapon?: boolean;
 
   // Contadores de estado
   rollTicks: number;
@@ -279,14 +259,6 @@ export function createPlayerState(
     bowChargeRatio: 0,
     visualRecoilTicks: 0,
     visualRecoilMaxTicks: 6,
-    drawVfxTicks: 0,
-    drawSoundPlayed: false,
-    bodyRecoilTicks: 0,
-    bodyRecoilDir: 1,
-    isC4Planting: false,
-    c4PlantTicks: 0,
-    c4PlantHasStuck: false,
-    isInteractingHideWeapon: false,
     rollTicks: 0,
     slideTicks: 0,
     hitstunTicks: 0,

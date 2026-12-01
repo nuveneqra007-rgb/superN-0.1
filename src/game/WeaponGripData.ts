@@ -45,21 +45,13 @@ export interface WeaponGripConfig {
   isBow?: boolean;
   /** Amplitud de vibración en px al sostener ataque (p.ej. Motosierra = 1.5) */
   chainsawVibration?: number;
-  /** Postura de porte al caminar/correr */
-  walkStance?: 'firearm_upright' | 'melee_loose' | 'throwable_chest';
-  /** Arma pesada con patada visual del torso (2-3px) al disparar */
-  isHeavyRecoil?: boolean;
-  /** Cañón o hoja larga sujeta a anti-clipping contra suelo/plataformas */
-  isLongBarrel?: boolean;
-  /** Artefacto plantable (C4 / Mina) en 3 frames */
-  isPlantable?: boolean;
 }
 
 const DEFAULT_BY_POSE: Record<CarryPose, WeaponGripConfig> = {
   one_hand_blade: {
     carryPose: 'one_hand_blade',
     gripX: 0.22,
-    gripY: 0.46,
+    gripY: 0.65,
     drawW: 28,
     drawH: 14,
     idleAngle: -0.35,
@@ -70,8 +62,8 @@ const DEFAULT_BY_POSE: Record<CarryPose, WeaponGripConfig> = {
   },
   one_hand_blunt: {
     carryPose: 'one_hand_blunt',
-    gripX: 0.26,
-    gripY: 0.5,
+    gripX: 0.2,
+    gripY: 0.68,
     drawW: 28,
     drawH: 13,
     idleAngle: 0.35,
@@ -82,10 +74,10 @@ const DEFAULT_BY_POSE: Record<CarryPose, WeaponGripConfig> = {
   },
   two_hand_heavy: {
     carryPose: 'two_hand_heavy',
-    gripX: 0.26,
-    gripY: 0.5,
-    foregripX: 0.5,
-    foregripY: 0.5,
+    gripX: 0.22,
+    gripY: 0.62,
+    foregripX: 0.54,
+    foregripY: 0.58,
     drawW: 38,
     drawH: 18,
     idleAngle: -0.2,
@@ -96,8 +88,8 @@ const DEFAULT_BY_POSE: Record<CarryPose, WeaponGripConfig> = {
   },
   pistol: {
     carryPose: 'pistol',
-    gripX: 0.37,
-    gripY: 0.56,
+    gripX: 0.26,
+    gripY: 0.68,
     drawW: 21,
     drawH: 13,
     idleAngle: 0.08,
@@ -108,10 +100,10 @@ const DEFAULT_BY_POSE: Record<CarryPose, WeaponGripConfig> = {
   },
   rifle: {
     carryPose: 'rifle',
-    gripX: 0.32,
-    gripY: 0.55,
+    gripX: 0.26,
+    gripY: 0.64,
     foregripX: 0.62,
-    foregripY: 0.43,
+    foregripY: 0.56,
     drawW: 38,
     drawH: 15,
     idleAngle: 0.05,
@@ -122,8 +114,8 @@ const DEFAULT_BY_POSE: Record<CarryPose, WeaponGripConfig> = {
   },
   throwable: {
     carryPose: 'throwable',
-    gripX: 0.45,
-    gripY: 0.48,
+    gripX: 0.5,
+    gripY: 0.55,
     drawW: 15,
     drawH: 15,
     idleAngle: 0,
@@ -150,8 +142,8 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.StrengthBoost]: {
     carryPose: 'throwable',
-    gripX: 0.42,
-    gripY: 0.5,
+    gripX: 0.45,
+    gripY: 0.62,
     drawW: 15,
     drawH: 17,
     idleAngle: -0.15,
@@ -162,7 +154,7 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.SloMo10]: {
     carryPose: 'throwable',
-    gripX: 0.52,
+    gripX: 0.45,
     gripY: 0.62,
     drawW: 15,
     drawH: 17,
@@ -176,8 +168,8 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   // ── Cat 2: Una Mano — Corte e Impacto Rápido (8) ──
   [WeaponType.Katana]: {
     carryPose: 'one_hand_blade',
-    gripX: 0.2,
-    gripY: 0.45,
+    gripX: 0.22,
+    gripY: 0.68,
     drawW: 38,
     drawH: 13,
     idleAngle: -0.45,
@@ -186,8 +178,8 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.Machete]: {
     carryPose: 'one_hand_blade',
-    gripX: 0.26,
-    gripY: 0.45,
+    gripX: 0.2,
+    gripY: 0.65,
     drawW: 29,
     drawH: 13,
     idleAngle: -0.31,
@@ -196,8 +188,8 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.Sword]: {
     carryPose: 'one_hand_blade',
-    gripX: 0.2,
-    gripY: 0.45,
+    gripX: 0.22,
+    gripY: 0.64,
     drawW: 35,
     drawH: 14,
     idleAngle: -0.42,
@@ -206,8 +198,8 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.Knife]: {
     carryPose: 'one_hand_blade',
-    gripX: 0.26,
-    gripY: 0.45,
+    gripX: 0.25,
+    gripY: 0.62,
     drawW: 19,
     drawH: 10,
     idleAngle: 0.21,
@@ -216,8 +208,8 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.Baton]: {
     carryPose: 'one_hand_blunt',
-    gripX: 0.38,
-    gripY: 0.68,
+    gripX: 0.22,
+    gripY: 0.65,
     drawW: 24,
     drawH: 11,
     idleAngle: 0.26,
@@ -226,8 +218,8 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.ShockBaton]: {
     carryPose: 'one_hand_blunt',
-    gripX: 0.38,
-    gripY: 0.68,
+    gripX: 0.22,
+    gripY: 0.65,
     drawW: 26,
     drawH: 12,
     idleAngle: 0.24,
@@ -236,8 +228,8 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.Whip]: {
     carryPose: 'one_hand_blunt',
-    gripX: 0.46,
-    gripY: 0.5,
+    gripX: 0.22,
+    gripY: 0.62,
     drawW: 34,
     drawH: 15,
     idleAngle: 0.35,
@@ -246,8 +238,8 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.CueStick]: {
     carryPose: 'one_hand_blunt',
-    gripX: 0.16,
-    gripY: 0.47,
+    gripX: 0.2,
+    gripY: 0.65,
     drawW: 36,
     drawH: 10,
     idleAngle: -0.31,
@@ -258,10 +250,10 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   // ── Cat 3: Dos Manos — Golpe Pesado (12) ──
   [WeaponType.Axe]: {
     carryPose: 'two_hand_heavy',
-    gripX: 0.24,
-    gripY: 0.5,
-    foregripX: 0.48,
-    foregripY: 0.5,
+    gripX: 0.22,
+    gripY: 0.65,
+    foregripX: 0.54,
+    foregripY: 0.58,
     drawW: 34,
     drawH: 17,
     idleAngle: -0.38,
@@ -270,10 +262,10 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.Bat]: {
     carryPose: 'two_hand_heavy',
-    gripX: 0.32,
-    gripY: 0.52,
-    foregripX: 0.5,
-    foregripY: 0.52,
+    gripX: 0.18,
+    gripY: 0.68,
+    foregripX: 0.36,
+    foregripY: 0.62,
     drawW: 31,
     drawH: 12,
     idleAngle: -0.56,
@@ -282,10 +274,10 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.LeadPipe]: {
     carryPose: 'two_hand_heavy',
-    gripX: 0.24,
-    gripY: 0.47,
+    gripX: 0.2,
+    gripY: 0.65,
     foregripX: 0.48,
-    foregripY: 0.47,
+    foregripY: 0.6,
     drawW: 29,
     drawH: 12,
     idleAngle: 0.31,
@@ -294,10 +286,10 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.Hammer]: {
     carryPose: 'two_hand_heavy',
-    gripX: 0.28,
-    gripY: 0.5,
-    foregripX: 0.48,
-    foregripY: 0.5,
+    gripX: 0.22,
+    gripY: 0.65,
+    foregripX: 0.56,
+    foregripY: 0.58,
     drawW: 32,
     drawH: 17,
     idleAngle: -0.31,
@@ -306,10 +298,10 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.Chair]: {
     carryPose: 'two_hand_heavy',
-    gripX: 0.4,
-    gripY: 0.46,
-    foregripX: 0.58,
-    foregripY: 0.46,
+    gripX: 0.34,
+    gripY: 0.62,
+    foregripX: 0.65,
+    foregripY: 0.58,
     drawW: 30,
     drawH: 25,
     idleAngle: -0.14,
@@ -318,10 +310,10 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.Pipe]: {
     carryPose: 'two_hand_heavy',
-    gripX: 0.28,
-    gripY: 0.5,
+    gripX: 0.2,
+    gripY: 0.65,
     foregripX: 0.48,
-    foregripY: 0.5,
+    foregripY: 0.6,
     drawW: 29,
     drawH: 12,
     idleAngle: 0.28,
@@ -330,10 +322,10 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.Bottle]: {
     carryPose: 'two_hand_heavy',
-    gripX: 0.48,
-    gripY: 0.3,
-    foregripX: 0.48,
-    foregripY: 0.6,
+    gripX: 0.26,
+    gripY: 0.6,
+    foregripX: 0.52,
+    foregripY: 0.56,
     drawW: 18,
     drawH: 11,
     idleAngle: -0.26,
@@ -342,10 +334,10 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.Teapot]: {
     carryPose: 'two_hand_heavy',
-    gripX: 0.3,
-    gripY: 0.4,
-    foregripX: 0.52,
-    foregripY: 0.5,
+    gripX: 0.35,
+    gripY: 0.55,
+    foregripX: 0.62,
+    foregripY: 0.54,
     drawW: 18,
     drawH: 15,
     idleAngle: 0,
@@ -354,10 +346,10 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.Pillow]: {
     carryPose: 'two_hand_heavy',
-    gripX: 0.42,
-    gripY: 0.5,
-    foregripX: 0.52,
-    foregripY: 0.5,
+    gripX: 0.28,
+    gripY: 0.56,
+    foregripX: 0.66,
+    foregripY: 0.54,
     drawW: 24,
     drawH: 17,
     idleAngle: 0.1,
@@ -367,9 +359,9 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   [WeaponType.Chainsaw]: {
     carryPose: 'two_hand_heavy',
     gripX: 0.22,
-    gripY: 0.44,
-    foregripX: 0.46,
-    foregripY: 0.48,
+    gripY: 0.58,
+    foregripX: 0.54,
+    foregripY: 0.44,
     drawW: 42,
     drawH: 19,
     idleAngle: 0.09,
@@ -379,10 +371,10 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.Chain]: {
     carryPose: 'two_hand_heavy',
-    gripX: 0.44,
-    gripY: 0.56,
-    foregripX: 0.52,
-    foregripY: 0.42,
+    gripX: 0.22,
+    gripY: 0.6,
+    foregripX: 0.48,
+    foregripY: 0.56,
     drawW: 32,
     drawH: 15,
     idleAngle: 0.35,
@@ -391,10 +383,10 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.Flagpole]: {
     carryPose: 'two_hand_heavy',
-    gripX: 0.18,
-    gripY: 0.46,
-    foregripX: 0.44,
-    foregripY: 0.46,
+    gripX: 0.2,
+    gripY: 0.65,
+    foregripX: 0.5,
+    foregripY: 0.6,
     drawW: 46,
     drawH: 17,
     idleAngle: -0.38,
@@ -405,8 +397,6 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   // ── Cat 4: Una Mano — Pistolas y Compactas (9) ──
   [WeaponType.Pistol]: {
     carryPose: 'pistol',
-    gripX: 0.37,
-    gripY: 0.55,
     drawW: 20,
     drawH: 12,
     muzzleX: 16,
@@ -416,8 +406,6 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.Pistol45]: {
     carryPose: 'pistol',
-    gripX: 0.37,
-    gripY: 0.55,
     drawW: 22,
     drawH: 13,
     muzzleX: 17,
@@ -427,8 +415,6 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.Revolver]: {
     carryPose: 'pistol',
-    gripX: 0.4,
-    gripY: 0.55,
     drawW: 23,
     drawH: 13,
     muzzleX: 18,
@@ -438,8 +424,6 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.Magnum]: {
     carryPose: 'pistol',
-    gripX: 0.4,
-    gripY: 0.55,
     drawW: 24,
     drawH: 14,
     muzzleX: 19,
@@ -449,8 +433,7 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.SilencedPistol]: {
     carryPose: 'pistol',
-    gripX: 0.29,
-    gripY: 0.55,
+    gripX: 0.22,
     drawW: 25,
     drawH: 12,
     muzzleX: 21,
@@ -460,8 +443,6 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.MachinePistol]: {
     carryPose: 'pistol',
-    gripX: 0.34,
-    gripY: 0.56,
     drawW: 24,
     drawH: 14,
     muzzleX: 18,
@@ -471,8 +452,8 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.Uzi]: {
     carryPose: 'pistol',
-    gripX: 0.45,
-    gripY: 0.54,
+    gripX: 0.36,
+    gripY: 0.68,
     drawW: 24,
     drawH: 15,
     muzzleX: 16,
@@ -482,8 +463,8 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.SilencedUzi]: {
     carryPose: 'pistol',
-    gripX: 0.41,
-    gripY: 0.54,
+    gripX: 0.32,
+    gripY: 0.68,
     drawW: 28,
     drawH: 15,
     muzzleX: 20,
@@ -493,8 +474,6 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.FlareGun]: {
     carryPose: 'pistol',
-    gripX: 0.37,
-    gripY: 0.55,
     drawW: 20,
     drawH: 13,
     muzzleX: 16,
@@ -506,10 +485,6 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   // ── Cat 5: Dos Manos — Rifles, Escopetas y Especiales (16) ──
   [WeaponType.Assault]: {
     carryPose: 'rifle',
-    gripX: 0.32,
-    gripY: 0.55,
-    foregripX: 0.62,
-    foregripY: 0.42,
     drawW: 38,
     drawH: 16,
     muzzleX: 28,
@@ -519,10 +494,6 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.Rifle]: {
     carryPose: 'rifle',
-    gripX: 0.32,
-    gripY: 0.55,
-    foregripX: 0.62,
-    foregripY: 0.42,
     drawW: 38,
     drawH: 15,
     muzzleX: 28,
@@ -532,10 +503,6 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.Carbine]: {
     carryPose: 'rifle',
-    gripX: 0.24,
-    gripY: 0.56,
-    foregripX: 0.62,
-    foregripY: 0.42,
     drawW: 36,
     drawH: 15,
     muzzleX: 27,
@@ -545,10 +512,8 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.M60]: {
     carryPose: 'rifle',
-    gripX: 0.32,
-    gripY: 0.52,
-    foregripX: 0.62,
-    foregripY: 0.44,
+    gripX: 0.25,
+    foregripX: 0.6,
     drawW: 44,
     drawH: 18,
     idleAngle: 0.08,
@@ -561,9 +526,7 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   [WeaponType.Sniper]: {
     carryPose: 'rifle',
     gripX: 0.24,
-    gripY: 0.56,
-    foregripX: 0.64,
-    foregripY: 0.42,
+    foregripX: 0.62,
     drawW: 46,
     drawH: 15,
     muzzleX: 35,
@@ -573,10 +536,6 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.Shotgun]: {
     carryPose: 'rifle',
-    gripX: 0.24,
-    gripY: 0.52,
-    foregripX: 0.58,
-    foregripY: 0.44,
     drawW: 38,
     drawH: 14,
     muzzleX: 28,
@@ -586,10 +545,8 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.SawedOff]: {
     carryPose: 'rifle',
-    gripX: 0.3,
-    gripY: 0.54,
-    foregripX: 0.56,
-    foregripY: 0.44,
+    gripX: 0.26,
+    foregripX: 0.58,
     drawW: 29,
     drawH: 13,
     muzzleX: 22,
@@ -599,10 +556,6 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.DarkShotgun]: {
     carryPose: 'rifle',
-    gripX: 0.3,
-    gripY: 0.54,
-    foregripX: 0.6,
-    foregripY: 0.44,
     drawW: 40,
     drawH: 15,
     muzzleX: 30,
@@ -612,10 +565,6 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.SMG]: {
     carryPose: 'rifle',
-    gripX: 0.46,
-    gripY: 0.58,
-    foregripX: 0.64,
-    foregripY: 0.42,
     drawW: 33,
     drawH: 15,
     muzzleX: 25,
@@ -625,10 +574,6 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.MP50]: {
     carryPose: 'rifle',
-    gripX: 0.52,
-    gripY: 0.66,
-    foregripX: 0.68,
-    foregripY: 0.42,
     drawW: 34,
     drawH: 15,
     muzzleX: 26,
@@ -638,10 +583,6 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.TommyGun]: {
     carryPose: 'rifle',
-    gripX: 0.52,
-    gripY: 0.58,
-    foregripX: 0.68,
-    foregripY: 0.42,
     drawW: 36,
     drawH: 15,
     muzzleX: 27,
@@ -651,10 +592,6 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.Lazer]: {
     carryPose: 'rifle',
-    gripX: 0.44,
-    gripY: 0.56,
-    foregripX: 0.68,
-    foregripY: 0.46,
     drawW: 38,
     drawH: 15,
     muzzleX: 29,
@@ -664,10 +601,6 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.Flamethrower]: {
     carryPose: 'rifle',
-    gripX: 0.44,
-    gripY: 0.58,
-    foregripX: 0.66,
-    foregripY: 0.44,
     drawW: 42,
     drawH: 17,
     muzzleX: 32,
@@ -677,9 +610,9 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.Bow]: {
     carryPose: 'rifle',
-    gripX: 0.51,
+    gripX: 0.48,
     gripY: 0.5,
-    foregripX: 0.52,
+    foregripX: 0.6,
     foregripY: 0.5,
     drawW: 24,
     drawH: 26,
@@ -692,10 +625,10 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.Bazooka]: {
     carryPose: 'rifle',
-    gripX: 0.34,
-    gripY: 0.64,
-    foregripX: 0.62,
-    foregripY: 0.68,
+    gripX: 0.35,
+    gripY: 0.65,
+    foregripX: 0.64,
+    foregripY: 0.6,
     drawW: 46,
     drawH: 18,
     idleAngle: -0.08,
@@ -707,10 +640,6 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.GLauncher]: {
     carryPose: 'rifle',
-    gripX: 0.54,
-    gripY: 0.54,
-    foregripX: 0.68,
-    foregripY: 0.44,
     drawW: 38,
     drawH: 17,
     muzzleX: 27,
@@ -722,8 +651,6 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   // ── Cat 6: Arrojadizas y desplegables (5) ──
   [WeaponType.Grenade]: {
     carryPose: 'throwable',
-    gripX: 0.45,
-    gripY: 0.46,
     drawW: 14,
     drawH: 14,
     muzzleX: 10,
@@ -731,8 +658,8 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.Molotov]: {
     carryPose: 'throwable',
-    gripX: 0.44,
-    gripY: 0.58,
+    gripX: 0.48,
+    gripY: 0.68,
     drawW: 16,
     drawH: 18,
     idleAngle: -0.15,
@@ -741,8 +668,6 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.C4]: {
     carryPose: 'throwable',
-    gripX: 0.45,
-    gripY: 0.48,
     drawW: 16,
     drawH: 14,
     muzzleX: 10,
@@ -750,8 +675,6 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.Mine]: {
     carryPose: 'throwable',
-    gripX: 0.45,
-    gripY: 0.52,
     drawW: 16,
     drawH: 12,
     muzzleX: 10,
@@ -759,25 +682,12 @@ export const WEAPON_GRIP_OVERRIDES: Record<WeaponType, Partial<WeaponGripConfig>
   },
   [WeaponType.Baseball]: {
     carryPose: 'throwable',
-    gripX: 0.45,
-    gripY: 0.44,
     drawW: 13,
     drawH: 13,
     muzzleX: 10,
     muzzleY: -1,
   },
 };
-
-const HEAVY_RECOIL_WEAPONS = new Set<WeaponType>([
-  WeaponType.Shotgun,
-  WeaponType.SawedOff,
-  WeaponType.DarkShotgun,
-  WeaponType.Magnum,
-  WeaponType.Sniper,
-  WeaponType.Bazooka,
-  WeaponType.GLauncher,
-  WeaponType.M60,
-]);
 
 /**
  * Retorna la configuración de agarre y tamaño proporcional para cualquier WeaponType.
@@ -786,23 +696,5 @@ export function getWeaponGripConfig(weaponType: WeaponType): WeaponGripConfig {
   const override = WEAPON_GRIP_OVERRIDES[weaponType];
   const pose: CarryPose = override?.carryPose || 'one_hand_blunt';
   const base = DEFAULT_BY_POSE[pose];
-  const merged: WeaponGripConfig = override ? { ...base, ...override } : { ...base };
-  if (!merged.walkStance) {
-    merged.walkStance =
-      pose === 'pistol' || pose === 'rifle'
-        ? 'firearm_upright'
-        : pose === 'throwable'
-        ? 'throwable_chest'
-        : 'melee_loose';
-  }
-  if (merged.isHeavyRecoil === undefined) {
-    merged.isHeavyRecoil = HEAVY_RECOIL_WEAPONS.has(weaponType);
-  }
-  if (merged.isLongBarrel === undefined) {
-    merged.isLongBarrel = merged.muzzleX >= 25 || merged.drawW >= 36;
-  }
-  if (merged.isPlantable === undefined) {
-    merged.isPlantable = weaponType === WeaponType.C4 || weaponType === WeaponType.Mine;
-  }
-  return merged;
+  return override ? { ...base, ...override } : base;
 }

@@ -11,7 +11,7 @@ import { CombatSystem, HitResult } from '../game/CombatSystem';
 import { GameConstants } from '../game/GameConstants';
 import { PhysicsRect, PhysicsStep, separateOverlappingFighters } from '../game/PhysicsStep';
 import { PlayerFSM } from '../game/PlayerFSM';
-import { createPlayerState, PlayerFSMState, PlayerState, WeaponEquipState, WeaponSlotType, PlayerInventory } from '../game/PlayerState';
+import { createPlayerState, PlayerFSMState, PlayerState, WeaponSlotType, PlayerInventory } from '../game/PlayerState';
 import { getWeapon, isBladeWeapon, isOneHandWeapon, isOneHandBladeWeapon, isOneHandBluntWeapon, isPistolWeapon, isRifleWeapon, isSwordWeapon, isThrowableWeapon, isTwoHandWeapon, isAutomaticFirearm, SpawnableWeaponsList, WeaponCategory, WeaponDatabase, WeaponType, getWeaponStunData, slotForWeapon, WeaponSlot, getWeaponGrip, getWeaponHitFrame, getWeaponSoundProfile } from '../game/WeaponData';
 import { PlayerController, PlayerInput, PlayerState as ControllerState, PLAYER_CONFIG } from '../game/PlayerController';
 import { sounds } from '../game/SoundEffects';
@@ -21,36 +21,16 @@ import { FighterBar, FighterBarData, FighterSlotInfo, SHOW_ENERGY_BAR } from './
 import { useMobileDevice } from '../hooks/useMobileDevice';
 import { MobilePSPControls } from './MobilePSPControls';
 import { getFighterSheetConfig, FighterSheetConfig, getCharacterDefByFaction, getUniformScaleConfig, UniformScaleAnchor, frameMetaData, getCharacterHandProfile } from '../game/CharacterData';
-import { ARM_ATLAS_CONFIGS } from '../game/ArmAtlasData';
-import { getWeaponGripConfig } from '../game/WeaponGripData';
+import { renderEquippedWeaponIdle, renderWeaponAtHand, renderWeaponWithKinematics } from '../game/WeaponRenderer';
 import {
-  ArmAtlasImages,
-  UnarmedArmSheets,
-  WeaponRenderPose,
-  computeRenderWeaponKinematics,
-  isWeaponVisuallyHidden,
-  renderFighterDrawVfxLayer3,
-  renderFighterWeaponLayer0,
-  renderFighterWeaponLayer2,
-  renderUnarmedArmsLayer0,
-  renderUnarmedArmsLayer2,
-  renderWeaponAtHand,
-  renderWeaponWithKinematics,
-} from '../game/WeaponRenderer';
-import {
-  UNARMED_ARM_CONFIGS,
   clampAimAngle,
   computeBowChargeMetrics,
   computeWeaponKinematics,
   computeWeaponMuzzleWorld,
+  getOneHandMeleeSwingAngle,
   getThrowUpHandPose,
+  getTwoHandHeavySwingAngle,
 } from '../game/WeaponKinematics';
-import {
-  TacticalCategory,
-  getWeaponCategoryForKey,
-  requestTacticalDrawToggle,
-  stepTacticalEquipFSM,
-} from '../game/TacticalEquipFSM';
 import { fireWeaponProjectiles, FiredProjectileSpec } from '../game/WeaponFireSystem';
 import {
   GrenadeType,
@@ -112,7 +92,7 @@ export const PRACTICE_TUTORIAL_STEPS: TutorialStepInfo[] = [
   },
   {
     title: 'UNARMED COMBAT',
-    description: 'To swing your fists, press the melee key (F or J by default). Perform combos by attacking rapidly.',
+    description: 'To swing your fists, press the melee key (N by default). You can perform a combo by attacking several times quickly.',
     goalText: 'Golpea al Dummy de entrenamiento para continuar.',
   },
   {
@@ -122,13 +102,13 @@ export const PRACTICE_TUTORIAL_STEPS: TutorialStepInfo[] = [
   },
   {
     title: 'AIMING AND SHOOTING',
-    description: 'Press [N] to draw your firearm, then hold Fire (G / K / Left Click) to aim & shoot at the dummy.',
-    goalText: 'Desenfunda con [N] y dispara al dummy.',
+    description: 'Press the fire key (M) to shoot your weapon at the training dummy.',
+    goalText: 'Dispara al dummy con tu arma equipada.',
   },
   {
     title: 'TACTICAL EXPLOSIVES',
-    description: 'Press [C] or [V] to draw grenades/Molotov, or [,] / [H] to throw. Hold directions to alter trajectory.',
-    goalText: 'Desenfunda con [C/V] o lanza con [, / H].',
+    description: 'Press [B] to throw grenades or Molotov cocktails. Hold directional keys to alter trajectory.',
+    goalText: 'Lanza una granada o cóctel con [B].',
   },
   {
     title: 'FREE TRAINING & SANDBOX',
@@ -585,8 +565,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     p1MaxHealth: 100,
     p1Stamina: 100,
     p1Weapon: WeaponType.Fists,
-    p1EquipState: 'holstered' as WeaponEquipState,
-    p1IsAiming: false,
     p1Ammo: 0,
     p1MaxAmmo: -1,
     p1GrenadeType: GrenadeType.Frag,
@@ -756,7 +734,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   useEffect(() => {
     showPracticeArsenalRef.current = showPracticeArsenal;
   }, [showPracticeArsenal]);
-  const [mobileResetTick, setMobileResetTick] = useState(0);
   const [tutorialStep, setTutorialStep] = useState(0);
   const tutorialStepRef = useRef(0);
   useEffect(() => {
@@ -837,7 +814,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     keysJustPressed: { [key: string]: boolean };
     mouseFireJust: boolean;
     mouseFireHeld: boolean;
-    mouseArenaPos?: { x: number; y: number } | null;
     bgImage: HTMLImageElement | null;
     p1Sprite: HTMLImageElement | null;
     botSprite: HTMLImageElement | null;
@@ -866,8 +842,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     botIdleSprite: HTMLImageElement | null;
     botSheetConfig: SpritesheetDef;
     weaponImages: Record<string, HTMLImageElement>;
-    armAtlases: ArmAtlasImages;
-    unarmedArmSheets: UnarmedArmSheets;
     swordComboSheet: HTMLImageElement | null;
     p1Faction: BotFaction;
     botFaction: BotFaction;
@@ -1001,17 +975,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     }
   };
 
-  const resolveIdleCarryEquipState = (fighter: PlayerState): WeaponEquipState => {
-    if (fighter.equippedWeapon === WeaponType.Fists) return 'holstered';
-    if (fighter.equipState === 'drawing') return 'drawing';
-    if (fighter.equipState === 'holstering') return 'holstering';
-    if (fighter.isC4Planting) return 'planting_c4';
-    if (fighter.isThrowing) return 'throwing';
-    if (isThrowableWeapon(fighter.equippedWeapon)) return 'holding_throwable';
-    if (fighter.isAiming) return 'aiming';
-    return 'carrying';
-  };
-
   /**
    * Fija el estado de arma, animación del personaje y banderas del controlador según el arma.
    */
@@ -1029,20 +992,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       fighter.bowChargeRatio = 0;
       fighter.laserHeatTicks = 0;
       fighter.laserOverheated = false;
-      fighter.isC4Planting = false;
-      fighter.c4PlantTicks = 0;
-      fighter.c4PlantHasStuck = false;
-      fighter.drawVfxTicks = 0;
-      fighter.drawSoundPlayed = false;
-
-      if (type === WeaponType.Fists) {
-        fighter.equipState = prevWeapon && prevWeapon !== WeaponType.Fists ? 'holstering' : 'holstered';
-        fighter.equipTransitionTicks = 0;
-      } else {
-        fighter.equipState = 'drawing';
-        fighter.equipTransitionTicks = 0;
-      }
-
       const maxDur = getWeaponMaxDurability(type);
       if (maxDur !== undefined) {
         if (fighter.meleeDurabilityWeapon !== type) {
@@ -1053,8 +1002,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         fighter.meleeDurability = undefined;
         fighter.meleeDurabilityWeapon = undefined;
       }
-    } else if (type !== WeaponType.Fists && (!fighter.equipState || fighter.equipState === 'holstered')) {
-      fighter.equipState = isThrowableWeapon(type) ? 'holding_throwable' : 'carrying';
     }
 
     const isOneHand = isOneHandWeapon(type);
@@ -1124,12 +1071,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       characterName: shooter.name,
       isCrouching,
       bowChargeTicks: shooter.bowChargeTicks || 0,
-      platforms: s.platforms,
     });
 
     const aimedMuzzleX = muzzleWorld.x;
     const aimedMuzzleY = muzzleWorld.y;
-    const effectiveAimAngle = muzzleWorld.adjustedAimAngle;
 
     const res = fireWeaponProjectiles({
       weaponType: shooter.equippedWeapon,
@@ -1140,7 +1085,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       damageMultiplier: shooter.damageDealtModifier,
       nextEntityId: () => s.nextEntityId++,
       bulletColor,
-      aimAngle: effectiveAimAngle,
+      aimAngle,
       bowChargeTicks: shooter.bowChargeTicks || 0,
     });
 
@@ -1160,15 +1105,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     }
     s.screenShake = Math.max(s.screenShake, res.screenShake);
 
-    // Retroceso visual de la muñeca / arma y patada de torso (2-3px) en armas pesadas
+    // Retroceso visual de la muñeca / arma en el renderizado IK
     const recoilTicks = isPistolWeapon(shooter.equippedWeapon) ? 5 : 6;
     shooter.visualRecoilMaxTicks = recoilTicks;
     shooter.visualRecoilTicks = recoilTicks;
-    const wGrip = getWeaponGripConfig(shooter.equippedWeapon);
-    if (wGrip.isHeavyRecoil) {
-      shooter.bodyRecoilTicks = 2;
-      shooter.bodyRecoilDir = dir > 0 ? -1 : 1;
-    }
 
     // TommyGun: elevación progresiva vertical de mira por ráfaga
     if (shooter.equippedWeapon === WeaponType.TommyGun) {
@@ -1334,9 +1274,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       if (targetSlot === 'throwable' && grenades) {
         // Ciclar al siguiente tipo de granada si ya está activa la ranura 4
         const nextType = cycleGrenadeType(grenades);
-        const nextThrowableWeapon = nextType === GrenadeType.Molotov ? WeaponType.Molotov : WeaponType.Grenade;
+        fighter.equippedWeapon = nextType === GrenadeType.Molotov ? WeaponType.Molotov : WeaponType.Grenade;
         fighter.ammo = grenades.ammo[nextType] || 0;
-        equipWeaponState(fighter, nextThrowableWeapon, controller);
+        fighter.characterState = 'arrojadiza';
+        fighter.weaponState = 'arrojadiza';
         fighter.slotCooldownTicks = 8;
         sounds.playPickup();
         const gCfg = GRENADE_DATABASE[nextType];
@@ -1414,9 +1355,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       }
       fighter.inventory.activeSlot = 'throwable';
       const gType = grenades?.activeType || GrenadeType.Frag;
-      const throwWeapon = gType === GrenadeType.Molotov ? WeaponType.Molotov : WeaponType.Grenade;
+      fighter.equippedWeapon = gType === GrenadeType.Molotov ? WeaponType.Molotov : WeaponType.Grenade;
+      fighter.characterState = 'arrojadiza';
+      fighter.weaponState = 'arrojadiza';
+      if (controller) controller.hasHeavyRifleEquipped = false;
       fighter.ammo = grenades ? (grenades.ammo[gType] || 0) : 0;
-      equipWeaponState(fighter, throwWeapon, controller);
       fighter.slotCooldownTicks = 8;
       sounds.playPickup();
       return true;
@@ -2355,6 +2298,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         fighter.ammo = w.ammo ?? wData.magSize;
         equipWeaponState(fighter, w.weaponType, controller);
         fighter.weaponGuardTicks = 120;
+        fighter.equipState = 'drawing';
         sounds.playPickup();
         addSparks(w.x, w.y, '#38bdf8', 12);
         s.floatingTexts.push({
@@ -2428,10 +2372,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       const dropX = Math.max(40, Math.min(920, fighter.x + (fighter.facingRight ? -18 : 18)));
       const newWeaponAmmo = w.ammo ?? wData.magSize;
 
-      const isP1HumanHolstered =
-        fighter.id === s.p1.id &&
-        (fighter.equipState === 'holstered' || fighter.equippedWeapon === WeaponType.Fists);
-
       if (wSlot === 'melee') {
         if (fighter.inventory.melee !== WeaponType.Fists) {
           s.worldWeapons.push({
@@ -2447,15 +2387,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           });
         }
         fighter.inventory.melee = w.weaponType;
-        if (isP1HumanHolstered) {
-          fighter.equippedWeapon = WeaponType.Fists;
-          fighter.equipState = 'holstered';
-          fighter.ammo = 0;
-        } else {
-          fighter.inventory.activeSlot = 'melee';
-          fighter.ammo = 0;
-          equipWeaponState(fighter, w.weaponType, controller);
-        }
+        fighter.inventory.activeSlot = 'melee';
+        fighter.ammo = 0;
+        equipWeaponState(fighter, w.weaponType, controller);
       } else if (wSlot === 'handgun' || wSlot === 'primary') {
         const prevFirearm = fighter.inventory.primary || fighter.inventory.handgun;
         if (prevFirearm !== null && prevFirearm.ammo > 0) {
@@ -2475,26 +2409,20 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         if (wSlot === 'handgun') {
           fighter.inventory.handgun = { type: w.weaponType, ammo: newWeaponAmmo };
           fighter.inventory.primary = null;
-          if (!isP1HumanHolstered) fighter.inventory.activeSlot = 'handgun';
+          fighter.inventory.activeSlot = 'handgun';
         } else {
           fighter.inventory.primary = { type: w.weaponType, ammo: newWeaponAmmo };
           fighter.inventory.handgun = null;
-          if (!isP1HumanHolstered) fighter.inventory.activeSlot = 'primary';
+          fighter.inventory.activeSlot = 'primary';
         }
-        if (isP1HumanHolstered) {
-          fighter.equippedWeapon = WeaponType.Fists;
-          fighter.equipState = 'holstered';
-          fighter.ammo = 0;
-        } else {
-          fighter.ammo = newWeaponAmmo;
-          equipWeaponState(fighter, w.weaponType, controller);
-        }
+        fighter.ammo = newWeaponAmmo;
+        equipWeaponState(fighter, w.weaponType, controller);
       }
 
       sounds.playPickup();
       s.floatingTexts.push({
         id: s.nextEntityId++,
-        text: isP1HumanHolstered ? `¡${wData.name}! [${wSlot === 'melee' ? 'M' : 'N'}]` : `¡${wData.name}!`,
+        text: `¡${wData.name}!`,
         x: fighter.x,
         y: fighter.y - 35,
         color: wSlot === 'primary' ? '#eab308' : wSlot === 'handgun' ? '#38bdf8' : '#f97316',
@@ -2984,19 +2912,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       }
     });
 
-    // Preload 1 single 24-angle modular arm atlas + 1 unarmed arms sheet per protagonist
-    const armAtlases: ArmAtlasImages = {};
-    const unarmedArmSheets: UnarmedArmSheets = {};
-    (['ninja', 'gymrat', 'santaclo'] as const).forEach((cid) => {
-      const aImg = new Image();
-      aImg.src = ARM_ATLAS_CONFIGS[cid].imageUrl;
-      armAtlases[cid] = aImg;
-
-      const uImg = new Image();
-      uImg.src = UNARMED_ARM_CONFIGS[cid].imageUrl;
-      unarmedArmSheets[cid] = uImg;
-    });
-
     const swordComboSheet = new Image();
     swordComboSheet.src = '/assets/aistudio/assasin-asm_sword_triple_combo_3a606114.png';
 
@@ -3092,7 +3007,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       keysJustPressed: {},
       mouseFireJust: false,
       mouseFireHeld: false,
-      mouseArenaPos: null,
       bgImage: bgImg,
       p1Sprite: p1IdleSprite,
       botSprite: botIdleSprite,
@@ -3121,20 +3035,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       botIdleSprite,
       botSheetConfig: botCfg,
       weaponImages,
-      armAtlases,
-      unarmedArmSheets,
       swordComboSheet,
       p1Faction: effectiveP1Faction,
       botFaction: effectiveP2Faction,
     };
-
-    // Garantizar cero input residual o movimiento autónomo al iniciar la arena
-    p1.velocityX = 0;
-    p1.velocityY = 0;
-    p1.fsm = PlayerFSMState.Idle;
-    stateRef.current.p1Controller.setVelocity(0, 0);
-    stateRef.current.p1Controller.state = ControllerState.Idle;
-    setMobileResetTick((n) => n + 1);
 
     // Iniciar ambientación procedural del mundo
     sounds.startWorldAmbient(worldCfg.ambientSound);
@@ -3216,13 +3120,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       window.clearTimeout(roundAdvanceTimerRef.current);
       roundAdvanceTimerRef.current = null;
     }
-
-    // Limpieza total de inputs virtuales/teclado/joystick al reiniciar ronda
-    s.keys = {};
-    s.keysJustPressed = {};
-    s.mouseFireJust = false;
-    s.mouseFireHeld = false;
-    setMobileResetTick((n) => n + 1);
 
     if (isFullRematch) {
       s.p1Score = 0;
@@ -3306,26 +3203,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     s.p1.bowChargeRatio = 0;
     s.p1.visualRecoilTicks = 0;
     s.p1.visualRecoilMaxTicks = 6;
-    s.p1.equipState = 'holstered';
-    s.p1.equipTransitionTicks = 0;
-    s.p1.pendingDrawWeapon = null;
-    s.p1.pendingDrawSlot = null;
-    s.p1.pendingDrawAmmo = undefined;
-    s.p1.unarmedGuardTicks = 0;
-    s.p1.drawVfxTicks = 0;
-    s.p1.drawSoundPlayed = false;
-    s.p1.bodyRecoilTicks = 0;
-    s.p1.isC4Planting = false;
-    s.p1.c4PlantTicks = 0;
-    s.p1.c4PlantHasStuck = false;
-    s.p1.velocityX = 0;
-    s.p1.velocityY = 0;
-    s.p1.fsm = PlayerFSMState.Idle;
     if (s.p1Controller) {
       s.p1Controller.setPlayerId(1);
       s.p1Controller.setPosition(spawnP1.x, spawnP1.y);
-      s.p1Controller.setVelocity(0, 0);
-      s.p1Controller.state = ControllerState.Idle;
       s.p1Controller.facingRight = true;
       s.p1Controller.isShootingPistol = false;
       s.p1Controller.isShootingRifle = false;
@@ -3340,15 +3220,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       s.bots.forEach((b) => scoreMap.set(b.id, b.score));
     }
     s.bots = createBotInstances(worldCfg, isFullRematch ? undefined : scoreMap);
-    for (const b of s.bots) {
-      b.state.velocityX = 0;
-      b.state.velocityY = 0;
-      b.state.fsm = PlayerFSMState.Idle;
-      if (b.controller) {
-        b.controller.setVelocity(0, 0);
-        b.controller.state = ControllerState.Idle;
-      }
-    }
     if (s.bots[0]?.controller) {
       s.p2Controller = s.bots[0].controller;
     }
@@ -3527,18 +3398,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         p1.ammo = 999;
       }
     }
-    p1.pendingDrawWeapon = null;
-    p1.pendingDrawSlot = null;
-    p1.pendingDrawAmmo = undefined;
     p1.equippedWeapon = weaponType;
     p1.ammo = wSlot === 'melee' ? 0 : 999;
     equipWeaponState(p1, weaponType, s.p1Controller);
     p1.weaponGuardTicks = 150;
     p1.weaponPickupAnimTicks = 8;
     p1.equipState = 'drawing';
-    p1.equipTransitionTicks = 0;
-    p1.drawVfxTicks = 0;
-    p1.drawSoundPlayed = false;
     sounds.playPickup();
     s.floatingTexts.push({
       id: s.nextEntityId++,
@@ -3548,11 +3413,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       color: '#facc15',
       life: 50,
     });
-    s.keys = {};
-    s.keysJustPressed = {};
-    s.mouseFireHeld = false;
-    s.mouseFireJust = false;
-    setMobileResetTick((n) => n + 1);
     setShowPracticeArsenal(false);
     tutorialInputProgressRef.current.hasOpenedRack = true;
     if (tutorialStepRef.current === 4) {
@@ -3621,9 +3481,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             setShowPracticeArsenal(false);
             s.keys = {};
             s.keysJustPressed = {};
-            s.mouseFireHeld = false;
-            s.mouseFireJust = false;
-            setMobileResetTick((n) => n + 1);
             return;
           }
           if (showHudEditorRef.current) {
@@ -3646,13 +3503,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           if (isMatchOverRef.current) return;
           setIsPaused((prev) => {
             const next = !prev;
-            if (stateRef.current) {
-              stateRef.current.keys = {};
+            if (!next && stateRef.current) {
               stateRef.current.keysJustPressed = {};
-              stateRef.current.mouseFireHeld = false;
-              stateRef.current.mouseFireJust = false;
             }
-            setMobileResetTick((n) => n + 1);
             return next;
           });
           return;
@@ -3663,9 +3516,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           if (distToRack < 95) {
             s.keys = {};
             s.keysJustPressed = {};
-            s.mouseFireHeld = false;
             s.mouseFireJust = false;
-            setMobileResetTick((n) => n + 1);
             setShowPracticeArsenal((prev) => !prev);
             tutorialInputProgressRef.current.hasOpenedRack = true;
             if (tutorialStepRef.current === 4) {
@@ -3744,13 +3595,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         }
         setIsPaused((prev) => {
           const next = !prev;
-          if (stateRef.current) {
-            stateRef.current.keys = {};
+          if (!next && stateRef.current) {
             stateRef.current.keysJustPressed = {};
-            stateRef.current.mouseFireHeld = false;
-            stateRef.current.mouseFireJust = false;
           }
-          setMobileResetTick((n) => n + 1);
           return next;
         });
         return;
@@ -3764,9 +3611,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           if (distToRack < 95) {
             s.keys = {};
             s.keysJustPressed = {};
-            s.mouseFireHeld = false;
-            s.mouseFireJust = false;
-            setMobileResetTick((n) => n + 1);
+      s.mouseFireJust = false;
             setShowPracticeArsenal((prev) => !prev);
             tutorialInputProgressRef.current.hasOpenedRack = true;
             if (tutorialStepRef.current === 4) {
@@ -3788,7 +3633,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         if (code === 'KeyR' || key === 'r') {
           restartRound(stateRef.current.p1Score >= Math.floor(maxRounds / 2) + 1 || stateRef.current.botScore >= Math.floor(maxRounds / 2) + 1);
         }
-        if (code === 'KeyT' || key === 't') {
+        if (code === 'KeyC' || key === 'c' || code === 'KeyT' || key === 't') {
           const nextType = cycleGrenadeType(stateRef.current.p1Grenades);
           const gCfg = GRENADE_DATABASE[nextType];
           sounds.playPickup();
@@ -3842,32 +3687,28 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       const code = e.code;
       stateRef.current.keys[code] = false;
       stateRef.current.keys[key] = false;
+      // Preservar pulsaciones rápidas (edge) durante hit-stop para no perder combos ni dropThrough
+      if (stateRef.current.hitStopTicks <= 0) {
+        delete stateRef.current.keysJustPressed[code];
+        delete stateRef.current.keysJustPressed[key];
+      }
     };
 
-    // Prevenir teclas o botones de mouse pegados al cambiar de pestaña o perder foco de ventana
+    // Prevenir teclas pegadas al cambiar de pestaña o perder foco de ventana
     const handleResetKeys = () => {
       if (!stateRef.current) return;
       stateRef.current.keys = {};
       stateRef.current.keysJustPressed = {};
-      stateRef.current.mouseFireHeld = false;
-    };
-
-    const handleMouseUpGlobal = (e: MouseEvent) => {
-      if (e.button === 0 && stateRef.current) {
-        stateRef.current.mouseFireHeld = false;
-      }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
-    window.addEventListener('mouseup', handleMouseUpGlobal);
     window.addEventListener('blur', handleResetKeys);
     document.addEventListener('visibilitychange', handleResetKeys);
 
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
-      window.removeEventListener('mouseup', handleMouseUpGlobal);
       window.removeEventListener('blur', handleResetKeys);
       document.removeEventListener('visibilitychange', handleResetKeys);
     };
@@ -4565,45 +4406,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           },
         };
 
-        // Desenfundado / enfundado táctico P1: M (Melee), N (Arma de fuego), C/V (Arrojadiza)
-        if (!is1v1 && p1.inventory && (p1.slotCooldownTicks || 0) <= 0) {
-          let reqCat: TacticalCategory | null = null;
-          if (s.keysJustPressed['KeyM'] || s.keysJustPressed['m']) {
-            reqCat = getWeaponCategoryForKey('KeyM');
-          } else if (s.keysJustPressed['KeyN'] || s.keysJustPressed['n']) {
-            reqCat = getWeaponCategoryForKey('KeyN');
-          } else if (
-            s.keysJustPressed['KeyC'] ||
-            s.keysJustPressed['c'] ||
-            s.keysJustPressed['KeyV'] ||
-            s.keysJustPressed['v']
-          ) {
-            reqCat = getWeaponCategoryForKey('KeyC');
-          }
-          if (reqCat) {
-            const outcome = requestTacticalDrawToggle(p1, s.p1Grenades, reqCat);
-            if (outcome === 'drawing' || outcome === 'holstering' || outcome === 'switching') {
-              p1.slotCooldownTicks = 6;
-              if (s.p1Controller) {
-                s.p1Controller.hasHeavyRifleEquipped = isRifleWeapon(p1.equippedWeapon);
-                s.p1Controller.hasHeavyM60Equipped = p1.equippedWeapon === WeaponType.M60;
-              }
-            } else if (outcome === 'empty') {
-              p1.slotCooldownTicks = 6;
-              sounds.playDryFire();
-              s.floatingTexts.push({
-                id: s.nextEntityId++,
-                text: reqCat === 'melee' ? 'SIN ARMA MELEE' : reqCat === 'ranged' ? 'SIN ARMA DE FUEGO' : 'SIN GRANADAS',
-                x: p1.x,
-                y: p1.y - 34,
-                color: '#94a3b8',
-                life: 28,
-              });
-            }
-          }
-        }
-
-        // Compatibilidad de ranuras numéricas (1, 2, 3, 4) si el jugador las presiona explícitamente
+        // Cambio de ranuras de armas P1 (1, 2, 3, 4)
         if (p1Combat.slot1Just) {
           switchFighterSlot(p1, 'melee', s.p1Controller, s.p1Grenades, s.floatingTexts, nextIdObj);
         } else if (p1Combat.slot2Just) {
@@ -4634,21 +4437,18 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         const isNinjaComboLocked = !!p1.isSwordAttacking || !!p1.isMeleeComboAttacking || !!p1.isOneHandAttacking || !!p1.isTwoHandAttacking || !!p1.isThrowing;
         const isShootingPistol = !!p1.isPistolShooting;
 
-        // Postura de apunte con brazos de 24 ángulos (15°) y torso girado:
-        // Se activa ÚNICAMENTE al mantener ataque/disparo (G/K o Clic Izquierdo) con un arma de fuego ya desenfundada.
+        // Postura de apunte vs disparo por pulsación con M / G:
+        // - Pulsación rápida (< 8 ticks) y soltar: dispara de inmediato en la dirección actual.
+        // - Mantener M / G (>= 8 ticks): desenfunda y entra en apunte con flechas; al soltar dispara en el ángulo graduado.
         const p1FireHeld = p1Paralyzed ? false : p1Combat.fire;
-        const p1MouseHeld = !p1Paralyzed && Boolean(s.mouseFireHeld || s.mouseFireJust);
-        const p1AnyAimHeld = p1FireHeld || p1MouseHeld;
         const p1HasThrowableInHand = isThrowableWeapon(p1.equippedWeapon) && p1.ammo > 0;
-        const p1FirearmDrawn =
-          p1.equipState !== 'holstered' &&
-          p1.equipState !== 'holstering' &&
-          !(p1.equipState === 'drawing' && (p1.equipTransitionTicks ?? 0) < 2);
+        if (p1FireHeld && p1.isAlive && s.roundActive && !isNinjaComboLocked && !p1HasThrowableInHand) {
+          ensureSlotActiveForAction(p1, 'firearm', s.p1Controller);
+        }
         const p1CanAim =
           !p1Paralyzed &&
           p1.isAlive &&
           s.roundActive &&
-          p1FirearmDrawn &&
           p1.fsm !== PlayerFSMState.KnockedDown &&
           p1.fsm !== PlayerFSMState.GetUp &&
           p1.fsm !== PlayerFSMState.Hitstun &&
@@ -4666,7 +4466,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         let p1FlameStreamPulse = false;
         let p1LaserPulse = false;
 
-        if (!p1CanAim || !p1AnyAimHeld || !p1IsLazer || p1.ammo <= 0 || p1.laserOverheated) {
+        if (!p1CanAim || !p1FireHeld || !p1IsLazer || p1.ammo <= 0 || p1.laserOverheated) {
           if ((p1.laserHeatTicks || 0) > 0) {
             p1.laserHeatTicks = Math.max(0, (p1.laserHeatTicks || 0) - (p1.laserOverheated ? 1 : 2));
             if (p1.laserHeatTicks <= 0) {
@@ -4675,18 +4475,13 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           }
         }
 
-        if (p1CanAim && p1AnyAimHeld) {
-          p1.fireHoldTicks = p1FireHeld ? (p1.fireHoldTicks || 0) + 1 : 0;
+        if (p1CanAim && p1FireHeld) {
+          p1.fireHoldTicks = (p1.fireHoldTicks || 0) + 1;
 
-          // helper local para orientar mira por mouse o direcciones
-          const updateManualAimAngle = () => {
-            if (p1MouseHeld && s.mouseArenaPos) {
-              const dx = s.mouseArenaPos.x - p1.x;
-              const dy = s.mouseArenaPos.y - (p1.y - 6);
-              p1.aimFacingRight = dx >= 0;
-              p1.aimAngle = clampAimAngle(Math.atan2(dy, Math.max(8, Math.abs(dx))));
-              return;
-            }
+          // Lanzallamas Napalm: dispara un chorro continuo de fuego real mientras se mantiene M / ○
+          if (p1IsFlamethrower && p1.ammo > 0) {
+            p1.isAiming = true;
+            p1.equipState = 'firing';
             if (p1.aimFacingRight === undefined) {
               p1.aimFacingRight = p1.facingRight;
             }
@@ -4702,21 +4497,27 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             } else if (isAnyPressed(keys, p1Controls.down)) {
               p1.aimAngle = Math.min(1.48, curAngle + aimStep);
             }
-          };
-
-          const holdPulseTick = Math.max(1, p1.fireHoldTicks || 1);
-          // Lanzallamas Napalm: dispara un chorro continuo de fuego real mientras se mantiene pulsado
-          if (p1IsFlamethrower && p1.ammo > 0) {
-            p1.isAiming = true;
-            p1.equipState = 'firing';
-            updateManualAimAngle();
-            if (holdPulseTick === 1 || holdPulseTick % 4 === 0) {
+            if (p1.fireHoldTicks === 1 || p1.fireHoldTicks % 4 === 0) {
               p1FlameStreamPulse = true;
             }
           } else if (p1IsLazer) {
             p1.isAiming = true;
             p1.equipState = p1.laserOverheated ? 'aiming' : 'firing';
-            updateManualAimAngle();
+            if (p1.aimFacingRight === undefined) {
+              p1.aimFacingRight = p1.facingRight;
+            }
+            if (isAnyPressed(keys, p1Controls.left)) {
+              p1.aimFacingRight = false;
+            } else if (isAnyPressed(keys, p1Controls.right)) {
+              p1.aimFacingRight = true;
+            }
+            const aimStep = 0.065 * (gameSettingsRef.current?.aimSensitivity ?? 1.0);
+            const curAngle = p1.aimAngle || 0;
+            if (isAnyPressed(keys, p1Controls.up)) {
+              p1.aimAngle = Math.max(-1.48, curAngle - aimStep);
+            } else if (isAnyPressed(keys, p1Controls.down)) {
+              p1.aimAngle = Math.min(1.48, curAngle + aimStep);
+            }
             if (!p1.laserOverheated && p1.ammo > 0) {
               p1.laserHeatTicks = (p1.laserHeatTicks || 0) + 1;
               if (p1.laserHeatTicks >= 180) {
@@ -4730,22 +4531,36 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   color: '#22d3ee',
                   life: 40,
                 });
-              } else if (holdPulseTick === 1 || holdPulseTick % 2 === 0) {
+              } else if (p1.fireHoldTicks === 1 || p1.fireHoldTicks % 2 === 0) {
                 p1LaserPulse = true;
               }
-            } else if (holdPulseTick === 1 && s.mouseFireJust) {
+            } else if (p1.fireHoldTicks === 1) {
               sounds.playDryFire();
             }
           } else if (p1IsBow) {
             p1.isAiming = true;
             p1.equipState = 'aiming';
-            updateManualAimAngle();
+            if (p1.aimFacingRight === undefined) {
+              p1.aimFacingRight = p1.facingRight;
+            }
+            if (isAnyPressed(keys, p1Controls.left)) {
+              p1.aimFacingRight = false;
+            } else if (isAnyPressed(keys, p1Controls.right)) {
+              p1.aimFacingRight = true;
+            }
+            const aimStep = 0.065 * (gameSettingsRef.current?.aimSensitivity ?? 1.0);
+            const curAngle = p1.aimAngle || 0;
+            if (isAnyPressed(keys, p1Controls.up)) {
+              p1.aimAngle = Math.max(-1.48, curAngle - aimStep);
+            } else if (isAnyPressed(keys, p1Controls.down)) {
+              p1.aimAngle = Math.min(1.48, curAngle + aimStep);
+            }
             if (p1.ammo > 0) {
               p1.isChargingBow = true;
               p1.bowChargeTicks = Math.min(40, (p1.bowChargeTicks || 0) + 1);
               p1.bowChargeRatio = computeBowChargeMetrics(p1.bowChargeTicks).chargeRatio;
             }
-          } else {
+          } else if (p1.fireHoldTicks >= 8) {
             if (!p1.isAiming) {
               p1.isAiming = true;
               p1.equipState = 'aiming';
@@ -4754,13 +4569,26 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             } else if (!p1.isPistolShooting && !p1.isRifleShooting) {
               p1.equipState = 'aiming';
             }
-            updateManualAimAngle();
+
+            // Las teclas direccionales del jugador (WASD en 1v1/Horda, WASD o Flechas en Solo) gradúan la mira
+            if (isAnyPressed(keys, p1Controls.left)) {
+              p1.aimFacingRight = false;
+            } else if (isAnyPressed(keys, p1Controls.right)) {
+              p1.aimFacingRight = true;
+            }
+
+            const aimStep = 0.065 * (gameSettingsRef.current?.aimSensitivity ?? 1.0);
+            const curAngle = p1.aimAngle || 0;
+            if (isAnyPressed(keys, p1Controls.up)) {
+              p1.aimAngle = Math.max(-1.48, curAngle - aimStep);
+            } else if (isAnyPressed(keys, p1Controls.down)) {
+              p1.aimAngle = Math.min(1.48, curAngle + aimStep);
+            }
           }
         } else {
           if (
             p1CanAim &&
             !p1FireHeld &&
-            !p1MouseHeld &&
             (p1.fireHoldTicks || 0) > 0 &&
             !(p1IsFlamethrower && (p1.fireHoldTicks || 0) >= 6) &&
             !(p1IsLazer && (p1.fireHoldTicks || 0) >= 2)
@@ -4777,8 +4605,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             p1.aimAngle = 0;
             if ((p1.weaponGuardTicks || 0) > 0) {
               p1.weaponGuardTicks = (p1.weaponGuardTicks || 0) - 1;
-            } else if (!isNinjaComboLocked && p1.equipState !== 'drawing' && p1.equipState !== 'holstering') {
-              p1.equipState = resolveIdleCarryEquipState(p1);
+            } else if (!isNinjaComboLocked) {
+              p1.equipState = 'holstered';
             }
           }
         }
@@ -5170,7 +4998,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         const isFirearm = isRifle || isPistol || (p1.equippedWeapon !== WeaponType.Fists && getWeapon(p1.equippedWeapon).category === 'Firearm');
 
         // ═════════════════════════════════════════════════════════
-        // 1. TECLA "F" / "J": GOLPES CUERPO A CUERPO (sin auto-desenfundar armas)
+        // 1. TECLA "N": EXCLUSIVA PARA GOLPES CUERPO A CUERPO
         // ═════════════════════════════════════════════════════════
         if (
           meleeJustPressed &&
@@ -5183,14 +5011,15 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           !p1.isGrappling &&
           !p1.isThrowing
         ) {
-          const isDrawnMelee =
-            p1.equippedWeapon !== WeaponType.Fists &&
-            p1.equipState !== 'holstered' &&
-            p1.equipState !== 'holstering';
+          ensureSlotActiveForAction(p1, 'melee', s.p1Controller);
+          // ── FASE 4: SISTEMA DE AGARRE DE ARMAS (WeaponGrip) ──
+          // 1 Mano: Katana, Machete, Knife, Baton, ShockBaton, Whip, CueStick.
+          // 2 Manos: Axe, Bat, LeadPipe, Hammer, Chair, Pipe, Bottle, Teapot, Pillow.
+          // FALLBACK: Si el personaje no posee el spritesheet para ese agarre, usa animación Melee de puños sin crashear.
           const hasTwoHandSheet = !!(s.p1TwoHandSheet && s.p1TwoHandSheet.complete && s.p1TwoHandSheet.naturalWidth > 0) || !!s.p1SheetConfig?.hasTwoHandAttackSheet;
           const hasOneHandSheet = !!(s.p1OneHandSheet && s.p1OneHandSheet.complete && s.p1OneHandSheet.naturalWidth > 0) || !!s.p1SheetConfig?.hasOneHandAttackSheet;
 
-          if (isDrawnMelee && isTwoHandWeapon(p1.equippedWeapon) && hasTwoHandSheet) {
+          if (isTwoHandWeapon(p1.equippedWeapon) && hasTwoHandSheet) {
             // Ataque a dos manos (Golpe pesado): animación One Shot, duraciones ponderadas y hit frame por arma
             if (!p1.isTwoHandAttacking) {
               p1.isTwoHandAttacking = true;
@@ -5205,7 +5034,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
               sounds.playWeaponSound(getWeaponSoundProfile(p1.equippedWeapon), p1.comboStep);
             }
-          } else if (isDrawnMelee && isOneHandWeapon(p1.equippedWeapon) && hasOneHandSheet) {
+          } else if (isOneHandWeapon(p1.equippedWeapon) && p1.equippedWeapon !== WeaponType.Fists && hasOneHandSheet) {
             // Agarre a una mano (Corte/Impacto rápido): Katana, Machete, Knife, Baton, ShockBaton, Whip, CueStick (+ Sword)
             if (!p1.isOneHandAttacking) {
               p1.isOneHandAttacking = true;
@@ -5222,7 +5051,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             }
           } else {
             // Sistema de combo melee desarmado (Puños / Golpes cuerpo a cuerpo)
-            p1.unarmedGuardTicks = 45;
+            // Funciona desarmado o si porta arma de fuego/bomba pero presiona tecla de golpe melee (N)
             const isGymratP1 = (playerFaction || BotFaction.Ninja) === BotFaction.Gymrat || p1.name.toUpperCase().includes('GYMRAT');
 
             if (isGymratP1) {
@@ -5342,14 +5171,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 p1.burstTickTimer = 4;
               } else {
                 p1.burstCooldownTicks = 12;
-                p1.equipState = resolveIdleCarryEquipState(p1);
+                p1.equipState = p1.isAiming ? 'aiming' : 'holstered';
                 if (!p1.isAiming) p1.aimAngle = 0;
               }
             }
           } else {
             p1.burstRemaining = 0;
             p1.burstCooldownTicks = 12;
-            p1.equipState = resolveIdleCarryEquipState(p1);
+            p1.equipState = p1.isAiming ? 'aiming' : 'holstered';
           }
         }
 
@@ -5519,7 +5348,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         }
 
         // ═════════════════════════════════════════════════════════
-        // 3. TECLA "," (coma) O "L": EXCLUSIVA PARA LANZAR BOMBAS/GRANADAS O ADHERIR C4/MINA
+        // 3. TECLA "," (coma) O "L": EXCLUSIVA PARA LANZAR BOMBAS/GRANADAS
+        // Lista de Objetos: Grenade, Molotov, C4, Baseball, Mine (o inventario de granadas)
         // ═════════════════════════════════════════════════════════
         if (
           (throwJustPressed || (isThrowable && fireJustPressed)) &&
@@ -5531,10 +5361,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           p1.fsm !== PlayerFSMState.Hitstun &&
           p1.fsm !== PlayerFSMState.Roll &&
           !p1.isGrappling &&
-          !p1.isThrowing &&
-          !p1.isC4Planting
+          !p1.isThrowing
         ) {
-          const isPlantableHeld = isThrowable && Boolean(getWeaponGripConfig(p1.equippedWeapon).isPlantable);
           if (triggerRemoteC4(s, p1.id)) {
             p1.attackCooldown = 12;
             s.floatingTexts.push({
@@ -5545,17 +5373,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               color: '#ef4444',
               life: 30,
             });
-          } else if (isPlantableHeld && p1.ammo > 0 && p1.attackCooldown <= 0) {
-            p1.isC4Planting = true;
-            p1.c4PlantTicks = 0;
-            p1.c4PlantHasStuck = false;
-            p1.throwAnimTimer = 0;
-            p1.equipState = 'planting_c4';
-            p1.velocityX = 0;
-            s.p1Controller.vx = 0;
-            s.p1Controller.state = ControllerState.Idle;
-            p1.attackCooldown = 18;
-            PlayerFSM.tryTransition(p1, PlayerFSMState.MeleeAttack);
           } else {
             const hasGrenadesInInventory = getTotalGrenades(s.p1Grenades) > 0;
             if (p1.attackCooldown <= 0) {
@@ -5564,8 +5381,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 p1.throwAnimFrame = 0;
                 p1.throwAnimTimer = 0;
                 p1.throwHasReleased = false;
-                p1.equipState = 'throwing';
+                // Guardar la inercia previa del movimiento antes de detener al personaje
                 p1.throwInitialInertia = p1.velocityX * 0.45;
+                // Movimiento: El personaje se detiene mientras ejecuta el lanzamiento
                 p1.velocityX = 0;
                 s.p1Controller.vx = 0;
                 s.p1Controller.state = ControllerState.Idle;
@@ -5578,7 +5396,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 p1.throwAnimFrame = 0;
                 p1.throwAnimTimer = 0;
                 p1.throwHasReleased = false;
-                p1.equipState = 'throwing';
                 p1.throwInitialInertia = p1.velocityX * 0.45;
                 p1.velocityX = 0;
                 s.p1Controller.vx = 0;
@@ -5649,7 +5466,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 p1.twoHandAnimTimer = 0;
                 p1.twoHandHasHit = false;
                 p1.weaponGuardTicks = 90;
-                p1.equipState = resolveIdleCarryEquipState(p1);
+                p1.equipState = p1.isAiming ? 'aiming' : 'drawing';
                 p1.fsm = PlayerFSMState.Idle;
               }
             }
@@ -5925,7 +5742,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               p1.oneHandAnimTimer = 0;
               p1.oneHandHasHit = false;
               p1.weaponGuardTicks = 0;
-              p1.equipState = resolveIdleCarryEquipState(p1);
+              p1.equipState = p1.isAiming ? 'aiming' : 'holstered';
               p1.fsm = PlayerFSMState.Idle;
             }
           }
@@ -6023,7 +5840,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 p1.pistolHasFired = false;
                 p1.pistolHasRecoilApplied = false;
                 s.p1Controller.isShootingPistol = false;
-                p1.equipState = resolveIdleCarryEquipState(p1);
+                p1.equipState = p1.isAiming ? 'aiming' : 'holstered';
                 if (p1.fsm === PlayerFSMState.RangedFire) {
                   p1.fsm = PlayerFSMState.Idle;
                 }
@@ -6103,7 +5920,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               p1.rifleHasFired = false;
               p1.rifleHasRecoilApplied = false;
               s.p1Controller.isShootingRifle = false;
-              p1.equipState = resolveIdleCarryEquipState(p1);
+              p1.equipState = p1.isAiming ? 'aiming' : 'holstered';
               if (p1.fsm === PlayerFSMState.RangedFire) {
                 p1.fsm = PlayerFSMState.Idle;
               }
@@ -6124,81 +5941,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         // - Movimiento: El personaje se detiene o se mueve a velocidad de caminar mientras ejecuta el lanzamiento.
         // - Lógica de apuntado (Superfighters): Sale hacia donde mira (flip_h) y hereda inercia de movimiento.
         // ─────────────────────────────────────────────────────────
-        // Secuencia rápida de 3 cuadros para adherir C4 / Mina al suelo o pared (P1)
-        if (p1.isC4Planting) {
-          if (p1.fsm === PlayerFSMState.KnockedDown || p1.fsm === PlayerFSMState.Hitstun || !p1.isAlive) {
-            p1.isC4Planting = false;
-            p1.c4PlantTicks = 0;
-            p1.c4PlantHasStuck = false;
-            p1.equipState = resolveIdleCarryEquipState(p1);
-          } else {
-            p1.velocityX = 0;
-            s.p1Controller.vx = 0;
-            s.p1Controller.state = ControllerState.Idle;
-            p1.equipState = 'planting_c4';
-            const plantFrame = p1.c4PlantTicks ?? 0;
-            if (plantFrame === 1 && !p1.c4PlantHasStuck) {
-              p1.c4PlantHasStuck = true;
-              const dir = p1.facingRight ? 1 : -1;
-              const wType = p1.equippedWeapon;
-              const wpn = getWeapon(wType);
-              p1.ammo = Math.max(0, p1.ammo - 1);
-              sounds.playC4Plant();
-              s.projectiles.push({
-                id: s.nextEntityId++,
-                x: p1.x + dir * 16,
-                y: p1.y + 10,
-                vx: dir * 55,
-                vy: 110,
-                damage: (wpn.damage || (wType === WeaponType.C4 ? 80 : 60)) * p1.damageDealtModifier,
-                onFireDuration: 0,
-                explosionRadius: wpn.explosionRadius || (wType === WeaponType.C4 ? 50 : 30),
-                shooterId: p1.id,
-                weaponType: wType,
-                pelletCount: 1,
-                lifeTicks: 0,
-                maxLifeTicks: wType === WeaponType.C4 ? 3600 : 1800,
-                isGrenade: true,
-                isThrowable: true,
-                rotation: 0,
-                rotationSpeed: 0,
-                color: wType === WeaponType.C4 ? '#ef4444' : '#f59e0b',
-              });
-              s.floatingTexts.push({
-                id: s.nextEntityId++,
-                text: `¡${wpn.name} ADHERIDO! (${p1.ammo} rest.)`,
-                x: p1.x,
-                y: p1.y - 32,
-                color: wpn.color || '#ef4444',
-                life: 30,
-              });
-            }
-            p1.throwAnimTimer = (p1.throwAnimTimer || 0) + 1;
-            if (p1.throwAnimTimer >= 3) {
-              p1.throwAnimTimer = 0;
-              p1.c4PlantTicks = plantFrame + 1;
-              if ((p1.c4PlantTicks ?? 0) >= 3) {
-                p1.isC4Planting = false;
-                p1.c4PlantTicks = 0;
-                p1.c4PlantHasStuck = false;
-                if (isThrowableWeapon(p1.equippedWeapon) && p1.ammo <= 0) {
-                  if (p1.inventory) {
-                    p1.inventory.activeSlot = 'melee';
-                    equipWeaponState(p1, p1.inventory.melee || WeaponType.Fists, s.p1Controller);
-                  } else {
-                    equipWeaponState(p1, WeaponType.Fists, s.p1Controller);
-                  }
-                } else {
-                  p1.equipState = resolveIdleCarryEquipState(p1);
-                }
-                if (p1.fsm === PlayerFSMState.MeleeAttack) {
-                  p1.fsm = PlayerFSMState.Idle;
-                }
-              }
-            }
-          }
-        }
-
         if (p1.isThrowing) {
           if (p1.fsm === PlayerFSMState.KnockedDown || p1.fsm === PlayerFSMState.Hitstun || !p1.isAlive) {
             p1.isThrowing = false;
@@ -6206,14 +5948,15 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             p1.throwAnimTimer = 0;
             p1.throwHasReleased = false;
             s.p1Controller.isThrowing = false;
-            p1.equipState = resolveIdleCarryEquipState(p1);
           } else {
             s.p1Controller.isThrowing = true;
-            p1.equipState = 'throwing';
+            // Movimiento: El personaje se detiene mientras ejecuta el lanzamiento
             p1.velocityX = 0;
             s.p1Controller.vx = 0;
             s.p1Controller.state = ControllerState.Idle;
 
+            // Orientación según la dirección hacia la que mira (flip_h):
+            // Si pulsa izquierda/derecha actualiza la orientación; si no, mantiene la última dirección
             const p1Controls = gameMode === 'local1v1' ? CONTROLS.LOCAL_1V1_P1 : CONTROLS.SOLO;
             const moveDir = isAnyPressed(keys, p1Controls.left)
               ? -1
@@ -6226,12 +5969,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               s.p1Controller.facingRight = p1.facingRight;
             }
 
+            // Ejecución del lanzamiento exactamente en el Frame 4 para Santa Claus (índice 3: brazo extendido hacia arriba/derecha)
+            // Y en el Frame 3 (índice 2) para Ninja y Gymrat
             const isSantaP1 = (playerFaction || BotFaction.Ninja) === BotFaction.Santa || p1.faction === BotFaction.Santa || p1.name.toUpperCase().includes('SANTA');
-            const isEquippedThrowableP1 = isThrowableWeapon(p1.equippedWeapon);
-            const targetReleaseFrame = isEquippedThrowableP1
-              ? 2
-              : (s.p1SheetConfig?.throwUpReleaseFrame ?? (isSantaP1 ? 3 : 2));
-            const totalThrowFramesP1 = isEquippedThrowableP1 ? 6 : 5;
+            const targetReleaseFrame = s.p1SheetConfig?.throwUpReleaseFrame ?? (isSantaP1 ? 3 : 2);
             if (p1.throwAnimFrame === targetReleaseFrame && !p1.throwHasReleased) {
               p1.throwHasReleased = true;
 
@@ -6244,6 +5985,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               const launchX = p1.x + dir * (isSantaP1 ? 30 : 26);
               const launchY = p1.y - (isSantaP1 ? 24 : 14);
 
+              // El objeto hereda la inercia previa del movimiento
               const inheritedInertia = p1.throwInitialInertia || 0;
               const wType = p1.equippedWeapon;
               const isThrowable = isThrowableWeapon(wType);
@@ -6381,6 +6123,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   life: 30,
                 });
               } else {
+                // Lanzamiento desde inventario de granadas (Tecla ',' o 'L')
                 const thrownType = consumeGrenade(s.p1Grenades);
                 if (thrownType) {
                   sounds.playGunshot('grenade');
@@ -6421,11 +6164,13 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             }
 
             p1.throwAnimTimer = (p1.throwAnimTimer || 0) + 1;
+            // 4 ticks por fotograma (~66ms por frame para 5 frames en ~330ms)
             if (p1.throwAnimTimer >= 4) {
               p1.throwAnimTimer = 0;
               p1.throwAnimFrame = (p1.throwAnimFrame || 0) + 1;
 
-              if (p1.throwAnimFrame >= totalThrowFramesP1) {
+              if (p1.throwAnimFrame >= 5) {
+                // Fin de la animación One Shot
                 p1.isThrowing = false;
                 p1.throwAnimFrame = 0;
                 p1.throwAnimTimer = 0;
@@ -6433,14 +6178,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 s.p1Controller.isThrowing = false;
 
                 if (isThrowableWeapon(p1.equippedWeapon) && p1.ammo <= 0) {
-                  if (p1.inventory) {
-                    p1.inventory.activeSlot = 'melee';
-                    equipWeaponState(p1, p1.inventory.melee || WeaponType.Fists, s.p1Controller);
-                  } else {
-                    equipWeaponState(p1, WeaponType.Fists, s.p1Controller);
-                  }
-                } else {
-                  p1.equipState = resolveIdleCarryEquipState(p1);
+                  p1.equippedWeapon = WeaponType.Fists;
+                  p1.characterState = 'desarmado';
+                  p1.weaponState = 'desarmado';
                 }
 
                 if (p1.fsm === PlayerFSMState.MeleeAttack) {
@@ -7044,8 +6784,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               bot.aimAngle = 0;
               if ((bot.weaponGuardTicks || 0) > 0) {
                 bot.weaponGuardTicks = (bot.weaponGuardTicks || 0) - 1;
-              } else if (!isP2ComboLocked && bot.equipState !== 'drawing' && bot.equipState !== 'holstering') {
-                bot.equipState = resolveIdleCarryEquipState(bot);
+              } else if (!isP2ComboLocked) {
+                bot.equipState = 'holstered';
               }
             }
           }
@@ -7567,14 +7307,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   bot.burstTickTimer = 4;
                 } else {
                   bot.burstCooldownTicks = 12;
-                  bot.equipState = resolveIdleCarryEquipState(bot);
+                  bot.equipState = bot.isAiming ? 'aiming' : 'holstered';
                   if (!bot.isAiming) bot.aimAngle = 0;
                 }
               }
             } else {
               bot.burstRemaining = 0;
               bot.burstCooldownTicks = 12;
-              bot.equipState = resolveIdleCarryEquipState(bot);
+              bot.equipState = bot.isAiming ? 'aiming' : 'holstered';
             }
           }
 
@@ -7701,7 +7441,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             bot.bowChargeRatio = 0;
           }
 
-          // ── LANZAMIENTO DE BOMBAS / GRANADAS / C4 JUGADOR 2 (Tecla L) ──
+          // ── LANZAMIENTO DE BOMBAS / GRANADAS JUGADOR 2 (Tecla L) ──
           if (
             (throwJustPressed || (isThrowable && fireJustPressed)) &&
             !botParalyzed &&
@@ -7712,10 +7452,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             bot.fsm !== PlayerFSMState.Hitstun &&
             bot.fsm !== PlayerFSMState.Roll &&
             !bot.isGrappling &&
-            !bot.isThrowing &&
-            !bot.isC4Planting
+            !bot.isThrowing
           ) {
-            const isPlantableBot = isThrowable && Boolean(getWeaponGripConfig(bot.equippedWeapon).isPlantable);
             if (triggerRemoteC4(s, bot.id)) {
               bot.attackCooldown = 12;
               s.floatingTexts.push({
@@ -7726,17 +7464,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 color: '#ef4444',
                 life: 30,
               });
-            } else if (isPlantableBot && bot.ammo > 0 && bot.attackCooldown <= 0) {
-              bot.isC4Planting = true;
-              bot.c4PlantTicks = 0;
-              bot.c4PlantHasStuck = false;
-              bot.throwAnimTimer = 0;
-              bot.equipState = 'planting_c4';
-              bot.velocityX = 0;
-              s.p2Controller.vx = 0;
-              s.p2Controller.state = ControllerState.Idle;
-              bot.attackCooldown = 18;
-              PlayerFSM.tryTransition(bot, PlayerFSMState.MeleeAttack);
             } else {
               const hasGrenadesInInventory = getTotalGrenades(inst.grenades) > 0;
               if (bot.attackCooldown <= 0) {
@@ -7745,7 +7472,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   bot.throwAnimFrame = 0;
                   bot.throwAnimTimer = 0;
                   bot.throwHasReleased = false;
-                  bot.equipState = 'throwing';
                   bot.throwInitialInertia = bot.velocityX * 0.45;
                   bot.velocityX = 0;
                   s.p2Controller.vx = 0;
@@ -7759,7 +7485,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   bot.throwAnimFrame = 0;
                   bot.throwAnimTimer = 0;
                   bot.throwHasReleased = false;
-                  bot.equipState = 'throwing';
                   bot.throwInitialInertia = bot.velocityX * 0.45;
                   bot.velocityX = 0;
                   s.p2Controller.vx = 0;
@@ -8073,7 +7798,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   bot.pistolHasFired = false;
                   bot.pistolHasRecoilApplied = false;
                   s.p2Controller.isShootingPistol = false;
-                  bot.equipState = resolveIdleCarryEquipState(bot);
+                  bot.equipState = bot.isAiming ? 'aiming' : 'holstered';
                   if (bot.fsm === PlayerFSMState.RangedFire) {
                     bot.fsm = PlayerFSMState.Idle;
                   }
@@ -8172,81 +7897,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             s.p2Controller.isShootingRifle = false;
           }
 
-          if (bot.isC4Planting) {
-            if (bot.fsm === PlayerFSMState.KnockedDown || bot.fsm === PlayerFSMState.Hitstun || !bot.isAlive) {
-              bot.isC4Planting = false;
-              bot.c4PlantTicks = 0;
-              bot.c4PlantHasStuck = false;
-              bot.equipState = resolveIdleCarryEquipState(bot);
-            } else {
-              bot.velocityX = 0;
-              s.p2Controller.vx = 0;
-              s.p2Controller.state = ControllerState.Idle;
-              bot.equipState = 'planting_c4';
-              const plantFrame = bot.c4PlantTicks ?? 0;
-              if (plantFrame === 1 && !bot.c4PlantHasStuck) {
-                bot.c4PlantHasStuck = true;
-                const dir = bot.facingRight ? 1 : -1;
-                const wType = bot.equippedWeapon;
-                const wpn = getWeapon(wType);
-                bot.ammo = Math.max(0, bot.ammo - 1);
-                sounds.playC4Plant();
-                s.projectiles.push({
-                  id: s.nextEntityId++,
-                  x: bot.x + dir * 16,
-                  y: bot.y + 10,
-                  vx: dir * 55,
-                  vy: 110,
-                  damage: (wpn.damage || (wType === WeaponType.C4 ? 80 : 60)) * bot.damageDealtModifier,
-                  onFireDuration: 0,
-                  explosionRadius: wpn.explosionRadius || (wType === WeaponType.C4 ? 50 : 30),
-                  shooterId: bot.id,
-                  weaponType: wType,
-                  pelletCount: 1,
-                  lifeTicks: 0,
-                  maxLifeTicks: wType === WeaponType.C4 ? 3600 : 1800,
-                  isGrenade: true,
-                  isThrowable: true,
-                  rotation: 0,
-                  rotationSpeed: 0,
-                  color: wType === WeaponType.C4 ? '#ef4444' : '#f59e0b',
-                });
-                s.floatingTexts.push({
-                  id: s.nextEntityId++,
-                  text: `¡${wpn.name} ADHERIDO! (${bot.ammo} rest.)`,
-                  x: bot.x,
-                  y: bot.y - 32,
-                  color: wpn.color || '#ef4444',
-                  life: 30,
-                });
-              }
-              bot.throwAnimTimer = (bot.throwAnimTimer || 0) + 1;
-              if (bot.throwAnimTimer >= 3) {
-                bot.throwAnimTimer = 0;
-                bot.c4PlantTicks = plantFrame + 1;
-                if ((bot.c4PlantTicks ?? 0) >= 3) {
-                  bot.isC4Planting = false;
-                  bot.c4PlantTicks = 0;
-                  bot.c4PlantHasStuck = false;
-                  if (isThrowableWeapon(bot.equippedWeapon) && bot.ammo <= 0) {
-                    if (bot.inventory) {
-                      bot.inventory.activeSlot = 'melee';
-                      equipWeaponState(bot, bot.inventory.melee || WeaponType.Fists, s.p2Controller);
-                    } else {
-                      equipWeaponState(bot, WeaponType.Fists, s.p2Controller);
-                    }
-                  } else {
-                    bot.equipState = resolveIdleCarryEquipState(bot);
-                  }
-                  if (bot.fsm === PlayerFSMState.MeleeAttack) {
-                    bot.fsm = PlayerFSMState.Idle;
-                  }
-                }
-              }
-            }
-          }
-
-          // Lanzamiento (throw_up - 6 frames para arrojadizas equipadas, liberación en frame 2)
+          // Lanzamiento (throw_up - 5 frames, liberación en frame 2)
           if (bot.isThrowing) {
             if (bot.fsm === PlayerFSMState.KnockedDown || bot.fsm === PlayerFSMState.Hitstun || !bot.isAlive) {
               bot.isThrowing = false;
@@ -8254,10 +7905,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               bot.throwAnimTimer = 0;
               bot.throwHasReleased = false;
               s.p2Controller.isThrowing = false;
-              bot.equipState = resolveIdleCarryEquipState(bot);
             } else {
               s.p2Controller.isThrowing = true;
-              bot.equipState = 'throwing';
               bot.velocityX = 0;
               s.p2Controller.vx = 0;
               s.p2Controller.state = ControllerState.Idle;
@@ -8268,11 +7917,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               }
 
               const botIsSanta = bot.faction === BotFaction.Santa || bot.name.toUpperCase().includes('SANTA');
-              const isEquippedThrowableBot = isThrowableWeapon(bot.equippedWeapon);
-              const botReleaseFrame = isEquippedThrowableBot
-                ? 2
-                : (s.botSheetConfig?.throwUpReleaseFrame ?? (botIsSanta ? 3 : 2));
-              const totalThrowFramesBot = isEquippedThrowableBot ? 6 : 5;
+              const botReleaseFrame = s.botSheetConfig?.throwUpReleaseFrame ?? (botIsSanta ? 3 : 2);
               if (bot.throwAnimFrame === botReleaseFrame && !bot.throwHasReleased) {
                 bot.throwHasReleased = true;
 
@@ -8460,7 +8105,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 bot.throwAnimTimer = 0;
                 bot.throwAnimFrame = (bot.throwAnimFrame || 0) + 1;
 
-                if (bot.throwAnimFrame >= totalThrowFramesBot) {
+                if (bot.throwAnimFrame >= 5) {
                   bot.isThrowing = false;
                   bot.throwAnimFrame = 0;
                   bot.throwAnimTimer = 0;
@@ -8468,14 +8113,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   s.p2Controller.isThrowing = false;
 
                   if (isThrowableWeapon(bot.equippedWeapon) && bot.ammo <= 0) {
-                    if (bot.inventory) {
-                      bot.inventory.activeSlot = 'melee';
-                      equipWeaponState(bot, bot.inventory.melee || WeaponType.Fists, s.p2Controller);
-                    } else {
-                      equipWeaponState(bot, WeaponType.Fists, s.p2Controller);
-                    }
-                  } else {
-                    bot.equipState = resolveIdleCarryEquipState(bot);
+                    bot.equippedWeapon = WeaponType.Fists;
+                    bot.characterState = 'desarmado';
+                    bot.weaponState = 'desarmado';
                   }
 
                   if (bot.fsm === PlayerFSMState.MeleeAttack) {
@@ -9427,53 +9067,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         s.p1Controller.state = ControllerState.Idle;
       }
 
-      const tickFighterWeaponVisualState = (f: PlayerState) => {
-        f.isInteractingHideWeapon = Boolean(
-          showPracticeArsenalRef.current ||
-            f.fsm === PlayerFSMState.LedgeHang ||
-            f.fsm === PlayerFSMState.LedgeClimb
-        );
-        const stepRes = stepTacticalEquipFSM(f);
-        if (stepRes.shouldPlayDrawVfx) {
-          const kin = computeWeaponKinematics({
-            characterId: getFighterCharId(f),
-            characterName: f.name,
-            weaponType: f.equippedWeapon,
-            aimAngle: f.aimAngle || 0,
-            isAiming: Boolean(f.isAiming),
-            isCrouching: f.fsm === PlayerFSMState.Crouch || f.fsm === PlayerFSMState.CrouchSlide,
-            fighterX: f.x,
-            fighterY: f.y,
-            platforms: s.platforms,
-          });
-          f.drawVfxTicks = 2;
-          f.drawVfxOriginX = -7;
-          f.drawVfxOriginY = 8;
-          f.drawVfxTargetX = kin.atlasHand.x;
-          f.drawVfxTargetY = kin.atlasHand.y;
-        }
-        if (stepRes.shouldPlayDrawSound) {
-          const drawCategory = isThrowableWeapon(f.equippedWeapon)
-            ? 'throwable'
-            : isBladeWeapon(f.equippedWeapon) ||
-              isOneHandWeapon(f.equippedWeapon) ||
-              isTwoHandWeapon(f.equippedWeapon)
-            ? 'blade'
-            : 'firearm';
-          sounds.playWeaponDraw(drawCategory);
-        }
-      };
-
       // Decrementar cooldown de cambio de ranura y mantener munición activa en sincronía
       if (p1.slotCooldownTicks && p1.slotCooldownTicks > 0) p1.slotCooldownTicks--;
       if (p1.weaponPickupAnimTicks && p1.weaponPickupAnimTicks > 0) p1.weaponPickupAnimTicks--;
       if (p1.weaponGuardTicks && p1.weaponGuardTicks > 0) p1.weaponGuardTicks--;
       if (p1.visualRecoilTicks && p1.visualRecoilTicks > 0) p1.visualRecoilTicks--;
-      tickFighterWeaponVisualState(p1);
-      if (s.p1Controller) {
-        s.p1Controller.hasHeavyRifleEquipped = isRifleWeapon(p1.equippedWeapon);
-        s.p1Controller.hasHeavyM60Equipped = p1.equippedWeapon === WeaponType.M60;
-      }
       if (p1.paralysisTicks && p1.paralysisTicks > 0) {
         p1.paralysisTicks--;
         if (p1.paralysisTicks % 10 === 0) addSparks(p1.x, p1.y, '#38bdf8', 3);
@@ -9533,7 +9131,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         if (b.weaponPickupAnimTicks && b.weaponPickupAnimTicks > 0) b.weaponPickupAnimTicks--;
         if (b.weaponGuardTicks && b.weaponGuardTicks > 0) b.weaponGuardTicks--;
         if (b.visualRecoilTicks && b.visualRecoilTicks > 0) b.visualRecoilTicks--;
-        tickFighterWeaponVisualState(b);
         if (b.paralysisTicks && b.paralysisTicks > 0) {
           b.paralysisTicks--;
           if (b.paralysisTicks % 10 === 0) addSparks(b.x, b.y, '#38bdf8', 3);
@@ -11168,8 +10765,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           p1MaxHealth: p1.maxHealth,
           p1Stamina: p1.stamina,
           p1Weapon: p1.equippedWeapon,
-          p1EquipState: p1.equipState ?? 'holstered',
-          p1IsAiming: Boolean(p1.isAiming),
           p1Ammo: p1.ammo,
           p1MaxAmmo: getWeapon(p1.equippedWeapon)?.magSize ?? -1,
           p1GrenadeType: s.p1Grenades.activeType,
@@ -12196,126 +11791,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           !p.isTwoHandAttacking &&
           (p.fsm === PlayerFSMState.MeleeAttack || p.isSliding || p.isChargingHeavy);
 
-        const isCrouchingPose =
-          p.fsm === PlayerFSMState.Crouch || p.fsm === PlayerFSMState.CrouchSlide;
-        const isRunningPose = Math.abs(p.velocityX) > 190 && p.onGround;
-        const idleRecoilProgress =
-          p.visualRecoilMaxTicks && p.visualRecoilTicks
-            ? Math.min(1, Math.max(0, p.visualRecoilTicks / p.visualRecoilMaxTicks))
-            : 0;
-        const isThrowableEquipped = isThrowableWeapon(p.equippedWeapon);
-        const weaponImg = s.weaponImages[p.equippedWeapon] || null;
-        const weaponRenderPose: WeaponRenderPose = {
-          fsm: p.fsm,
-          animFrame: p.animFrame,
-          velocityY: p.velocityY,
-          onGround: p.onGround,
-          isWalking,
-          isRunning: isRunningPose,
-          isRolling: Boolean(isRolling),
-          isCrouching: isCrouchingPose,
-          visualFacingRight,
-          fighterX: p.x,
-          fighterY: p.y,
-          platforms: s.platforms,
-          getUpTicks: p.getUpTicks,
-          pickupAnimTicks: p.weaponPickupAnimTicks,
-          isUsingWeapon: Boolean(p.isThrowing || p.isC4Planting),
-          isAiming: Boolean(p.isAiming),
-          aimAngle: p.aimAngle || 0,
-          weaponGuardTicks: p.weaponGuardTicks,
-          equipState: p.equipState,
-          equipTransitionTicks: p.equipTransitionTicks,
-          characterId: charId,
-          characterName: p.name,
-          recoilProgress: idleRecoilProgress,
-          bowChargeTicks: p.bowChargeTicks || 0,
-          isThrowing: Boolean(p.isThrowing),
-          throwAnimFrame: p.throwAnimFrame,
-          throwHasReleased: Boolean(p.throwHasReleased),
-          isC4Planting: Boolean(p.isC4Planting),
-          c4PlantTicks: p.c4PlantTicks,
-          isInteractingHideWeapon: Boolean(
-            p.isInteractingHideWeapon ||
-              showPracticeArsenalRef.current ||
-              p.fsm === PlayerFSMState.LedgeHang ||
-              p.fsm === PlayerFSMState.LedgeClimb
-          ),
-          drawVfxTicks: p.drawVfxTicks,
-          drawVfxOriginX: p.drawVfxOriginX,
-          drawVfxOriginY: p.drawVfxOriginY,
-          drawVfxTargetX: p.drawVfxTargetX,
-          drawVfxTargetY: p.drawVfxTargetY,
-          armAtlases: s.armAtlases,
-          unarmedArmSheets: s.unarmedArmSheets,
-          unarmedGuardTicks: p.unarmedGuardTicks,
-        };
-
-        const isModularProtagonist = isP1 || isP2Human;
-        const weaponHidden = isWeaponVisuallyHidden(
-          p.equippedWeapon,
-          weaponRenderPose,
-          fighterHandProfile
-        );
-
-        const useModularCarryLayers =
-          !weaponHidden &&
-          p.equippedWeapon !== WeaponType.Fists &&
-          !isBladeAttacking &&
-          !p.isMeleeComboAttacking &&
-          !p.isOneHandAttacking &&
-          !p.isTwoHandAttacking &&
-          !p.isPistolShooting &&
-          !p.isRifleShooting &&
-          !(p.isThrowing && !isThrowableEquipped);
-
-        const useModularUnarmedLayers =
-          isModularProtagonist &&
-          !useModularCarryLayers &&
-          weaponHidden &&
-          !isRolling &&
-          !isBladeAttacking &&
-          !p.isMeleeComboAttacking &&
-          !p.isOneHandAttacking &&
-          !p.isTwoHandAttacking &&
-          !p.isPistolShooting &&
-          !p.isRifleShooting &&
-          !p.isThrowing &&
-          !p.isC4Planting &&
-          p.fsm !== PlayerFSMState.KnockedDown &&
-          p.fsm !== PlayerFSMState.GetUp &&
-          p.fsm !== PlayerFSMState.Dead;
-
-        const modularKinResult = useModularCarryLayers
-          ? computeRenderWeaponKinematics(p.equippedWeapon, fighterHandProfile, weaponRenderPose)
-          : undefined;
-
-        // ── CAPA 0 (Detrás del torso: brazo secundario armado O brazo trasero desarmado) ──
-        if (useModularCarryLayers) {
-          renderFighterWeaponLayer0(
-            ctx,
-            weaponImg,
-            p.equippedWeapon,
-            fighterHandProfile,
-            weaponRenderPose,
-            modularKinResult
-          );
-        } else if (useModularUnarmedLayers) {
-          renderUnarmedArmsLayer0(ctx, fighterHandProfile, weaponRenderPose);
-        }
-
-        // ── CAPA 1 (Cuerpo y piernas del luchador, con patada de retroceso en armas pesadas) ──
-        ctx.save();
-        if ((p.bodyRecoilTicks || 0) > 0) {
-          const kickPx = 2.5 * ((p.bodyRecoilTicks || 0) / 2);
-          ctx.translate(-kickPx, 0);
-        }
-        if (p.isC4Planting) {
-          ctx.translate(0, charH * 0.08);
-          ctx.scale(1.03, 0.88);
-        }
-
-        // -2. Animación de Lanzamiento (throw_up)
+        // -2. Animación de Lanzamiento (throw_up - 5 frames)
         if (
           p.isThrowing &&
           activeThrowSheet &&
@@ -12330,12 +11806,15 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           const currentF = p.throwAnimFrame || 0;
           const releaseF = isSantaFighter ? 3 : 2;
 
-          if (!isThrowableEquipped && currentF < releaseF && !p.throwHasReleased) {
+          if (currentF < releaseF && !p.throwHasReleased) {
             const activeInvGType = isP1
               ? s.p1Grenades?.activeType
               : s.bots.find((b) => b.id === playerId)?.grenades?.activeType;
-            const throwDisplayWeapon =
-              activeInvGType === GrenadeType.Molotov ? WeaponType.Molotov : WeaponType.Grenade;
+            const throwDisplayWeapon = isThrowableWeapon(p.equippedWeapon)
+              ? p.equippedWeapon
+              : activeInvGType === GrenadeType.Molotov
+              ? WeaponType.Molotov
+              : WeaponType.Grenade;
             const wImg = s.weaponImages[throwDisplayWeapon] || s.weaponImages[WeaponType.Grenade];
             if (wImg && wImg.complete && wImg.naturalWidth > 0) {
               const poseHand = getThrowUpHandPose(currentF);
@@ -12385,11 +11864,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               characterName: p.name,
               recoilProgress,
               bowChargeTicks: p.bowChargeTicks || 0,
-              fighterX: p.x,
-              fighterY: p.y,
-              platforms: s.platforms,
-              visualFacingRight,
-              armAtlases: s.armAtlases,
             },
             {
               hideReticle: !p.isAiming,
@@ -12482,11 +11956,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               characterId: charId,
               characterName: p.name,
               recoilProgress,
-              fighterX: p.x,
-              fighterY: p.y,
-              platforms: s.platforms,
-              visualFacingRight,
-              armAtlases: s.armAtlases,
             },
             {
               hideReticle: !p.isAiming,
@@ -12604,11 +12073,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 characterId: charId,
                 characterName: p.name,
                 attackProgress,
-                fighterX: p.x,
-                fighterY: p.y,
-                platforms: s.platforms,
-                visualFacingRight,
-                armAtlases: s.armAtlases,
               },
               {
                 isAttacking: true,
@@ -12696,11 +12160,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 characterId: charId,
                 characterName: p.name,
                 attackProgress,
-                fighterX: p.x,
-                fighterY: p.y,
-                platforms: s.platforms,
-                visualFacingRight,
-                armAtlases: s.armAtlases,
               },
               {
                 isAttacking: true,
@@ -12773,11 +12232,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                     characterId: 'gymrat',
                     characterName: p.name,
                     attackProgress: Math.min(1, Math.max(0, p.meleeAnimFrame / 5)),
-                    fighterX: p.x,
-                    fighterY: p.y,
-                    platforms: s.platforms,
-                    visualFacingRight,
-                    armAtlases: s.armAtlases,
                   },
                   {
                     isAttacking: true,
@@ -12812,11 +12266,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                     characterId: 'santaclo',
                     characterName: p.name,
                     attackProgress: Math.min(1, Math.max(0, p.meleeAnimFrame / 5)),
-                    fighterX: p.x,
-                    fighterY: p.y,
-                    platforms: s.platforms,
-                    visualFacingRight,
-                    armAtlases: s.armAtlases,
                   },
                   {
                     isAttacking: true,
@@ -12854,11 +12303,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                     characterId: charId,
                     characterName: p.name,
                     attackProgress: Math.min(1, Math.max(0, p.meleeAnimFrame / 5)),
-                    fighterX: p.x,
-                    fighterY: p.y,
-                    platforms: s.platforms,
-                    visualFacingRight,
-                    armAtlases: s.armAtlases,
                   },
                   {
                     isAttacking: true,
@@ -13078,23 +12522,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           const safeFrame = 0;
           drawSheetFrame(ctx, jumpSheet, `${charPrefix}jump`, safeFrame, jumpCols, jumpRows, drawX, drawY, charW, charH);
         } else if (
-          isModularProtagonist &&
-          (p.isAiming || p.equipState === 'aiming') &&
-          !isRolling &&
-          !isBladeAttacking &&
-          ((isRifleWeapon(p.equippedWeapon) && activeRifleSheet && activeRifleSheet.complete && activeRifleSheet.naturalWidth > 0) ||
-           (!isRifleWeapon(p.equippedWeapon) && activePistolSheet && activePistolSheet.complete && activePistolSheet.naturalWidth > 0))
-        ) {
-          // Regla 3: Torso girado en postura de apunte (cuadro 0 sin brazos) cuando apunta con arma de fuego
-          const useRifleAimTorso =
-            isRifleWeapon(p.equippedWeapon) &&
-            Boolean(activeRifleSheet && activeRifleSheet.complete && activeRifleSheet.naturalWidth > 0);
-          const aimTorsoSheet = useRifleAimTorso ? activeRifleSheet! : activePistolSheet!;
-          const aimCols = useRifleAimTorso ? (cfg?.rifleCols || 4) : (cfg?.pistolCols || 4);
-          const aimRows = useRifleAimTorso ? (cfg?.rifleRows || 1) : (cfg?.pistolRows || 1);
-          const aimKey = useRifleAimTorso ? `${charPrefix}rifle_shoot` : `${charPrefix}pistol_shoot`;
-          drawSheetFrame(ctx, aimTorsoSheet, aimKey, 0, aimCols, aimRows, drawX, drawY, charW, charH);
-        } else if (
           isWalking &&
           ((cfg?.hasRunSheet && Math.abs(p.velocityX) >= PLAYER_CONFIG.RUN_THRESHOLD && runSheet && runSheet.complete && runSheet.naturalWidth > 0) ||
            (cfg?.hasWalkSheet && sheet && sheet.complete && sheet.naturalWidth > 0))
@@ -13183,38 +12610,50 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           ctx.restore();
         }
 
-        // Destello blanco rápido en impacto sobre Capa 1 (Hit Flash Feedback retro)
+        // Arma equipada en mano anclada al perfil único de cada protagonista (Ninja, Gymrat, Santa)
+        // Si está ejecutando ataque de filo, una mano, dos manos, pistola, rifle o combo melee, las manos muestran la animación
+        if (p.equippedWeapon !== WeaponType.Fists && !isBladeAttacking && !p.isMeleeComboAttacking && !p.isOneHandAttacking && !p.isTwoHandAttacking && !p.isPistolShooting && !p.isRifleShooting) {
+          const wImg = s.weaponImages[p.equippedWeapon];
+          if (wImg && wImg.complete && wImg.naturalWidth > 0) {
+            const isCrouching =
+              p.fsm === PlayerFSMState.Crouch ||
+              p.fsm === PlayerFSMState.CrouchSlide;
+            const isRunningPose = Math.abs(p.velocityX) > 190 && p.onGround;
+            const recoilProgress =
+              p.visualRecoilMaxTicks && p.visualRecoilTicks
+                ? Math.min(1, Math.max(0, p.visualRecoilTicks / p.visualRecoilMaxTicks))
+                : 0;
+            renderEquippedWeaponIdle(ctx, wImg, p.equippedWeapon, fighterHandProfile, {
+              fsm: p.fsm,
+              animFrame: p.animFrame,
+              velocityY: p.velocityY,
+              onGround: p.onGround,
+              isWalking,
+              isRunning: isRunningPose,
+              isRolling: Boolean(isRolling),
+              isCrouching,
+              getUpTicks: p.getUpTicks,
+              pickupAnimTicks: p.weaponPickupAnimTicks,
+              isUsingWeapon: Boolean(p.isThrowing),
+              isAiming: Boolean(p.isAiming),
+              aimAngle: p.aimAngle || 0,
+              weaponGuardTicks: p.weaponGuardTicks,
+              equipState: p.equipState,
+              characterId: charId,
+              characterName: p.name,
+              recoilProgress,
+              bowChargeTicks: p.bowChargeTicks || 0,
+            });
+          }
+        }
+
+        // Destello blanco rápido en impacto (Hit Flash Feedback retro)
         if (p.hitFlashTicks > 0) {
           ctx.save();
           ctx.globalCompositeOperation = 'source-atop';
           ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.92, p.hitFlashTicks * 0.25)})`;
           ctx.fillRect(drawX - 2, drawY - 2, charW + 4, charH + 4);
           ctx.restore();
-        }
-
-        // Fin Capa 1
-        ctx.restore();
-
-        // ── CAPA 2 (Brazo principal 15° + arma O brazo delantero desarmado frente al torso) ──
-        let layer2Kin = modularKinResult?.kin ?? null;
-        if (useModularCarryLayers) {
-          layer2Kin =
-            renderFighterWeaponLayer2(
-              ctx,
-              weaponImg,
-              p.equippedWeapon,
-              fighterHandProfile,
-              weaponRenderPose,
-              modularKinResult,
-              { hideReticle: !p.isAiming }
-            ) ?? layer2Kin;
-        } else if (useModularUnarmedLayers) {
-          renderUnarmedArmsLayer2(ctx, fighterHandProfile, weaponRenderPose);
-        }
-
-        // ── CAPA 3 (VFX de desenfundado en Cuadro 3: destello 3x3/5x5 + 2-3 líneas de movimiento) ──
-        if ((p.drawVfxTicks || 0) > 0) {
-          renderFighterDrawVfxLayer3(ctx, weaponRenderPose, layer2Kin);
         }
 
         ctx.restore();
@@ -13732,10 +13171,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                     if (stateRef.current) {
                       stateRef.current.keys = {};
                       stateRef.current.keysJustPressed = {};
-                      stateRef.current.mouseFireHeld = false;
                       stateRef.current.mouseFireJust = false;
                     }
-                    setMobileResetTick((n) => n + 1);
                     setShowPracticeArsenal((prev) => !prev);
                     tutorialInputProgressRef.current.hasOpenedRack = true;
                     if (tutorialStepRef.current === 4) {
@@ -13767,16 +13204,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             )}
 
             <button
-              onClick={() => {
-                if (stateRef.current) {
-                  stateRef.current.keys = {};
-                  stateRef.current.keysJustPressed = {};
-                  stateRef.current.mouseFireHeld = false;
-                  stateRef.current.mouseFireJust = false;
-                }
-                setMobileResetTick((n) => n + 1);
-                setIsPaused(true);
-              }}
+              onClick={() => setIsPaused(true)}
               className="px-2 py-1 bg-neutral-900 active:bg-neutral-700 text-white border border-white text-[7px] font-pixel cursor-pointer whitespace-nowrap"
             >
               PAUSA
@@ -13897,7 +13325,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 onVirtualKey={handleVirtualKey}
                 dockSide="left"
                 joystickSensitivity={gameSettings.joystickSensitivity}
-                resetSignal={mobileResetTick}
               />
             )}
           </div>
@@ -13924,30 +13351,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             <canvas
               ref={canvasRef}
               data-testid="arena-canvas"
-              data-p1-weapon={hudState.p1Weapon}
-              data-p1-equip={hudState.p1EquipState}
-              data-p1-aiming={hudState.p1IsAiming ? 'true' : 'false'}
               width={ARENA_WIDTH}
               height={ARENA_HEIGHT}
-              onMouseMove={(e) => {
-                if (!stateRef.current) return;
-                const rect = e.currentTarget.getBoundingClientRect();
-                if (rect.width <= 0 || rect.height <= 0) return;
-                stateRef.current.mouseArenaPos = {
-                  x: ((e.clientX - rect.left) / rect.width) * ARENA_WIDTH,
-                  y: ((e.clientY - rect.top) / rect.height) * ARENA_HEIGHT,
-                };
-              }}
               onMouseDown={(e) => {
                 sounds.resumeAudio();
                 if (e.button === 0 && stateRef.current) {
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  if (rect.width > 0 && rect.height > 0) {
-                    stateRef.current.mouseArenaPos = {
-                      x: ((e.clientX - rect.left) / rect.width) * ARENA_WIDTH,
-                      y: ((e.clientY - rect.top) / rect.height) * ARENA_HEIGHT,
-                    };
-                  }
                   stateRef.current.mouseFireJust = true;
                   stateRef.current.mouseFireHeld = true;
                 }
@@ -14078,7 +13486,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 onVirtualKey={handleVirtualKey}
                 dockSide="right"
                 joystickSensitivity={gameSettings.joystickSensitivity}
-                resetSignal={mobileResetTick}
               />
             )}
           </div>
@@ -14097,7 +13504,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             onVirtualKey={handleVirtualKey}
             joystickSensitivity={gameSettings.joystickSensitivity}
             customHud={gameSettings.mobileHud}
-            resetSignal={mobileResetTick}
           />
         )}
 
@@ -14111,10 +13517,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   if (stateRef.current) {
                     stateRef.current.keys = {};
                     stateRef.current.keysJustPressed = {};
-                    stateRef.current.mouseFireHeld = false;
-                    stateRef.current.mouseFireJust = false;
                   }
-                  setMobileResetTick((n) => n + 1);
                 }}
                 isPracticePicker={true}
                 onEquipWeapon={handleEquipPracticeWeapon}
@@ -14138,12 +13541,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               <button
                 onClick={() => {
                   if (stateRef.current) {
-                    stateRef.current.keys = {};
                     stateRef.current.keysJustPressed = {};
-                    stateRef.current.mouseFireHeld = false;
-                    stateRef.current.mouseFireJust = false;
                   }
-                  setMobileResetTick((n) => n + 1);
                   setIsPaused(false);
                 }}
                 className="w-full px-4 py-2.5 bg-neutral-900 hover:bg-white hover:text-black text-white font-pixel text-[10px] border-2 border-white transition cursor-pointer text-center"
@@ -14222,13 +13621,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
                   <button
                     onClick={() => {
-                      if (stateRef.current) {
-                        stateRef.current.keys = {};
-                        stateRef.current.keysJustPressed = {};
-                        stateRef.current.mouseFireHeld = false;
-                        stateRef.current.mouseFireJust = false;
-                      }
-                      setMobileResetTick((n) => n + 1);
                       setIsPaused(false);
                       setShowPracticeArsenal(true);
                     }}

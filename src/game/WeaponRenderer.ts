@@ -224,7 +224,7 @@ export function renderWeaponAtHand(
   const offsetX = -grip.gripX * grip.drawW;
   const offsetY = -grip.gripY * grip.drawH;
   const scale = options?.scale ?? 1;
-  const drawHands = options?.drawHands ?? true;
+  const drawHands = options?.drawHands ?? false;
 
   ctx.save();
   ctx.translate(handX, handY);
@@ -412,21 +412,6 @@ export function renderWeaponWithKinematics(
     renderAimReticle(ctx, weaponType, kin.muzzleLocal.x, kin.muzzleLocal.y, kin.clampedAimAngle);
   }
 
-  // Brazo trasero / principal (hombro -> codo -> mano)
-  const rearHandPos =
-    kin.grip.isBow && kin.foregripHand
-      ? kin.foregripHand
-      : kin.hand;
-  drawIKArmSegment(
-    ctx,
-    kin.shoulder,
-    kin.elbow,
-    rearHandPos,
-    kin.skeleton,
-    profile.handStyle,
-    1
-  );
-
   if (weaponImg) {
     renderWeaponAtHand(
       ctx,
@@ -441,22 +426,8 @@ export function renderWeaponWithKinematics(
         includeForegrip: false,
         debugGrip: pose.debugGrip,
         bowPullbackPx: kin.bowPullbackPx,
-        drawHands: !kin.grip.isBow,
+        drawHands: false,
       }
-    );
-  }
-
-  // Segundo brazo articulado (foregrip) para armas de 2 manos
-  if (kin.isTwoHanded && kin.foregripShoulder && kin.foregripElbow && kin.foregripHand) {
-    const frontHandPos = kin.grip.isBow ? kin.hand : kin.foregripHand;
-    drawIKArmSegment(
-      ctx,
-      kin.foregripShoulder,
-      kin.foregripElbow,
-      frontHandPos,
-      kin.skeleton,
-      profile.handStyle,
-      0.88
     );
   }
 

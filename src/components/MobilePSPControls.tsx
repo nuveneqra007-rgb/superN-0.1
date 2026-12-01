@@ -233,7 +233,7 @@ export const MobilePSPControls: React.FC<MobilePSPControlsProps> = ({
 
       {/* □ Cuadrado (Izquierda) — Melee / Espada */}
       <button
-        {...bindActionButton('square', 'KeyN')}
+        {...bindActionButton('square', 'KeyF')}
         aria-label="Combate Melee"
         className={`absolute top-1/2 left-0 -translate-y-1/2 w-11 h-11 rounded-full border-2 flex flex-col items-center justify-center transition-transform touch-none ${
           pressedBtns.square
@@ -247,7 +247,7 @@ export const MobilePSPControls: React.FC<MobilePSPControlsProps> = ({
 
       {/* ○ Círculo (Derecha) — Disparar / Apuntar */}
       <button
-        {...bindActionButton('circle', 'KeyM')}
+        {...bindActionButton('circle', 'KeyG')}
         aria-label="Disparar o Apuntar"
         className={`absolute top-1/2 right-0 -translate-y-1/2 w-11 h-11 rounded-full border-2 flex flex-col items-center justify-center transition-transform touch-none ${
           pressedBtns.circle
@@ -299,7 +299,7 @@ export const MobilePSPControls: React.FC<MobilePSPControlsProps> = ({
       },
       {
         id: 'square',
-        keyCode: 'KeyN',
+        keyCode: 'KeyF',
         aria: 'Combate Melee',
         symbol: '□',
         label: 'Melee',
@@ -309,7 +309,7 @@ export const MobilePSPControls: React.FC<MobilePSPControlsProps> = ({
       },
       {
         id: 'circle',
-        keyCode: 'KeyM',
+        keyCode: 'KeyG',
         aria: 'Disparar o Apuntar',
         symbol: '○',
         label: 'Fuego',

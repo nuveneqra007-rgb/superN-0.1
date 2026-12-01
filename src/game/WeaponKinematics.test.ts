@@ -16,8 +16,10 @@ import {
   getArmAtlasCell,
   quantizeAngle15Deg,
 } from './ArmAtlasData';
+import { PNG } from 'pngjs';
 import {
   MAX_AIM_ANGLE_RAD,
+  UNARMED_ARM_CONFIGS,
   checkWeaponKinematicsCoverage,
   clampAimAngle,
   computeBowChargeMetrics,
@@ -33,6 +35,10 @@ import {
   solveTwoBoneArmIK,
 } from './WeaponKinematics';
 import { fireWeaponProjectiles } from './WeaponFireSystem';
+import { CONTROLS } from './Controls';
+import { PlayerFSMState } from './PlayerState';
+import { getCharacterHandProfile } from './CharacterData';
+import { computeRenderWeaponKinematics } from './WeaponRenderer';
 
 const ALL_WEAPON_TYPES = Object.values(WeaponType) as WeaponType[];
 
@@ -488,4 +494,113 @@ test('Posturas de arrojadizas (holding_throwable pecho, throwing 6 cuadros, plan
   assert.ok(plant1.handOffset.y > plant0.handOffset.y, 'Cuadro 2 de C4 debe bajar a adherir');
   assert.ok(plant2.handOffset.y < plant1.handOffset.y, 'Cuadro 3 de C4 regresa a guardia');
 });
+
+test('CONTROLS.SOLO no colisiona con teclas tácticas M, N, C, V', () => {
+  const tacticalKeys = new Set(['KeyM', 'm', 'KeyN', 'n', 'KeyC', 'c', 'KeyV', 'v']);
+  const combatKeys = [
+    ...CONTROLS.SOLO.left,
+    ...CONTROLS.SOLO.right,
+    ...CONTROLS.SOLO.up,
+    ...CONTROLS.SOLO.down,
+    ...CONTROLS.SOLO.run,
+    ...CONTROLS.SOLO.melee,
+    ...CONTROLS.SOLO.fire,
+    ...CONTROLS.SOLO.grenade,
+  ];
+  for (const key of combatKeys) {
+    assert.equal(tacticalKeys.has(key), false, `Colisión detectada en CONTROLS.SOLO: ${key}`);
+  }
+});
+
+test('Hojas modulares desarmadas (Puños) 512x128 existen para Ninja, Gymrat y SantaClo', () => {
+  for (const charId of ['ninja', 'gymrat', 'santaclo'] as const) {
+    const cfg = UNARMED_ARM_CONFIGS[charId];
+    const rel = cfg.imageUrl.replace(/^\//, '');
+    const pngPath = path.resolve(process.cwd(), 'public', rel);
+    assert.ok(fs.existsSync(pngPath), `Falta spritesheet desarmado ${pngPath}`);
+    const buf = fs.readFileSync(pngPath);
+    assert.equal(buf.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+    assert.equal(buf.readUInt32BE(16), 512);
+    assert.equal(buf.readUInt32BE(20), 128);
+  }
+});
+
+test('Porte neutral en reposo/caminata ignora aimAngle y solo rota con isAiming=true', () => {
+  const profile = getCharacterHandProfile('gymrat', 'GYMRAT');
+  const basePose = {
+    fsm: PlayerFSMState.Idle,
+    animFrame: 0,
+    velocityY: 0,
+    onGround: true,
+    isWalking: true,
+    isRunning: false,
+    isRolling: false,
+    isCrouching: false,
+    isUsingWeapon: false,
+    isAiming: false,
+    characterId: 'gymrat',
+    characterName: 'GYMRAT',
+  };
+
+  for (const w of [WeaponType.Pistol, WeaponType.Katana, WeaponType.Assault]) {
+    const neutralUp = computeRenderWeaponKinematics(w, profile, { ...basePose, aimAngle: -1.2 });
+    const neutralDown = computeRenderWeaponKinematics(w, profile, { ...basePose, aimAngle: 1.2 });
+    assert.equal(
+      neutralUp.kin.weaponAngle,
+      neutralDown.kin.weaponAngle,
+      `En porte neutral (${w}), aimAngle no debe rotar el arma`
+    );
+    assert.equal(
+      neutralUp.kin.armCell.angleDeg,
+      neutralDown.kin.armCell.angleDeg,
+      `En porte neutral (${w}), la celda del brazo debe ignorar aimAngle`
+    );
+  }
+
+  const aimUp = computeRenderWeaponKinematics(WeaponType.Pistol, profile, {
+    ...basePose,
+    isAiming: true,
+    aimAngle: -0.9,
+  });
+  const aimDown = computeRenderWeaponKinematics(WeaponType.Pistol, profile, {
+    ...basePose,
+    isAiming: true,
+    aimAngle: 0.9,
+  });
+  assert.notEqual(aimUp.kin.weaponAngle, aimDown.kin.weaponAngle);
+  assert.notEqual(aimUp.kin.armCell.angleDeg, aimDown.kin.armCell.angleDeg);
+});
+
+test('Pivotes (gripX, gripY) de todas las armas PNG caen sobre píxeles opacos reales', () => {
+  for (const wType of ALL_WEAPON_TYPES) {
+    if (wType === WeaponType.Fists) continue;
+    const data = getWeapon(wType);
+    if (!data.iconUrl || !data.iconUrl.endsWith('.png')) continue;
+
+    const pngPath = path.resolve(process.cwd(), 'public', data.iconUrl.replace(/^\//, ''));
+    assert.ok(fs.existsSync(pngPath), `Falta PNG de arma ${wType}: ${pngPath}`);
+
+    const png = PNG.sync.read(fs.readFileSync(pngPath));
+    const grip = getWeaponGripConfig(wType);
+    const gx = Math.round(grip.gripX * png.width);
+    const gy = Math.round(grip.gripY * png.height);
+
+    let maxAlphaNearGrip = 0;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const px = Math.min(png.width - 1, Math.max(0, gx + dx));
+        const py = Math.min(png.height - 1, Math.max(0, gy + dy));
+        const idx = (py * png.width + px) * 4;
+        const alpha = png.data[idx + 3];
+        if (alpha > maxAlphaNearGrip) maxAlphaNearGrip = alpha;
+      }
+    }
+
+    assert.ok(
+      maxAlphaNearGrip > 20,
+      `Pivote flotante en ${wType} (${data.iconUrl}): grip=(${grip.gripX}, ${grip.gripY}) -> px=(${gx},${gy}) en ${png.width}x${png.height} tiene alpha=${maxAlphaNearGrip}`
+    );
+  }
+});
+
 

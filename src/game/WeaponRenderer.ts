@@ -15,15 +15,19 @@ import {
   CharacterSkeletonMetrics,
   PlatformFloorRect,
   Point2D,
+  UNARMED_ARM_CONFIGS,
   WeaponKinematicsResult,
   computeWeaponKinematics,
   getC4PlantPose3,
+  getCharacterSkeletonMetrics,
   getGymratWalkShoulderAnchor,
   getThrowableChestHoldPose,
   getThrowableThrowPose6,
+  resolveUnarmedArmCol,
 } from './WeaponKinematics';
 
 export type ArmAtlasImages = Partial<Record<CharacterId, HTMLImageElement | null>>;
+export type UnarmedArmSheets = Partial<Record<CharacterId, HTMLImageElement | null>>;
 
 export interface WeaponRenderPose {
   fsm: PlayerFSMState;
@@ -64,6 +68,8 @@ export interface WeaponRenderPose {
   drawVfxTargetX?: number;
   drawVfxTargetY?: number;
   armAtlases?: ArmAtlasImages;
+  unarmedArmSheets?: UnarmedArmSheets;
+  unarmedGuardTicks?: number;
 }
 
 const POSE_OFFSET_BY_CARRY: Record<CarryPose, { x: number; y: number }> = {
@@ -496,11 +502,11 @@ function resolveCarryPoseKinematicsOptions(
       };
     }
 
-    // Idle / Caminata / Guardia cerca del pecho (holding_throwable)
+    // Idle / Caminata / Guardia cerca del pecho (holding_throwable): postura fija neutral, no usa aimAngle
     const chestPose = getThrowableChestHoldPose();
     const walkBob = pose.isWalking ? Math.sin(pose.animFrame * 0.9) * 1.2 : 0;
     return {
-      aimAngle: pose.aimAngle ?? 0,
+      aimAngle: 0,
       overrideArmAngleDeg: chestPose.armAngleDeg,
       overrideHandPos: {
         x: chestPose.handOffset.x,
@@ -511,49 +517,59 @@ function resolveCarryPoseKinematicsOptions(
     };
   }
 
-  // Modo apuntado activo: la mira manda al ángulo real (-85°..+85°)
-  if (pose.isAiming) {
+  // Modo apuntado o ataque activo: activa los brazos modulares de 24 ángulos (15°) hacia aimAngle
+  if (pose.isAiming || pose.isUsingWeapon) {
     return {
       aimAngle: pose.aimAngle ?? 0,
       scale: pickupScale,
     };
   }
 
-  // Postura diferenciada al caminar / correr / idle / salto
+  // Postura neutral fija al caminar / correr / quieto con arma desenfundada (NO usa los 24 ángulos de mira)
   const walkPhase = pose.animFrame * 1.05;
   if (grip.walkStance === 'firearm_upright') {
-    // Armas de fuego apuntando hacia adelante/arriba con porte táctico listo
-    const carryTilt = pose.isRunning ? -0.26 : pose.isWalking ? -0.18 : grip.idleAngle;
+    const isPistolCarry = grip.carryPose === 'pistol';
+    const baseTilt = isPistolCarry
+      ? 0.56
+      : grip.shoulderMountY
+      ? -0.08
+      : grip.isBow
+      ? 0.12
+      : 0.28;
     const bobAngle = pose.isRunning
-      ? Math.sin(walkPhase) * 0.08
+      ? Math.sin(walkPhase) * 0.06
       : pose.isWalking
-      ? Math.sin(walkPhase) * 0.04
-      : Math.sin(pose.animFrame * 0.08) * 0.02;
+      ? Math.sin(walkPhase) * 0.035
+      : Math.sin(pose.animFrame * 0.08) * 0.015;
+    const neutralAngle = baseTilt + bobAngle + pickupAngle;
     return {
-      aimAngle: carryTilt + bobAngle,
-      overrideWeaponAngle: carryTilt + bobAngle + pickupAngle,
+      aimAngle: baseTilt,
+      overrideArmAngleDeg: isPistolCarry ? 45 : 30,
+      overrideWeaponAngle: neutralAngle,
       scale: pickupScale,
     };
   }
 
-  // Armas cuerpo a cuerpo: balanceo natural al caminar o correr
+  // Armas cuerpo a cuerpo: porte neutral apuntando hacia abajo/suelo con balanceo suave al caminar
   const anchor = resolveHandAnchor(profile, pose);
   const carryOffset = POSE_OFFSET_BY_CARRY[grip.carryPose];
   const meleeSwing = pose.isRunning
-    ? Math.sin(walkPhase) * 0.28
+    ? Math.sin(walkPhase) * 0.22
     : pose.isWalking
-    ? Math.sin(walkPhase) * 0.18
-    : Math.sin(pose.animFrame * 0.08) * 0.03;
+    ? Math.sin(walkPhase) * 0.14
+    : Math.sin(pose.animFrame * 0.08) * 0.025;
+  const baseMeleeCarryAngle = grip.carryPose === 'two_hand_heavy' ? 0.34 : 0.62;
 
   return {
-    aimAngle: (pose.aimAngle ?? 0) * 0.3 + meleeSwing,
+    aimAngle: baseMeleeCarryAngle,
+    overrideArmAngleDeg: grip.carryPose === 'two_hand_heavy' ? 30 : 60,
     overrideHandPos: anchor
       ? {
           x: anchor.x + carryOffset.x,
           y: anchor.y + carryOffset.y + (pose.isWalking ? Math.abs(Math.sin(walkPhase)) * 1.2 : 0),
         }
       : undefined,
-    overrideWeaponAngle: (anchor?.angle ?? 0) + grip.idleAngle + pickupAngle + meleeSwing,
+    overrideWeaponAngle: baseMeleeCarryAngle + pickupAngle + meleeSwing,
     scale: pickupScale,
   };
 }
@@ -924,6 +940,134 @@ export function renderEquippedWeaponIdle(
   renderFighterWeaponLayer2(ctx, weaponImg, weaponType, profile, pose, resolved, {
     hideReticle: !pose.isAiming,
   });
+}
+
+function drawUnarmedArmCell(
+  ctx: CanvasRenderingContext2D,
+  sheet: HTMLImageElement | null | undefined,
+  characterId: CharacterId,
+  col: number,
+  row: 0 | 1,
+  shoulderX: number,
+  shoulderY: number
+): boolean {
+  if (!sheet || !sheet.complete || sheet.naturalWidth <= 0) {
+    return false;
+  }
+  const cfg = UNARMED_ARM_CONFIGS[characterId];
+  const sx = col * cfg.cellSize;
+  const sy = row * cfg.cellSize;
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(
+    sheet,
+    sx,
+    sy,
+    cfg.cellSize,
+    cfg.cellSize,
+    Math.round(shoulderX - cfg.shoulderPivotX),
+    Math.round(shoulderY - cfg.shoulderPivotY),
+    cfg.cellSize,
+    cfg.cellSize
+  );
+  ctx.restore();
+  return true;
+}
+
+function resolveUnarmedShoulderPositions(
+  pose: WeaponRenderPose,
+  skeleton: CharacterSkeletonMetrics
+): { back: Point2D; front: Point2D } {
+  const crouchY = pose.isCrouching ? 8 : 0;
+  let frontX = skeleton.shoulderOffset.x;
+  let frontY = skeleton.shoulderOffset.y;
+  if (
+    skeleton.characterId === 'gymrat' &&
+    pose.isWalking &&
+    !pose.isRunning &&
+    !pose.isCrouching
+  ) {
+    const walkAnchor = getGymratWalkShoulderAnchor(pose.animFrame);
+    if (walkAnchor) {
+      frontX = walkAnchor.x;
+      frontY = walkAnchor.y;
+    }
+  }
+  const breathY = !pose.isWalking && !pose.isRunning && pose.onGround ? Math.sin(pose.animFrame * 0.08) * 0.5 : 0;
+  return {
+    back: {
+      x: Math.round(skeleton.foregripShoulderOffset.x),
+      y: Math.round(skeleton.foregripShoulderOffset.y + crouchY + breathY),
+    },
+    front: {
+      x: Math.round(frontX),
+      y: Math.round(frontY + crouchY + breathY),
+    },
+  };
+}
+
+/**
+ * Capa 0 desarmado (Puños): dibuja el brazo lejano (row 0) detrás del cuerpo armless.
+ */
+export function renderUnarmedArmsLayer0(
+  ctx: CanvasRenderingContext2D,
+  profile: CharacterHandProfile,
+  pose: WeaponRenderPose
+): void {
+  const skeleton = getCharacterSkeletonMetrics(pose.characterId ?? profile.characterId, pose.characterName);
+  const sheet = pose.unarmedArmSheets?.[skeleton.characterId] ?? null;
+  const col = resolveUnarmedArmCol({
+    onGround: pose.onGround,
+    isWalking: pose.isWalking,
+    isRunning: pose.isRunning,
+    animFrame: pose.animFrame,
+    unarmedGuardTicks: pose.unarmedGuardTicks,
+  });
+  const shoulders = resolveUnarmedShoulderPositions(pose, skeleton);
+  const drawn = drawUnarmedArmCell(ctx, sheet, skeleton.characterId, col, 0, shoulders.back.x, shoulders.back.y);
+  if (!drawn) {
+    drawIKArmSegment(
+      ctx,
+      shoulders.back,
+      { x: shoulders.back.x + 4, y: shoulders.back.y + 6 },
+      { x: shoulders.back.x + 8, y: shoulders.back.y + 10 },
+      skeleton,
+      profile.handStyle,
+      0.9
+    );
+  }
+}
+
+/**
+ * Capa 2 desarmado (Puños): dibuja el brazo cercano (row 1) frente al cuerpo armless.
+ */
+export function renderUnarmedArmsLayer2(
+  ctx: CanvasRenderingContext2D,
+  profile: CharacterHandProfile,
+  pose: WeaponRenderPose
+): void {
+  const skeleton = getCharacterSkeletonMetrics(pose.characterId ?? profile.characterId, pose.characterName);
+  const sheet = pose.unarmedArmSheets?.[skeleton.characterId] ?? null;
+  const col = resolveUnarmedArmCol({
+    onGround: pose.onGround,
+    isWalking: pose.isWalking,
+    isRunning: pose.isRunning,
+    animFrame: pose.animFrame,
+    unarmedGuardTicks: pose.unarmedGuardTicks,
+  });
+  const shoulders = resolveUnarmedShoulderPositions(pose, skeleton);
+  const drawn = drawUnarmedArmCell(ctx, sheet, skeleton.characterId, col, 1, shoulders.front.x, shoulders.front.y);
+  if (!drawn) {
+    drawIKArmSegment(
+      ctx,
+      shoulders.front,
+      { x: shoulders.front.x - 2, y: shoulders.front.y + 7 },
+      { x: shoulders.front.x + 3, y: shoulders.front.y + 12 },
+      skeleton,
+      profile.handStyle,
+      1
+    );
+  }
 }
 
 // Re-export Gymrat walk shoulder helper for consumers

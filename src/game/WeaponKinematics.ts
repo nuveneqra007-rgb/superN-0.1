@@ -131,6 +131,66 @@ export const CHARACTER_SKELETON_METRICS: Record<CharacterId, CharacterSkeletonMe
   },
 };
 
+export type UnarmedArmPoseCol = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+
+export interface UnarmedArmConfig {
+  characterId: CharacterId;
+  imageUrl: string;
+  cols: number;
+  rows: number;
+  cellSize: number;
+  shoulderPivotX: number;
+  shoulderPivotY: number;
+}
+
+export const UNARMED_ARM_CONFIGS: Record<CharacterId, UnarmedArmConfig> = {
+  ninja: {
+    characterId: 'ninja',
+    imageUrl: '/assets/sprites/player/ninja_unarmed_arms.png',
+    cols: 8,
+    rows: 2,
+    cellSize: 64,
+    shoulderPivotX: 32,
+    shoulderPivotY: 32,
+  },
+  gymrat: {
+    characterId: 'gymrat',
+    imageUrl: '/assets/sprites/player/gymrat_unarmed_arms.png',
+    cols: 8,
+    rows: 2,
+    cellSize: 64,
+    shoulderPivotX: 32,
+    shoulderPivotY: 32,
+  },
+  santaclo: {
+    characterId: 'santaclo',
+    imageUrl: '/assets/sprites/player/santaclo_unarmed_arms.png',
+    cols: 8,
+    rows: 2,
+    cellSize: 64,
+    shoulderPivotX: 32,
+    shoulderPivotY: 32,
+  },
+};
+
+export function resolveUnarmedArmCol(opts: {
+  onGround: boolean;
+  isWalking: boolean;
+  isRunning: boolean;
+  animFrame: number;
+  unarmedGuardTicks?: number;
+}): UnarmedArmPoseCol {
+  if (!opts.onGround) return 7;
+  if (opts.isRunning) {
+    return (5 + (Math.abs(Math.floor(opts.animFrame / 2)) % 2)) as UnarmedArmPoseCol;
+  }
+  if (opts.isWalking) {
+    return (2 + (Math.abs(Math.floor(opts.animFrame)) % 3)) as UnarmedArmPoseCol;
+  }
+  if ((opts.unarmedGuardTicks ?? 0) > 0) return 1;
+  return 0;
+}
+
 export function getCharacterSkeletonMetrics(
   characterOrFaction?: string,
   name?: string
@@ -519,9 +579,9 @@ export function computeWeaponKinematics(input: WeaponKinematicsInput): WeaponKin
 
     let weaponAngle =
       input.overrideWeaponAngle ??
-      (input.isAiming
+      (input.isAiming || input.isAttacking || recoilT > 0
         ? effectiveAim + recoilRot
-        : effectiveAim * 0.5 + grip.idleAngle + recoilRot);
+        : grip.idleAngle);
     if (input.isAttacking && input.attackProgress !== undefined && input.overrideWeaponAngle === undefined) {
       if (grip.carryPose === 'one_hand_blade' || grip.carryPose === 'one_hand_blunt') {
         weaponAngle = getOneHandMeleeSwingAngle(input.attackProgress, effectiveAim);

@@ -95,6 +95,10 @@ export interface PlayerState {
   weaponGuardTicks?: number;
   equipState?: WeaponEquipState;
   equipTransitionTicks?: number;
+  pendingDrawWeapon?: WeaponType | null;
+  pendingDrawSlot?: WeaponSlotType | null;
+  pendingDrawAmmo?: number;
+  unarmedGuardTicks?: number;
   isAiming?: boolean;
   aimAngle?: number;
   aimFacingRight?: boolean;

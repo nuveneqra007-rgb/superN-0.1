@@ -21,15 +21,15 @@ export interface ControlBinding {
 }
 
 export const CONTROLS = {
-  // Modo 1 Jugador (Solitario / Práctica vs Bot): WASD o Flechas indistintamente
+  // Modo 1 Jugador (Solitario / Práctica vs Bot): WASD o Flechas; M/N/C-V desenfundan/enfundan
   SOLO: {
     left: ['KeyA', 'ArrowLeft', 'a', 'arrowleft'],
     right: ['KeyD', 'ArrowRight', 'd', 'arrowright'],
     up: ['KeyW', 'ArrowUp', 'Space', 'w', 'arrowup', ' '],
     down: ['KeyS', 'ArrowDown', 's', 'arrowdown'],
     run: ['ShiftLeft', 'ShiftRight', 'KeyQ', 'Period', 'shift', 'q', '.'],
-    melee: ['KeyN', 'KeyF', 'KeyJ', 'n', 'f', 'j'],
-    fire: ['KeyM', 'KeyG', 'KeyK', 'm', 'g', 'k'],
+    melee: ['KeyF', 'KeyJ', 'f', 'j'],
+    fire: ['KeyG', 'KeyK', 'g', 'k'],
     grenade: ['Comma', 'KeyH', 'KeyL', ',', 'comma', 'h', 'l'],
     weaponSlot1: ['Digit1', '1'],
     weaponSlot2: ['Digit2', '2'],
@@ -76,8 +76,8 @@ export const CONTROLS = {
 export const CONTROLS_TEXT = {
   SOLO_TITLE: '1 JUGADOR (VS BOT)',
   SOLO_MOVE: 'WASD o Flechas',
-  SOLO_ACTIONS: 'N (Melee) · M (Disparo) · , (Granada)',
-  SOLO_FULL: 'WASD o Flechas · N (Melee) · M (Disparo) · , (Granada)',
+  SOLO_ACTIONS: 'F (Melee) · G/Clic (Disparo) · M/N/C (Desenfundar)',
+  SOLO_FULL: 'WASD/Flechas · F (Melee) · G/Clic (Apuntar/Disparar) · M (Melee) · N (Arma) · C/V (Granada)',
 
   P1_1V1_TITLE: 'JUGADOR 1 (1v1)',
   P1_1V1_MOVE: 'WASD',

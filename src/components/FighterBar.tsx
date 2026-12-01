@@ -257,16 +257,16 @@ export const FighterBar: React.FC<FighterBarProps> = ({ fighters, compactMobile 
                   </span>
                 </div>
               ) : (
-                /* Modo Completo: 3 Ranuras Específicas ([N] Melee · [M] Fuego · [,] Granadas) */
+                /* Modo Completo: 3 Ranuras Específicas ([M] Melee · [N] Fuego · [C/V] Granadas) */
                 <div className="flex items-center gap-1 pt-0.5">
-                  {renderSlotBox('melee', f.slots.melee, f.activeSlot === 'melee', 'N')}
+                  {renderSlotBox('melee', f.slots.melee, f.activeSlot === 'melee', 'M')}
                   {(() => {
                     const firearmSlot = !f.slots.primary.isEmpty ? f.slots.primary : f.slots.handgun;
                     const firearmKey = !f.slots.primary.isEmpty ? 'primary' : 'handgun';
                     const isFirearmActive = f.activeSlot === 'primary' || f.activeSlot === 'handgun';
-                    return renderSlotBox(firearmKey, firearmSlot, isFirearmActive, 'M');
+                    return renderSlotBox(firearmKey, firearmSlot, isFirearmActive, 'N');
                   })()}
-                  {renderSlotBox('throwable', f.slots.throwable, f.activeSlot === 'throwable', ',')}
+                  {renderSlotBox('throwable', f.slots.throwable, f.activeSlot === 'throwable', 'C/V')}
                 </div>
               )}
             </div>

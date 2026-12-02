@@ -760,6 +760,32 @@ export const UNIFORM_SCALE_MAP: Record<string, UniformScaleAnchor> = {
     feetCenterXInCell: 180,
     preserveCellOffsetY: true,
   },
+  // Chainsaw shred (Ninja exclusivo): 3 frames sobre celda 500x290 (groundY = 275, altura cuerpo = 256px)
+  ninja_chainsaw_attack: {
+    scaleFactor: 1,
+    feetYRatio: 275 / 290,
+    feetCenterXInCell: 175,
+  },
+  // Chain whip slam (Ninja exclusivo): 3 frames sobre celda 560x380 (groundY = 320, escala uniforme 380/290 iguala 256px de ninja_walk)
+  ninja_chain_attack: {
+    scaleFactor: 380 / 290,
+    feetYRatio: 275 / 290,
+    feetCenterXInCell: 180,
+    preserveCellOffsetY: true,
+  },
+  // Flagpole thrust (Ninja exclusivo): 3 frames sobre celda 560x360 (groundY = 341, escala uniforme 360/290 iguala 256px de ninja_walk)
+  ninja_flagpole_attack: {
+    scaleFactor: 360 / 290,
+    feetYRatio: 275 / 290,
+    feetCenterXInCell: 210,
+  },
+  // Chair slam (Ninja exclusivo): 3 frames sobre celda 560x400 (groundY = 374, escala uniforme 400/290 iguala 256px de ninja_walk)
+  ninja_chair_attack: {
+    scaleFactor: 400 / 290,
+    feetYRatio: 275 / 290,
+    feetCenterXInCell: 180,
+    preserveCellOffsetY: true,
+  },
 };
 
 export function getUniformScaleConfig(sheetId: string): UniformScaleAnchor | null {

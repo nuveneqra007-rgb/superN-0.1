@@ -74,10 +74,42 @@ import {
   NINJA_HAMMER_HIT_FRAME,
   NINJA_HAMMER_SHEET_ID,
   NINJA_HAMMER_TOTAL_FRAMES,
+  NINJA_CHAINSAW_BASE_CELL_H,
+  NINJA_CHAINSAW_CELL_H,
+  NINJA_CHAINSAW_CELL_W,
+  NINJA_CHAINSAW_FRAME_DURATIONS,
+  NINJA_CHAINSAW_HIT_FRAME,
+  NINJA_CHAINSAW_SHEET_ID,
+  NINJA_CHAINSAW_TOTAL_FRAMES,
+  NINJA_CHAIN_BASE_CELL_H,
+  NINJA_CHAIN_CELL_H,
+  NINJA_CHAIN_CELL_W,
+  NINJA_CHAIN_FRAME_DURATIONS,
+  NINJA_CHAIN_HIT_FRAME,
+  NINJA_CHAIN_SHEET_ID,
+  NINJA_CHAIN_TOTAL_FRAMES,
+  NINJA_FLAGPOLE_BASE_CELL_H,
+  NINJA_FLAGPOLE_CELL_H,
+  NINJA_FLAGPOLE_CELL_W,
+  NINJA_FLAGPOLE_FRAME_DURATIONS,
+  NINJA_FLAGPOLE_HIT_FRAME,
+  NINJA_FLAGPOLE_SHEET_ID,
+  NINJA_FLAGPOLE_TOTAL_FRAMES,
+  NINJA_CHAIR_BASE_CELL_H,
+  NINJA_CHAIR_CELL_H,
+  NINJA_CHAIR_CELL_W,
+  NINJA_CHAIR_FRAME_DURATIONS,
+  NINJA_CHAIR_HIT_FRAME,
+  NINJA_CHAIR_SHEET_ID,
+  NINJA_CHAIR_TOTAL_FRAMES,
   computeNinjaAxeCleaveVelocity,
   computeNinjaBatSwingVelocity,
   computeNinjaBatonLeapVelocity,
+  computeNinjaChainWhipVelocity,
+  computeNinjaChainsawSurgeVelocity,
+  computeNinjaChairSlamVelocity,
   computeNinjaCueStickThrustVelocity,
+  computeNinjaFlagpoleThrustVelocity,
   computeNinjaHammerSlamVelocity,
   computeNinjaKnifeStepVelocity,
   computeNinjaLeadPipeSlamVelocity,
@@ -88,7 +120,11 @@ import {
   getNinjaAxeCombatProfile,
   getNinjaBatCombatProfile,
   getNinjaBatonCombatProfile,
+  getNinjaChainCombatProfile,
+  getNinjaChainsawCombatProfile,
+  getNinjaChairCombatProfile,
   getNinjaCueStickCombatProfile,
+  getNinjaFlagpoleCombatProfile,
   getNinjaHammerCombatProfile,
   getNinjaKnifeCombatProfile,
   getNinjaLeadPipeCombatProfile,
@@ -1013,4 +1049,378 @@ test('Ninja con Hammer resuelve ninja_hammer_attack (3 frames, martillazo sísmi
   assert.deepEqual(hammerEntry.frameDurations, [...NINJA_HAMMER_FRAME_DURATIONS]);
   assert.equal(hammerEntry.width, 1440);
   assert.equal(hammerEntry.height, 380);
+});
+
+test('Ninja con Chainsaw resuelve ninja_chainsaw_attack (3 frames, sierra shinobi) sin alterar Gymrat, Santa, bots ni otras armas de 2 manos', () => {
+  const ninjaChainsaw = resolveNinjaTwoHandAnimSpec({
+    charPrefix: 'ninja_',
+    equippedWeapon: WeaponType.Chainsaw,
+    faction: BotFaction.Ninja,
+    hasAxeSheetLoaded: true,
+    hasBatSheetLoaded: true,
+    hasLeadPipeSheetLoaded: true,
+    hasHammerSheetLoaded: true,
+    hasChainsawSheetLoaded: true,
+  });
+  assert.equal(ninjaChainsaw.isUniqueChainsaw, true);
+  assert.equal(ninjaChainsaw.isUniqueHammer, false);
+  assert.equal(ninjaChainsaw.isUniqueAxe, false);
+  assert.equal(ninjaChainsaw.metaKey, NINJA_CHAINSAW_SHEET_ID);
+  assert.equal(ninjaChainsaw.totalFrames, NINJA_CHAINSAW_TOTAL_FRAMES);
+  assert.equal(ninjaChainsaw.cols, 3);
+  assert.equal(ninjaChainsaw.rows, 1);
+  assert.equal(ninjaChainsaw.hitFrame, NINJA_CHAINSAW_HIT_FRAME);
+  assert.equal(ninjaChainsaw.skipProceduralOverlay, true);
+  const expectedRatio =
+    (NINJA_CHAINSAW_CELL_W / 210) * (NINJA_CHAINSAW_BASE_CELL_H / NINJA_CHAINSAW_CELL_H);
+  assert.ok(Math.abs(ninjaChainsaw.drawWidthRatio - expectedRatio) < 0.0001);
+
+  const ninjaChair = resolveNinjaTwoHandAnimSpec({
+    charPrefix: 'ninja_',
+    equippedWeapon: WeaponType.Chair,
+    faction: BotFaction.Ninja,
+    hasChainsawSheetLoaded: true,
+  });
+  assert.equal(ninjaChair.isUniqueChainsaw, false);
+  assert.equal(ninjaChair.metaKey, 'ninja_two_hand_attack');
+  assert.equal(ninjaChair.skipProceduralOverlay, false);
+
+  const gymratChainsaw = resolveNinjaTwoHandAnimSpec({
+    charPrefix: 'gymrat_',
+    equippedWeapon: WeaponType.Chainsaw,
+    faction: BotFaction.Gymrat,
+    hasChainsawSheetLoaded: true,
+  });
+  assert.equal(gymratChainsaw.isUniqueChainsaw, false);
+  assert.equal(gymratChainsaw.metaKey, 'gymrat_two_hand_attack');
+  assert.equal(gymratChainsaw.skipProceduralOverlay, false);
+
+  const santaChainsaw = resolveNinjaTwoHandAnimSpec({
+    charPrefix: 'santaclo_',
+    equippedWeapon: WeaponType.Chainsaw,
+    faction: BotFaction.Santa,
+    hasChainsawSheetLoaded: true,
+    fallbackTotalFrames: 5,
+  });
+  assert.equal(santaChainsaw.isUniqueChainsaw, false);
+  assert.equal(santaChainsaw.metaKey, 'santaclo_two_hand_attack');
+  assert.equal(santaChainsaw.totalFrames, 5);
+
+  const thugChainsaw = resolveNinjaTwoHandAnimSpec({
+    charPrefix: 'ninja_',
+    equippedWeapon: WeaponType.Chainsaw,
+    faction: BotFaction.Thug,
+    fighterName: 'MATÓN',
+    hasChainsawSheetLoaded: true,
+  });
+  assert.equal(thugChainsaw.isUniqueChainsaw, false);
+
+  assert.equal(computeNinjaChainsawSurgeVelocity(0, true), 0);
+  assert.ok(computeNinjaChainsawSurgeVelocity(1, true) > 140);
+  assert.ok(computeNinjaChainsawSurgeVelocity(1, false) < -140);
+  assert.equal(computeNinjaChainsawSurgeVelocity(2, true), 0);
+
+  const sawProfile = getNinjaChainsawCombatProfile(18);
+  assert.ok(sawProfile.reachX >= 85);
+  assert.ok(sawProfile.baseDamage >= 20);
+  assert.equal(sawProfile.guardBreak, true);
+  assert.equal(sawProfile.armorPierceRatio, 0.2);
+  assert.equal(sawProfile.prefix, '¡SIERRA SHINOBI! ');
+  assert.equal(sawProfile.sparkColor, '#fb923c');
+
+  const metaPath = path.resolve(process.cwd(), 'src/data/frameMeta.json');
+  const frameMeta = JSON.parse(fs.readFileSync(metaPath, 'utf8')) as Record<
+    string,
+    { totalFrames: number; hitFrame: number; frameDurations: number[]; width: number; height: number }
+  >;
+  const sawEntry = frameMeta[NINJA_CHAINSAW_SHEET_ID];
+  assert.ok(sawEntry);
+  assert.equal(sawEntry.totalFrames, 3);
+  assert.equal(sawEntry.hitFrame, 1);
+  assert.deepEqual(sawEntry.frameDurations, [...NINJA_CHAINSAW_FRAME_DURATIONS]);
+  assert.equal(sawEntry.width, 1500);
+  assert.equal(sawEntry.height, 290);
+});
+
+test('Ninja con Chain resuelve ninja_chain_attack (3 frames, cadenazo shinobi) sin alterar Gymrat, Santa, bots ni otras armas de 2 manos', () => {
+  const ninjaChain = resolveNinjaTwoHandAnimSpec({
+    charPrefix: 'ninja_',
+    equippedWeapon: WeaponType.Chain,
+    faction: BotFaction.Ninja,
+    hasAxeSheetLoaded: true,
+    hasBatSheetLoaded: true,
+    hasLeadPipeSheetLoaded: true,
+    hasHammerSheetLoaded: true,
+    hasChainsawSheetLoaded: true,
+    hasChainSheetLoaded: true,
+  });
+  assert.equal(ninjaChain.isUniqueChain, true);
+  assert.equal(ninjaChain.isUniqueChainsaw, false);
+  assert.equal(ninjaChain.isUniqueHammer, false);
+  assert.equal(ninjaChain.metaKey, NINJA_CHAIN_SHEET_ID);
+  assert.equal(ninjaChain.totalFrames, NINJA_CHAIN_TOTAL_FRAMES);
+  assert.equal(ninjaChain.cols, 3);
+  assert.equal(ninjaChain.rows, 1);
+  assert.equal(ninjaChain.hitFrame, NINJA_CHAIN_HIT_FRAME);
+  assert.equal(ninjaChain.skipProceduralOverlay, true);
+  const expectedRatio =
+    (NINJA_CHAIN_CELL_W / 210) * (NINJA_CHAIN_BASE_CELL_H / NINJA_CHAIN_CELL_H);
+  assert.ok(Math.abs(ninjaChain.drawWidthRatio - expectedRatio) < 0.0001);
+
+  const ninjaChair = resolveNinjaTwoHandAnimSpec({
+    charPrefix: 'ninja_',
+    equippedWeapon: WeaponType.Chair,
+    faction: BotFaction.Ninja,
+    hasChainSheetLoaded: true,
+  });
+  assert.equal(ninjaChair.isUniqueChain, false);
+  assert.equal(ninjaChair.metaKey, 'ninja_two_hand_attack');
+  assert.equal(ninjaChair.skipProceduralOverlay, false);
+
+  const gymratChain = resolveNinjaTwoHandAnimSpec({
+    charPrefix: 'gymrat_',
+    equippedWeapon: WeaponType.Chain,
+    faction: BotFaction.Gymrat,
+    hasChainSheetLoaded: true,
+  });
+  assert.equal(gymratChain.isUniqueChain, false);
+  assert.equal(gymratChain.metaKey, 'gymrat_two_hand_attack');
+  assert.equal(gymratChain.skipProceduralOverlay, false);
+
+  const santaChain = resolveNinjaTwoHandAnimSpec({
+    charPrefix: 'santaclo_',
+    equippedWeapon: WeaponType.Chain,
+    faction: BotFaction.Santa,
+    hasChainSheetLoaded: true,
+    fallbackTotalFrames: 5,
+  });
+  assert.equal(santaChain.isUniqueChain, false);
+  assert.equal(santaChain.metaKey, 'santaclo_two_hand_attack');
+  assert.equal(santaChain.totalFrames, 5);
+
+  const thugChain = resolveNinjaTwoHandAnimSpec({
+    charPrefix: 'ninja_',
+    equippedWeapon: WeaponType.Chain,
+    faction: BotFaction.Thug,
+    fighterName: 'MATÓN',
+    hasChainSheetLoaded: true,
+  });
+  assert.equal(thugChain.isUniqueChain, false);
+
+  assert.equal(computeNinjaChainWhipVelocity(0, true), 0);
+  assert.ok(computeNinjaChainWhipVelocity(1, true) > 190);
+  assert.ok(computeNinjaChainWhipVelocity(1, false) < -190);
+  assert.equal(computeNinjaChainWhipVelocity(2, true), 0);
+
+  const chainProfile = getNinjaChainCombatProfile(16);
+  assert.ok(chainProfile.reachX >= 110);
+  assert.ok(chainProfile.baseDamage >= 20);
+  assert.equal(chainProfile.causedKnockdown, true);
+  assert.equal(chainProfile.guardBreak, true);
+  assert.equal(chainProfile.armorPierceRatio, 0.25);
+  assert.equal(chainProfile.prefix, '¡CADENAZO SHINOBI! ');
+  assert.equal(chainProfile.sparkColor, '#fde047');
+
+  const metaPath = path.resolve(process.cwd(), 'src/data/frameMeta.json');
+  const frameMeta = JSON.parse(fs.readFileSync(metaPath, 'utf8')) as Record<
+    string,
+    { totalFrames: number; hitFrame: number; frameDurations: number[]; width: number; height: number }
+  >;
+  const chainEntry = frameMeta[NINJA_CHAIN_SHEET_ID];
+  assert.ok(chainEntry);
+  assert.equal(chainEntry.totalFrames, 3);
+  assert.equal(chainEntry.hitFrame, 1);
+  assert.deepEqual(chainEntry.frameDurations, [...NINJA_CHAIN_FRAME_DURATIONS]);
+  assert.equal(chainEntry.width, 1680);
+  assert.equal(chainEntry.height, 380);
+});
+
+test('Ninja con Flagpole resuelve ninja_flagpole_attack (3 frames, astazo shinobi) sin alterar Gymrat, Santa, bots ni otras armas de 2 manos', () => {
+  const ninjaFlagpole = resolveNinjaTwoHandAnimSpec({
+    charPrefix: 'ninja_',
+    equippedWeapon: WeaponType.Flagpole,
+    faction: BotFaction.Ninja,
+    hasAxeSheetLoaded: true,
+    hasBatSheetLoaded: true,
+    hasLeadPipeSheetLoaded: true,
+    hasHammerSheetLoaded: true,
+    hasChainsawSheetLoaded: true,
+    hasChainSheetLoaded: true,
+    hasFlagpoleSheetLoaded: true,
+  });
+  assert.equal(ninjaFlagpole.isUniqueFlagpole, true);
+  assert.equal(ninjaFlagpole.isUniqueChain, false);
+  assert.equal(ninjaFlagpole.isUniqueAxe, false);
+  assert.equal(ninjaFlagpole.metaKey, NINJA_FLAGPOLE_SHEET_ID);
+  assert.equal(ninjaFlagpole.totalFrames, NINJA_FLAGPOLE_TOTAL_FRAMES);
+  assert.equal(ninjaFlagpole.cols, 3);
+  assert.equal(ninjaFlagpole.rows, 1);
+  assert.equal(ninjaFlagpole.hitFrame, NINJA_FLAGPOLE_HIT_FRAME);
+  assert.equal(ninjaFlagpole.skipProceduralOverlay, true);
+  const expectedRatio =
+    (NINJA_FLAGPOLE_CELL_W / 210) * (NINJA_FLAGPOLE_BASE_CELL_H / NINJA_FLAGPOLE_CELL_H);
+  assert.ok(Math.abs(ninjaFlagpole.drawWidthRatio - expectedRatio) < 0.0001);
+
+  const ninjaChair = resolveNinjaTwoHandAnimSpec({
+    charPrefix: 'ninja_',
+    equippedWeapon: WeaponType.Chair,
+    faction: BotFaction.Ninja,
+    hasFlagpoleSheetLoaded: true,
+  });
+  assert.equal(ninjaChair.isUniqueFlagpole, false);
+  assert.equal(ninjaChair.metaKey, 'ninja_two_hand_attack');
+  assert.equal(ninjaChair.skipProceduralOverlay, false);
+
+  const gymratFlagpole = resolveNinjaTwoHandAnimSpec({
+    charPrefix: 'gymrat_',
+    equippedWeapon: WeaponType.Flagpole,
+    faction: BotFaction.Gymrat,
+    hasFlagpoleSheetLoaded: true,
+  });
+  assert.equal(gymratFlagpole.isUniqueFlagpole, false);
+  assert.equal(gymratFlagpole.metaKey, 'gymrat_two_hand_attack');
+  assert.equal(gymratFlagpole.skipProceduralOverlay, false);
+
+  const santaFlagpole = resolveNinjaTwoHandAnimSpec({
+    charPrefix: 'santaclo_',
+    equippedWeapon: WeaponType.Flagpole,
+    faction: BotFaction.Santa,
+    hasFlagpoleSheetLoaded: true,
+    fallbackTotalFrames: 5,
+  });
+  assert.equal(santaFlagpole.isUniqueFlagpole, false);
+  assert.equal(santaFlagpole.metaKey, 'santaclo_two_hand_attack');
+  assert.equal(santaFlagpole.totalFrames, 5);
+
+  const thugFlagpole = resolveNinjaTwoHandAnimSpec({
+    charPrefix: 'ninja_',
+    equippedWeapon: WeaponType.Flagpole,
+    faction: BotFaction.Thug,
+    fighterName: 'MATÓN',
+    hasFlagpoleSheetLoaded: true,
+  });
+  assert.equal(thugFlagpole.isUniqueFlagpole, false);
+
+  assert.equal(computeNinjaFlagpoleThrustVelocity(0, true), 0);
+  assert.ok(computeNinjaFlagpoleThrustVelocity(1, true) > 200);
+  assert.ok(computeNinjaFlagpoleThrustVelocity(1, false) < -200);
+  assert.equal(computeNinjaFlagpoleThrustVelocity(2, true), 0);
+
+  const flagpoleProfile = getNinjaFlagpoleCombatProfile(18);
+  assert.ok(flagpoleProfile.reachX >= 120);
+  assert.ok(flagpoleProfile.baseDamage >= 22);
+  assert.equal(flagpoleProfile.causedKnockdown, true);
+  assert.equal(flagpoleProfile.guardBreak, true);
+  assert.equal(flagpoleProfile.armorPierceRatio, 0.25);
+  assert.equal(flagpoleProfile.prefix, '¡ASTAZO SHINOBI! ');
+  assert.equal(flagpoleProfile.sparkColor, '#fb923c');
+
+  const metaPath = path.resolve(process.cwd(), 'src/data/frameMeta.json');
+  const frameMeta = JSON.parse(fs.readFileSync(metaPath, 'utf8')) as Record<
+    string,
+    { totalFrames: number; hitFrame: number; frameDurations: number[]; width: number; height: number }
+  >;
+  const flagpoleEntry = frameMeta[NINJA_FLAGPOLE_SHEET_ID];
+  assert.ok(flagpoleEntry);
+  assert.equal(flagpoleEntry.totalFrames, 3);
+  assert.equal(flagpoleEntry.hitFrame, 1);
+  assert.deepEqual(flagpoleEntry.frameDurations, [...NINJA_FLAGPOLE_FRAME_DURATIONS]);
+  assert.equal(flagpoleEntry.width, 1680);
+  assert.equal(flagpoleEntry.height, 360);
+});
+
+test('Ninja con Chair resuelve ninja_chair_attack (3 frames, sillazo shinobi) sin alterar Gymrat, Santa, bots ni otras armas de 2 manos', () => {
+  const ninjaChair = resolveNinjaTwoHandAnimSpec({
+    charPrefix: 'ninja_',
+    equippedWeapon: WeaponType.Chair,
+    faction: BotFaction.Ninja,
+    hasAxeSheetLoaded: true,
+    hasBatSheetLoaded: true,
+    hasLeadPipeSheetLoaded: true,
+    hasHammerSheetLoaded: true,
+    hasChainsawSheetLoaded: true,
+    hasChainSheetLoaded: true,
+    hasFlagpoleSheetLoaded: true,
+    hasChairSheetLoaded: true,
+  });
+  assert.equal(ninjaChair.isUniqueChair, true);
+  assert.equal(ninjaChair.isUniqueFlagpole, false);
+  assert.equal(ninjaChair.isUniqueHammer, false);
+  assert.equal(ninjaChair.metaKey, NINJA_CHAIR_SHEET_ID);
+  assert.equal(ninjaChair.totalFrames, NINJA_CHAIR_TOTAL_FRAMES);
+  assert.equal(ninjaChair.cols, 3);
+  assert.equal(ninjaChair.rows, 1);
+  assert.equal(ninjaChair.hitFrame, NINJA_CHAIR_HIT_FRAME);
+  assert.equal(ninjaChair.skipProceduralOverlay, true);
+  const expectedRatio =
+    (NINJA_CHAIR_CELL_W / 210) * (NINJA_CHAIR_BASE_CELL_H / NINJA_CHAIR_CELL_H);
+  assert.ok(Math.abs(ninjaChair.drawWidthRatio - expectedRatio) < 0.0001);
+
+  const ninjaPillowFallback = resolveNinjaTwoHandAnimSpec({
+    charPrefix: 'ninja_',
+    equippedWeapon: WeaponType.Pillow,
+    faction: BotFaction.Ninja,
+    hasChairSheetLoaded: true,
+  });
+  assert.equal(ninjaPillowFallback.isUniqueChair, false);
+  assert.equal(ninjaPillowFallback.metaKey, 'ninja_two_hand_attack');
+  assert.equal(ninjaPillowFallback.skipProceduralOverlay, false);
+
+  const gymratChair = resolveNinjaTwoHandAnimSpec({
+    charPrefix: 'gymrat_',
+    equippedWeapon: WeaponType.Chair,
+    faction: BotFaction.Gymrat,
+    hasChairSheetLoaded: true,
+  });
+  assert.equal(gymratChair.isUniqueChair, false);
+  assert.equal(gymratChair.metaKey, 'gymrat_two_hand_attack');
+  assert.equal(gymratChair.skipProceduralOverlay, false);
+
+  const santaChair = resolveNinjaTwoHandAnimSpec({
+    charPrefix: 'santaclo_',
+    equippedWeapon: WeaponType.Chair,
+    faction: BotFaction.Santa,
+    hasChairSheetLoaded: true,
+    fallbackTotalFrames: 5,
+  });
+  assert.equal(santaChair.isUniqueChair, false);
+  assert.equal(santaChair.metaKey, 'santaclo_two_hand_attack');
+  assert.equal(santaChair.totalFrames, 5);
+
+  const thugChair = resolveNinjaTwoHandAnimSpec({
+    charPrefix: 'ninja_',
+    equippedWeapon: WeaponType.Chair,
+    faction: BotFaction.Thug,
+    fighterName: 'MATÓN',
+    hasChairSheetLoaded: true,
+  });
+  assert.equal(thugChair.isUniqueChair, false);
+
+  assert.equal(computeNinjaChairSlamVelocity(0, true), 0);
+  assert.ok(computeNinjaChairSlamVelocity(1, true) > 190);
+  assert.ok(computeNinjaChairSlamVelocity(1, false) < -190);
+  assert.equal(computeNinjaChairSlamVelocity(2, true), 0);
+
+  const chairProfile = getNinjaChairCombatProfile(20);
+  assert.ok(chairProfile.reachX >= 105);
+  assert.ok(chairProfile.baseDamage >= 24);
+  assert.ok(chairProfile.kbX >= 380);
+  assert.equal(chairProfile.causedKnockdown, true);
+  assert.equal(chairProfile.guardBreak, true);
+  assert.equal(chairProfile.armorPierceRatio, 0.2);
+  assert.equal(chairProfile.prefix, '¡SILLAZO SHINOBI! ');
+  assert.equal(chairProfile.sparkColor, '#fb923c');
+
+  const metaPath = path.resolve(process.cwd(), 'src/data/frameMeta.json');
+  const frameMeta = JSON.parse(fs.readFileSync(metaPath, 'utf8')) as Record<
+    string,
+    { totalFrames: number; hitFrame: number; frameDurations: number[]; width: number; height: number }
+  >;
+  const chairEntry = frameMeta[NINJA_CHAIR_SHEET_ID];
+  assert.ok(chairEntry);
+  assert.equal(chairEntry.totalFrames, 3);
+  assert.equal(chairEntry.hitFrame, 1);
+  assert.deepEqual(chairEntry.frameDurations, [...NINJA_CHAIR_FRAME_DURATIONS]);
+  assert.equal(chairEntry.width, 1680);
+  assert.equal(chairEntry.height, 400);
 });

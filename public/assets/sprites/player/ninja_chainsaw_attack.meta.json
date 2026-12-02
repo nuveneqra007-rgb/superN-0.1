@@ -1,0 +1,68 @@
+{
+  "id": "ninja_chainsaw_attack",
+  "image": "/assets/sprites/player/ninja_chainsaw_attack.png",
+  "cols": 3,
+  "rows": 1,
+  "totalFrames": 3,
+  "width": 1500,
+  "height": 290,
+  "hitFrame": 1,
+  "frames": [
+    {
+      "index": 0,
+      "x": 66,
+      "y": 36,
+      "w": 284,
+      "h": 240,
+      "anchorX": 142,
+      "anchorY": 239,
+      "cellX": 0,
+      "cellY": 0,
+      "cellW": 500,
+      "cellH": 290,
+      "groundY": 275,
+      "centerX": 250,
+      "phase": "windup",
+      "durationTicks": 3
+    },
+    {
+      "index": 1,
+      "x": 596,
+      "y": 12,
+      "w": 384,
+      "h": 264,
+      "anchorX": 192,
+      "anchorY": 263,
+      "cellX": 500,
+      "cellY": 0,
+      "cellW": 500,
+      "cellH": 290,
+      "groundY": 275,
+      "centerX": 750,
+      "phase": "active",
+      "durationTicks": 6
+    },
+    {
+      "index": 2,
+      "x": 1088,
+      "y": 20,
+      "w": 257,
+      "h": 256,
+      "anchorX": 129,
+      "anchorY": 255,
+      "cellX": 1000,
+      "cellY": 0,
+      "cellW": 500,
+      "cellH": 290,
+      "groundY": 275,
+      "centerX": 1250,
+      "phase": "recovery",
+      "durationTicks": 4
+    }
+  ],
+  "frameDurations": [
+    3,
+    6,
+    4
+  ]
+}

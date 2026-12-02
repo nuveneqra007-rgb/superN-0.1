@@ -69,7 +69,11 @@ import {
   NINJA_AXE_SHEET_URL,
   NINJA_BATON_SHEET_URL,
   NINJA_BAT_SHEET_URL,
+  NINJA_CHAINSAW_SHEET_URL,
+  NINJA_CHAIN_SHEET_URL,
+  NINJA_CHAIR_SHEET_URL,
   NINJA_CUESTICK_SHEET_URL,
+  NINJA_FLAGPOLE_SHEET_URL,
   NINJA_HAMMER_SHEET_URL,
   NINJA_KNIFE_SHEET_URL,
   NINJA_LEADPIPE_SHEET_URL,
@@ -80,7 +84,11 @@ import {
   computeNinjaAxeCleaveVelocity,
   computeNinjaBatSwingVelocity,
   computeNinjaBatonLeapVelocity,
+  computeNinjaChainWhipVelocity,
+  computeNinjaChainsawSurgeVelocity,
+  computeNinjaChairSlamVelocity,
   computeNinjaCueStickThrustVelocity,
+  computeNinjaFlagpoleThrustVelocity,
   computeNinjaHammerSlamVelocity,
   computeNinjaKnifeStepVelocity,
   computeNinjaLeadPipeSlamVelocity,
@@ -91,7 +99,11 @@ import {
   getNinjaAxeCombatProfile,
   getNinjaBatCombatProfile,
   getNinjaBatonCombatProfile,
+  getNinjaChainCombatProfile,
+  getNinjaChainsawCombatProfile,
+  getNinjaChairCombatProfile,
   getNinjaCueStickCombatProfile,
+  getNinjaFlagpoleCombatProfile,
   getNinjaHammerCombatProfile,
   getNinjaKnifeCombatProfile,
   getNinjaLeadPipeCombatProfile,
@@ -902,6 +914,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     ninjaBatAttackSheet: HTMLImageElement | null;
     ninjaLeadPipeAttackSheet: HTMLImageElement | null;
     ninjaHammerAttackSheet: HTMLImageElement | null;
+    ninjaChainsawAttackSheet: HTMLImageElement | null;
+    ninjaChainAttackSheet: HTMLImageElement | null;
+    ninjaFlagpoleAttackSheet: HTMLImageElement | null;
+    ninjaChairAttackSheet: HTMLImageElement | null;
     p1Faction: BotFaction;
     botFaction: BotFaction;
   } | null>(null);
@@ -3070,6 +3086,18 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     const ninjaHammerAttackSheet = new Image();
     ninjaHammerAttackSheet.src = NINJA_HAMMER_SHEET_URL;
 
+    const ninjaChainsawAttackSheet = new Image();
+    ninjaChainsawAttackSheet.src = NINJA_CHAINSAW_SHEET_URL;
+
+    const ninjaChainAttackSheet = new Image();
+    ninjaChainAttackSheet.src = NINJA_CHAIN_SHEET_URL;
+
+    const ninjaFlagpoleAttackSheet = new Image();
+    ninjaFlagpoleAttackSheet.src = NINJA_FLAGPOLE_SHEET_URL;
+
+    const ninjaChairAttackSheet = new Image();
+    ninjaChairAttackSheet.src = NINJA_CHAIR_SHEET_URL;
+
     // Preload grenade sprites
     const grenadeImages = {} as Record<GrenadeType, HTMLImageElement>;
     Object.values(GRENADE_DATABASE).forEach((g) => {
@@ -3203,6 +3231,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       ninjaBatAttackSheet,
       ninjaLeadPipeAttackSheet,
       ninjaHammerAttackSheet,
+      ninjaChainsawAttackSheet,
+      ninjaChainAttackSheet,
+      ninjaFlagpoleAttackSheet,
+      ninjaChairAttackSheet,
       p1Faction: effectiveP1Faction,
       botFaction: effectiveP2Faction,
     };
@@ -4940,7 +4972,20 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 !!(s.ninjaLeadPipeAttackSheet && s.ninjaLeadPipeAttackSheet.complete && s.ninjaLeadPipeAttackSheet.naturalWidth > 0)) ||
               (p1.equippedWeapon === WeaponType.Hammer &&
                 (p1.twoHandAnimFrame || 0) === 1 &&
-                !!(s.ninjaHammerAttackSheet && s.ninjaHammerAttackSheet.complete && s.ninjaHammerAttackSheet.naturalWidth > 0)));
+                !!(s.ninjaHammerAttackSheet && s.ninjaHammerAttackSheet.complete && s.ninjaHammerAttackSheet.naturalWidth > 0)) ||
+              (p1.equippedWeapon === WeaponType.Chainsaw &&
+                (p1.twoHandAnimFrame || 0) === 1 &&
+                (p1.twoHandAnimTimer || 0) <= 5 &&
+                !!(s.ninjaChainsawAttackSheet && s.ninjaChainsawAttackSheet.complete && s.ninjaChainsawAttackSheet.naturalWidth > 0)) ||
+              (p1.equippedWeapon === WeaponType.Chain &&
+                (p1.twoHandAnimFrame || 0) === 1 &&
+                !!(s.ninjaChainAttackSheet && s.ninjaChainAttackSheet.complete && s.ninjaChainAttackSheet.naturalWidth > 0)) ||
+              (p1.equippedWeapon === WeaponType.Flagpole &&
+                (p1.twoHandAnimFrame || 0) === 1 &&
+                !!(s.ninjaFlagpoleAttackSheet && s.ninjaFlagpoleAttackSheet.complete && s.ninjaFlagpoleAttackSheet.naturalWidth > 0)) ||
+              (p1.equippedWeapon === WeaponType.Chair &&
+                (p1.twoHandAnimFrame || 0) === 1 &&
+                !!(s.ninjaChairAttackSheet && s.ninjaChairAttackSheet.complete && s.ninjaChairAttackSheet.naturalWidth > 0)));
 
           if (p1.isMeleeComboAttacking || p1.isOneHandAttacking || p1.isTwoHandAttacking || p1.isSwordAttacking || p1.isThrowing) {
             if (!isP1NinjaOneHandStep && !isP1NinjaUnarmedStep && !isP1NinjaTwoHandStep) {
@@ -5248,6 +5293,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           const hasP1NinjaBatSheet = !!(s.ninjaBatAttackSheet && s.ninjaBatAttackSheet.complete && s.ninjaBatAttackSheet.naturalWidth > 0);
           const hasP1NinjaLeadPipeSheet = !!(s.ninjaLeadPipeAttackSheet && s.ninjaLeadPipeAttackSheet.complete && s.ninjaLeadPipeAttackSheet.naturalWidth > 0);
           const hasP1NinjaHammerSheet = !!(s.ninjaHammerAttackSheet && s.ninjaHammerAttackSheet.complete && s.ninjaHammerAttackSheet.naturalWidth > 0);
+          const hasP1NinjaChainsawSheet = !!(s.ninjaChainsawAttackSheet && s.ninjaChainsawAttackSheet.complete && s.ninjaChainsawAttackSheet.naturalWidth > 0);
+          const hasP1NinjaChainSheet = !!(s.ninjaChainAttackSheet && s.ninjaChainAttackSheet.complete && s.ninjaChainAttackSheet.naturalWidth > 0);
+          const hasP1NinjaFlagpoleSheet = !!(s.ninjaFlagpoleAttackSheet && s.ninjaFlagpoleAttackSheet.complete && s.ninjaFlagpoleAttackSheet.naturalWidth > 0);
+          const hasP1NinjaChairSheet = !!(s.ninjaChairAttackSheet && s.ninjaChairAttackSheet.complete && s.ninjaChairAttackSheet.naturalWidth > 0);
           const isP1NinjaForTwoHand = isNinjaFighterIdentity(
             (playerFaction || BotFaction.Ninja) === BotFaction.Gymrat
               ? 'gymrat_'
@@ -5263,7 +5312,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             (isP1NinjaForTwoHand && p1.equippedWeapon === WeaponType.Axe && hasP1NinjaAxeSheet) ||
             (isP1NinjaForTwoHand && p1.equippedWeapon === WeaponType.Bat && hasP1NinjaBatSheet) ||
             (isP1NinjaForTwoHand && p1.equippedWeapon === WeaponType.LeadPipe && hasP1NinjaLeadPipeSheet) ||
-            (isP1NinjaForTwoHand && p1.equippedWeapon === WeaponType.Hammer && hasP1NinjaHammerSheet);
+            (isP1NinjaForTwoHand && p1.equippedWeapon === WeaponType.Hammer && hasP1NinjaHammerSheet) ||
+            (isP1NinjaForTwoHand && p1.equippedWeapon === WeaponType.Chainsaw && hasP1NinjaChainsawSheet) ||
+            (isP1NinjaForTwoHand && p1.equippedWeapon === WeaponType.Chain && hasP1NinjaChainSheet) ||
+            (isP1NinjaForTwoHand && p1.equippedWeapon === WeaponType.Flagpole && hasP1NinjaFlagpoleSheet) ||
+            (isP1NinjaForTwoHand && p1.equippedWeapon === WeaponType.Chair && hasP1NinjaChairSheet);
           const hasOneHandSheet = !!(s.p1OneHandSheet && s.p1OneHandSheet.complete && s.p1OneHandSheet.naturalWidth > 0) || !!s.p1SheetConfig?.hasOneHandAttackSheet;
 
           if (isTwoHandWeapon(p1.equippedWeapon) && hasTwoHandSheet) {
@@ -5287,6 +5340,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 sounds.playNinjaLeadPipeSlam();
               } else if (p1.equippedWeapon === WeaponType.Hammer && isP1NinjaForTwoHand && hasP1NinjaHammerSheet) {
                 sounds.playNinjaHammerSlam();
+              } else if (p1.equippedWeapon === WeaponType.Chainsaw && isP1NinjaForTwoHand && hasP1NinjaChainsawSheet) {
+                sounds.playChainsawAttack();
+              } else if (p1.equippedWeapon === WeaponType.Chain && isP1NinjaForTwoHand && hasP1NinjaChainSheet) {
+                sounds.playNinjaChainSlam();
+              } else if (p1.equippedWeapon === WeaponType.Flagpole && isP1NinjaForTwoHand && hasP1NinjaFlagpoleSheet) {
+                sounds.playNinjaFlagpoleThrust();
+              } else if (p1.equippedWeapon === WeaponType.Chair && isP1NinjaForTwoHand && hasP1NinjaChairSheet) {
+                sounds.playNinjaChairSlam();
               } else {
                 sounds.playWeaponSound(getWeaponSoundProfile(p1.equippedWeapon), p1.comboStep);
               }
@@ -5749,7 +5810,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             hasAxeSheetLoaded: !!(s.ninjaAxeAttackSheet && s.ninjaAxeAttackSheet.complete && s.ninjaAxeAttackSheet.naturalWidth > 0),
             hasBatSheetLoaded: !!(s.ninjaBatAttackSheet && s.ninjaBatAttackSheet.complete && s.ninjaBatAttackSheet.naturalWidth > 0),
             hasLeadPipeSheetLoaded: !!(s.ninjaLeadPipeAttackSheet && s.ninjaLeadPipeAttackSheet.complete && s.ninjaLeadPipeAttackSheet.naturalWidth > 0),
-            hasHammerSheetLoaded: !!(s.ninjaHammerAttackSheet && s.ninjaHammerAttackSheet.complete && s.ninjaHammerAttackSheet.naturalWidth > 0),
+              hasHammerSheetLoaded: !!(s.ninjaHammerAttackSheet && s.ninjaHammerAttackSheet.complete && s.ninjaHammerAttackSheet.naturalWidth > 0),
+              hasChainsawSheetLoaded: !!(s.ninjaChainsawAttackSheet && s.ninjaChainsawAttackSheet.complete && s.ninjaChainsawAttackSheet.naturalWidth > 0),
+              hasChainSheetLoaded: !!(s.ninjaChainAttackSheet && s.ninjaChainAttackSheet.complete && s.ninjaChainAttackSheet.naturalWidth > 0),
+              hasFlagpoleSheetLoaded: !!(s.ninjaFlagpoleAttackSheet && s.ninjaFlagpoleAttackSheet.complete && s.ninjaFlagpoleAttackSheet.naturalWidth > 0),
+              hasChairSheetLoaded: !!(s.ninjaChairAttackSheet && s.ninjaChairAttackSheet.complete && s.ninjaChairAttackSheet.naturalWidth > 0),
             fallbackTotalFrames: p1IsSanta ? 5 : (s.p1SheetConfig?.twoHandTotalFrames || 6),
             fallbackCols: s.p1SheetConfig?.twoHandCols || 6,
             fallbackRows: s.p1SheetConfig?.twoHandRows || 1,
@@ -5759,7 +5824,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           const totalTwoHandFrames = twoHandSpecP1.totalFrames;
           const isChainsaw = p1.equippedWeapon === WeaponType.Chainsaw;
 
-          const p1KeepTwoHandVx = (twoHandSpecP1.isUniqueAxe || twoHandSpecP1.isUniqueBat || twoHandSpecP1.isUniqueLeadPipe || twoHandSpecP1.isUniqueHammer) && (p1.twoHandAnimFrame || 0) === 1;
+          const p1KeepTwoHandVx =
+            ((twoHandSpecP1.isUniqueAxe || twoHandSpecP1.isUniqueBat || twoHandSpecP1.isUniqueLeadPipe || twoHandSpecP1.isUniqueHammer || twoHandSpecP1.isUniqueChain || twoHandSpecP1.isUniqueFlagpole || twoHandSpecP1.isUniqueChair) &&
+              (p1.twoHandAnimFrame || 0) === 1) ||
+            (twoHandSpecP1.isUniqueChainsaw &&
+              (p1.twoHandAnimFrame || 0) === 1 &&
+              (p1.twoHandAnimTimer || 0) <= 5);
           if (!p1KeepTwoHandVx) {
             // Bloqueo estricto de movimiento salvo en la arremetida de las animaciones únicas a dos manos del Ninja
             p1.velocityX = 0;
@@ -5770,8 +5840,18 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
           p1.twoHandAnimTimer = (p1.twoHandAnimTimer || 0) + 1;
 
-          if (isChainsaw && meleeHeld && (p1.twoHandAnimFrame || 0) >= 2) {
-            // Motosierra encendida: mantiene la hoja al frente vibrando, rugiendo y cortando cada 9 ticks
+          if (twoHandSpecP1.isUniqueChainsaw && meleeHeld && (p1.twoHandAnimFrame || 0) === 1) {
+            // Motosierra Shinobi sostenida: mantiene el frame 1 activo vibrando, rugiendo y triturando cada 9 ticks
+            p1.equipState = 'using';
+            if ((p1.twoHandAnimTimer || 0) >= 9) {
+              p1.twoHandAnimTimer = 0;
+              p1.twoHandHasHit = false;
+              sounds.playChainsawAttack();
+              addSparks(p1.x + p1FacingDir * 44, p1.y - 4, '#fb923c', 6);
+              addSparks(p1.x + p1FacingDir * 48, p1.y - 8, '#fde047', 4);
+            }
+          } else if (isChainsaw && !twoHandSpecP1.isUniqueChainsaw && meleeHeld && (p1.twoHandAnimFrame || 0) >= 2) {
+            // Motosierra encendida (set genérico): mantiene la hoja al frente vibrando, rugiendo y cortando cada 9 ticks
             p1.equipState = 'using';
             if ((p1.twoHandAnimTimer || 0) >= 9) {
               p1.twoHandAnimTimer = 0;
@@ -5831,6 +5911,51 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   addSparks(p1.x + p1FacingDir * 22, p1.y + 22, '#fb923c', 4);
                   addSparks(p1.x + p1FacingDir * 18, p1.y + 22, '#94a3b8', 5);
                 }
+              } else if (twoHandSpecP1.isUniqueChainsaw) {
+                const sawVx = computeNinjaChainsawSurgeVelocity(p1.twoHandAnimFrame || 0, p1.facingRight);
+                s.p1Controller.vx = sawVx;
+                p1.velocityX = sawVx;
+                if ((p1.twoHandAnimFrame || 0) === 1) {
+                  sounds.playChainsawAttack();
+                  addSparks(p1.x + p1FacingDir * 46, p1.y - 6, '#fde047', 6);
+                  addSparks(p1.x + p1FacingDir * 52, p1.y - 2, '#fb923c', 8);
+                } else if ((p1.twoHandAnimFrame || 0) === 2) {
+                  addSparks(p1.x + p1FacingDir * 36, p1.y + 2, '#fde047', 4);
+                  addSparks(p1.x + p1FacingDir * 34, p1.y + 6, '#94a3b8', 4);
+                }
+              } else if (twoHandSpecP1.isUniqueChain) {
+                const chainVx = computeNinjaChainWhipVelocity(p1.twoHandAnimFrame || 0, p1.facingRight);
+                s.p1Controller.vx = chainVx;
+                p1.velocityX = chainVx;
+                if ((p1.twoHandAnimFrame || 0) === 1) {
+                  addSparks(p1.x + p1FacingDir * 52, p1.y + 20, '#fde047', 8);
+                  addSparks(p1.x + p1FacingDir * 60, p1.y + 24, '#fff7ed', 7);
+                } else if ((p1.twoHandAnimFrame || 0) === 2) {
+                  addSparks(p1.x + p1FacingDir * 20, p1.y + 22, '#94a3b8', 4);
+                  addSparks(p1.x + p1FacingDir * 18, p1.y + 24, '#fde047', 3);
+                }
+              } else if (twoHandSpecP1.isUniqueFlagpole) {
+                const flagpoleVx = computeNinjaFlagpoleThrustVelocity(p1.twoHandAnimFrame || 0, p1.facingRight);
+                s.p1Controller.vx = flagpoleVx;
+                p1.velocityX = flagpoleVx;
+                if ((p1.twoHandAnimFrame || 0) === 1) {
+                  addSparks(p1.x + p1FacingDir * 58, p1.y - 6, '#fb923c', 8);
+                  addSparks(p1.x + p1FacingDir * 66, p1.y - 4, '#fff7ed', 6);
+                } else if ((p1.twoHandAnimFrame || 0) === 2) {
+                  addSparks(p1.x + p1FacingDir * 24, p1.y + 14, '#fb923c', 4);
+                  addSparks(p1.x + p1FacingDir * 22, p1.y + 16, '#94a3b8', 3);
+                }
+              } else if (twoHandSpecP1.isUniqueChair) {
+                const chairVx = computeNinjaChairSlamVelocity(p1.twoHandAnimFrame || 0, p1.facingRight);
+                s.p1Controller.vx = chairVx;
+                p1.velocityX = chairVx;
+                if ((p1.twoHandAnimFrame || 0) === 1) {
+                  addSparks(p1.x + p1FacingDir * 44, p1.y + 18, '#fb923c', 9);
+                  addSparks(p1.x + p1FacingDir * 52, p1.y + 22, '#fff7ed', 7);
+                } else if ((p1.twoHandAnimFrame || 0) === 2) {
+                  addSparks(p1.x + p1FacingDir * 24, p1.y + 20, '#fdba74', 5);
+                  addSparks(p1.x + p1FacingDir * 22, p1.y + 22, '#94a3b8', 4);
+                }
               }
 
               if (p1.twoHandAnimFrame >= totalTwoHandFrames) {
@@ -5847,11 +5972,13 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             }
           }
 
-          const targetHitFrame = (twoHandSpecP1.isUniqueAxe || twoHandSpecP1.isUniqueBat || twoHandSpecP1.isUniqueLeadPipe || twoHandSpecP1.isUniqueHammer)
+          const targetHitFrame = (twoHandSpecP1.isUniqueAxe || twoHandSpecP1.isUniqueBat || twoHandSpecP1.isUniqueLeadPipe || twoHandSpecP1.isUniqueHammer || twoHandSpecP1.isUniqueChainsaw || twoHandSpecP1.isUniqueChain || twoHandSpecP1.isUniqueFlagpole || twoHandSpecP1.isUniqueChair)
             ? twoHandSpecP1.hitFrame
             : getWeaponHitFrame(p1.equippedWeapon, p1IsSanta ? 3 : 3);
           const shouldHitThisFrame = isChainsaw
-            ? !p1.twoHandHasHit && ((p1.twoHandAnimFrame || 0) === 2 || (p1.twoHandAnimFrame || 0) === 3)
+            ? (twoHandSpecP1.isUniqueChainsaw
+                ? !p1.twoHandHasHit && (p1.twoHandAnimFrame || 0) === targetHitFrame
+                : !p1.twoHandHasHit && ((p1.twoHandAnimFrame || 0) === 2 || (p1.twoHandAnimFrame || 0) === 3))
             : !p1.twoHandHasHit && (p1.twoHandAnimFrame || 0) === targetHitFrame;
 
           if (shouldHitThisFrame) {
@@ -5864,6 +5991,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               ? getNinjaLeadPipeCombatProfile(getWeapon(WeaponType.LeadPipe).damage || 28)
               : twoHandSpecP1.isUniqueHammer
               ? getNinjaHammerCombatProfile(getWeapon(WeaponType.Hammer).damage || 40)
+              : twoHandSpecP1.isUniqueChainsaw
+              ? getNinjaChainsawCombatProfile(getWeapon(WeaponType.Chainsaw).damage || 18)
+              : twoHandSpecP1.isUniqueChain
+              ? getNinjaChainCombatProfile(getWeapon(WeaponType.Chain).damage || 16)
+              : twoHandSpecP1.isUniqueFlagpole
+              ? getNinjaFlagpoleCombatProfile(getWeapon(WeaponType.Flagpole).damage || 18)
+              : twoHandSpecP1.isUniqueChair
+              ? getNinjaChairCombatProfile(getWeapon(WeaponType.Chair).damage || 20)
               : getMeleeWeaponCombatProfile(p1.equippedWeapon, p1IsSanta, p1IsGymrat, true);
             const isBlade = isBladeWeapon(p1.equippedWeapon) || isChainsaw;
 
@@ -5882,7 +6017,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               armorPierceRatio: profile.armorPierceRatio,
               guardBreak: profile.guardBreak,
             });
-            if (!isChainsaw && !twoHandSpecP1.isUniqueAxe && !twoHandSpecP1.isUniqueBat && !twoHandSpecP1.isUniqueLeadPipe && !twoHandSpecP1.isUniqueHammer) {
+            if (!isChainsaw && !twoHandSpecP1.isUniqueAxe && !twoHandSpecP1.isUniqueBat && !twoHandSpecP1.isUniqueLeadPipe && !twoHandSpecP1.isUniqueHammer && !twoHandSpecP1.isUniqueChainsaw && !twoHandSpecP1.isUniqueChain && !twoHandSpecP1.isUniqueFlagpole && !twoHandSpecP1.isUniqueChair) {
               sounds.playWeaponSound(getWeaponSoundProfile(p1.equippedWeapon));
             }
             addSparks(
@@ -7508,7 +7643,20 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   !!(s.ninjaLeadPipeAttackSheet && s.ninjaLeadPipeAttackSheet.complete && s.ninjaLeadPipeAttackSheet.naturalWidth > 0)) ||
                 (bot.equippedWeapon === WeaponType.Hammer &&
                   (bot.twoHandAnimFrame || 0) === 1 &&
-                  !!(s.ninjaHammerAttackSheet && s.ninjaHammerAttackSheet.complete && s.ninjaHammerAttackSheet.naturalWidth > 0)));
+                  !!(s.ninjaHammerAttackSheet && s.ninjaHammerAttackSheet.complete && s.ninjaHammerAttackSheet.naturalWidth > 0)) ||
+                (bot.equippedWeapon === WeaponType.Chainsaw &&
+                  (bot.twoHandAnimFrame || 0) === 1 &&
+                  (bot.twoHandAnimTimer || 0) <= 5 &&
+                  !!(s.ninjaChainsawAttackSheet && s.ninjaChainsawAttackSheet.complete && s.ninjaChainsawAttackSheet.naturalWidth > 0)) ||
+                (bot.equippedWeapon === WeaponType.Chain &&
+                  (bot.twoHandAnimFrame || 0) === 1 &&
+                  !!(s.ninjaChainAttackSheet && s.ninjaChainAttackSheet.complete && s.ninjaChainAttackSheet.naturalWidth > 0)) ||
+                (bot.equippedWeapon === WeaponType.Flagpole &&
+                  (bot.twoHandAnimFrame || 0) === 1 &&
+                  !!(s.ninjaFlagpoleAttackSheet && s.ninjaFlagpoleAttackSheet.complete && s.ninjaFlagpoleAttackSheet.naturalWidth > 0)) ||
+                (bot.equippedWeapon === WeaponType.Chair &&
+                  (bot.twoHandAnimFrame || 0) === 1 &&
+                  !!(s.ninjaChairAttackSheet && s.ninjaChairAttackSheet.complete && s.ninjaChairAttackSheet.naturalWidth > 0)));
 
             if (bot.isMeleeComboAttacking || bot.isOneHandAttacking || bot.isTwoHandAttacking || bot.isSwordAttacking || bot.isThrowing) {
               if (!isP2NinjaOneHandStep && !isP2NinjaUnarmedStep && !isP2NinjaTwoHandStep) {
@@ -7839,6 +7987,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             const hasP2NinjaBatSheet = !!(s.ninjaBatAttackSheet && s.ninjaBatAttackSheet.complete && s.ninjaBatAttackSheet.naturalWidth > 0);
             const hasP2NinjaLeadPipeSheet = !!(s.ninjaLeadPipeAttackSheet && s.ninjaLeadPipeAttackSheet.complete && s.ninjaLeadPipeAttackSheet.naturalWidth > 0);
             const hasP2NinjaHammerSheet = !!(s.ninjaHammerAttackSheet && s.ninjaHammerAttackSheet.complete && s.ninjaHammerAttackSheet.naturalWidth > 0);
+            const hasP2NinjaChainsawSheet = !!(s.ninjaChainsawAttackSheet && s.ninjaChainsawAttackSheet.complete && s.ninjaChainsawAttackSheet.naturalWidth > 0);
+            const hasP2NinjaChainSheet = !!(s.ninjaChainAttackSheet && s.ninjaChainAttackSheet.complete && s.ninjaChainAttackSheet.naturalWidth > 0);
+            const hasP2NinjaFlagpoleSheet = !!(s.ninjaFlagpoleAttackSheet && s.ninjaFlagpoleAttackSheet.complete && s.ninjaFlagpoleAttackSheet.naturalWidth > 0);
+            const hasP2NinjaChairSheet = !!(s.ninjaChairAttackSheet && s.ninjaChairAttackSheet.complete && s.ninjaChairAttackSheet.naturalWidth > 0);
             const isP2NinjaForTwoHand = isNinjaFighterIdentity(
               (s.botFaction === BotFaction.Santa || bot.name.toUpperCase().includes('SANTA'))
                 ? 'santaclo_'
@@ -7854,7 +8006,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               (isP2NinjaForTwoHand && bot.equippedWeapon === WeaponType.Axe && hasP2NinjaAxeSheet) ||
               (isP2NinjaForTwoHand && bot.equippedWeapon === WeaponType.Bat && hasP2NinjaBatSheet) ||
               (isP2NinjaForTwoHand && bot.equippedWeapon === WeaponType.LeadPipe && hasP2NinjaLeadPipeSheet) ||
-              (isP2NinjaForTwoHand && bot.equippedWeapon === WeaponType.Hammer && hasP2NinjaHammerSheet);
+              (isP2NinjaForTwoHand && bot.equippedWeapon === WeaponType.Hammer && hasP2NinjaHammerSheet) ||
+              (isP2NinjaForTwoHand && bot.equippedWeapon === WeaponType.Chainsaw && hasP2NinjaChainsawSheet) ||
+              (isP2NinjaForTwoHand && bot.equippedWeapon === WeaponType.Chain && hasP2NinjaChainSheet) ||
+              (isP2NinjaForTwoHand && bot.equippedWeapon === WeaponType.Flagpole && hasP2NinjaFlagpoleSheet) ||
+              (isP2NinjaForTwoHand && bot.equippedWeapon === WeaponType.Chair && hasP2NinjaChairSheet);
             const hasOneHandBot = !!(s.botOneHandSheet && s.botOneHandSheet.complete && s.botOneHandSheet.naturalWidth > 0) || !!s.botSheetConfig?.hasOneHandAttackSheet;
 
             if (isTwoHandWeapon(bot.equippedWeapon) && hasTwoHandBot) {
@@ -7877,6 +8033,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   sounds.playNinjaLeadPipeSlam();
                 } else if (bot.equippedWeapon === WeaponType.Hammer && isP2NinjaForTwoHand && hasP2NinjaHammerSheet) {
                   sounds.playNinjaHammerSlam();
+                } else if (bot.equippedWeapon === WeaponType.Chainsaw && isP2NinjaForTwoHand && hasP2NinjaChainsawSheet) {
+                  sounds.playChainsawAttack();
+                } else if (bot.equippedWeapon === WeaponType.Chain && isP2NinjaForTwoHand && hasP2NinjaChainSheet) {
+                  sounds.playNinjaChainSlam();
+                } else if (bot.equippedWeapon === WeaponType.Flagpole && isP2NinjaForTwoHand && hasP2NinjaFlagpoleSheet) {
+                  sounds.playNinjaFlagpoleThrust();
+                } else if (bot.equippedWeapon === WeaponType.Chair && isP2NinjaForTwoHand && hasP2NinjaChairSheet) {
+                  sounds.playNinjaChairSlam();
                 } else if (isBladeWeapon(bot.equippedWeapon)) {
                   sounds.playSwordSwing();
                 } else {
@@ -8247,6 +8411,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               hasBatSheetLoaded: !!(s.ninjaBatAttackSheet && s.ninjaBatAttackSheet.complete && s.ninjaBatAttackSheet.naturalWidth > 0),
               hasLeadPipeSheetLoaded: !!(s.ninjaLeadPipeAttackSheet && s.ninjaLeadPipeAttackSheet.complete && s.ninjaLeadPipeAttackSheet.naturalWidth > 0),
               hasHammerSheetLoaded: !!(s.ninjaHammerAttackSheet && s.ninjaHammerAttackSheet.complete && s.ninjaHammerAttackSheet.naturalWidth > 0),
+              hasChainsawSheetLoaded: !!(s.ninjaChainsawAttackSheet && s.ninjaChainsawAttackSheet.complete && s.ninjaChainsawAttackSheet.naturalWidth > 0),
+              hasChainSheetLoaded: !!(s.ninjaChainAttackSheet && s.ninjaChainAttackSheet.complete && s.ninjaChainAttackSheet.naturalWidth > 0),
+              hasFlagpoleSheetLoaded: !!(s.ninjaFlagpoleAttackSheet && s.ninjaFlagpoleAttackSheet.complete && s.ninjaFlagpoleAttackSheet.naturalWidth > 0),
+              hasChairSheetLoaded: !!(s.ninjaChairAttackSheet && s.ninjaChairAttackSheet.complete && s.ninjaChairAttackSheet.naturalWidth > 0),
               fallbackTotalFrames: botIsSanta ? 5 : (s.botSheetConfig?.twoHandTotalFrames || 6),
               fallbackCols: s.botSheetConfig?.twoHandCols || 6,
               fallbackRows: s.botSheetConfig?.twoHandRows || 1,
@@ -8255,7 +8423,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             const botTwoHandMetaKey = twoHandSpecBot.metaKey;
             const totalBotTwoHandFrames = twoHandSpecBot.totalFrames;
 
-            const p2KeepTwoHandVx = (twoHandSpecBot.isUniqueAxe || twoHandSpecBot.isUniqueBat || twoHandSpecBot.isUniqueLeadPipe || twoHandSpecBot.isUniqueHammer) && (bot.twoHandAnimFrame || 0) === 1;
+            const p2KeepTwoHandVx =
+              ((twoHandSpecBot.isUniqueAxe || twoHandSpecBot.isUniqueBat || twoHandSpecBot.isUniqueLeadPipe || twoHandSpecBot.isUniqueHammer || twoHandSpecBot.isUniqueChain || twoHandSpecBot.isUniqueFlagpole || twoHandSpecBot.isUniqueChair) &&
+                (bot.twoHandAnimFrame || 0) === 1) ||
+              (twoHandSpecBot.isUniqueChainsaw &&
+                (bot.twoHandAnimFrame || 0) === 1 &&
+                (bot.twoHandAnimTimer || 0) <= 5);
             if (!p2KeepTwoHandVx) {
               bot.velocityX = 0;
               s.p2Controller.vx = 0;
@@ -8313,6 +8486,51 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   addSparks(bot.x + p2FacingDir * 22, bot.y + 22, '#fb923c', 4);
                   addSparks(bot.x + p2FacingDir * 18, bot.y + 22, '#94a3b8', 5);
                 }
+              } else if (twoHandSpecBot.isUniqueChainsaw) {
+                const sawVx = computeNinjaChainsawSurgeVelocity(bot.twoHandAnimFrame || 0, bot.facingRight);
+                s.p2Controller.vx = sawVx;
+                bot.velocityX = sawVx;
+                if ((bot.twoHandAnimFrame || 0) === 1) {
+                  sounds.playChainsawAttack();
+                  addSparks(bot.x + p2FacingDir * 46, bot.y - 6, '#fde047', 6);
+                  addSparks(bot.x + p2FacingDir * 52, bot.y - 2, '#fb923c', 8);
+                } else if ((bot.twoHandAnimFrame || 0) === 2) {
+                  addSparks(bot.x + p2FacingDir * 36, bot.y + 2, '#fde047', 4);
+                  addSparks(bot.x + p2FacingDir * 34, bot.y + 6, '#94a3b8', 4);
+                }
+              } else if (twoHandSpecBot.isUniqueChain) {
+                const chainVx = computeNinjaChainWhipVelocity(bot.twoHandAnimFrame || 0, bot.facingRight);
+                s.p2Controller.vx = chainVx;
+                bot.velocityX = chainVx;
+                if ((bot.twoHandAnimFrame || 0) === 1) {
+                  addSparks(bot.x + p2FacingDir * 52, bot.y + 20, '#fde047', 8);
+                  addSparks(bot.x + p2FacingDir * 60, bot.y + 24, '#fff7ed', 7);
+                } else if ((bot.twoHandAnimFrame || 0) === 2) {
+                  addSparks(bot.x + p2FacingDir * 20, bot.y + 22, '#94a3b8', 4);
+                  addSparks(bot.x + p2FacingDir * 18, bot.y + 24, '#fde047', 3);
+                }
+              } else if (twoHandSpecBot.isUniqueFlagpole) {
+                const flagpoleVx = computeNinjaFlagpoleThrustVelocity(bot.twoHandAnimFrame || 0, bot.facingRight);
+                s.p2Controller.vx = flagpoleVx;
+                bot.velocityX = flagpoleVx;
+                if ((bot.twoHandAnimFrame || 0) === 1) {
+                  addSparks(bot.x + p2FacingDir * 58, bot.y - 6, '#fb923c', 8);
+                  addSparks(bot.x + p2FacingDir * 66, bot.y - 4, '#fff7ed', 6);
+                } else if ((bot.twoHandAnimFrame || 0) === 2) {
+                  addSparks(bot.x + p2FacingDir * 24, bot.y + 14, '#fb923c', 4);
+                  addSparks(bot.x + p2FacingDir * 22, bot.y + 16, '#94a3b8', 3);
+                }
+              } else if (twoHandSpecBot.isUniqueChair) {
+                const chairVx = computeNinjaChairSlamVelocity(bot.twoHandAnimFrame || 0, bot.facingRight);
+                s.p2Controller.vx = chairVx;
+                bot.velocityX = chairVx;
+                if ((bot.twoHandAnimFrame || 0) === 1) {
+                  addSparks(bot.x + p2FacingDir * 44, bot.y + 18, '#fb923c', 9);
+                  addSparks(bot.x + p2FacingDir * 52, bot.y + 22, '#fff7ed', 7);
+                } else if ((bot.twoHandAnimFrame || 0) === 2) {
+                  addSparks(bot.x + p2FacingDir * 24, bot.y + 20, '#fdba74', 5);
+                  addSparks(bot.x + p2FacingDir * 22, bot.y + 22, '#94a3b8', 4);
+                }
               }
 
               if (bot.twoHandAnimFrame >= totalBotTwoHandFrames) {
@@ -8326,7 +8544,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               }
             }
 
-            const targetBotHitFrame = (twoHandSpecBot.isUniqueAxe || twoHandSpecBot.isUniqueBat || twoHandSpecBot.isUniqueLeadPipe || twoHandSpecBot.isUniqueHammer)
+            const targetBotHitFrame = (twoHandSpecBot.isUniqueAxe || twoHandSpecBot.isUniqueBat || twoHandSpecBot.isUniqueLeadPipe || twoHandSpecBot.isUniqueHammer || twoHandSpecBot.isUniqueChainsaw || twoHandSpecBot.isUniqueChain || twoHandSpecBot.isUniqueFlagpole || twoHandSpecBot.isUniqueChair)
               ? twoHandSpecBot.hitFrame
               : getWeaponHitFrame(bot.equippedWeapon, botIsSanta ? 3 : 3);
             if (!bot.twoHandHasHit && (bot.twoHandAnimFrame || 0) === targetBotHitFrame) {
@@ -8339,6 +8557,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 ? getNinjaLeadPipeCombatProfile(getWeapon(WeaponType.LeadPipe).damage || 28)
                 : twoHandSpecBot.isUniqueHammer
                 ? getNinjaHammerCombatProfile(getWeapon(WeaponType.Hammer).damage || 40)
+                : twoHandSpecBot.isUniqueChainsaw
+                ? getNinjaChainsawCombatProfile(getWeapon(WeaponType.Chainsaw).damage || 18)
+                : twoHandSpecBot.isUniqueChain
+                ? getNinjaChainCombatProfile(getWeapon(WeaponType.Chain).damage || 16)
+                : twoHandSpecBot.isUniqueFlagpole
+                ? getNinjaFlagpoleCombatProfile(getWeapon(WeaponType.Flagpole).damage || 18)
+                : twoHandSpecBot.isUniqueChair
+                ? getNinjaChairCombatProfile(getWeapon(WeaponType.Chair).damage || 20)
                 : getMeleeWeaponCombatProfile(bot.equippedWeapon, botIsSanta, botIsGymrat, true);
               const baseDmg = profile.baseDamage;
               const isBlade = isBladeWeapon(bot.equippedWeapon) || bot.equippedWeapon === WeaponType.Chainsaw;
@@ -8358,14 +8584,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 armorPierceRatio: profile.armorPierceRatio,
                 guardBreak: profile.guardBreak,
               });
-              if (!twoHandSpecBot.isUniqueAxe && !twoHandSpecBot.isUniqueBat && !twoHandSpecBot.isUniqueLeadPipe && !twoHandSpecBot.isUniqueHammer) {
+              if (!twoHandSpecBot.isUniqueAxe && !twoHandSpecBot.isUniqueBat && !twoHandSpecBot.isUniqueLeadPipe && !twoHandSpecBot.isUniqueHammer && !twoHandSpecBot.isUniqueChainsaw && !twoHandSpecBot.isUniqueChain && !twoHandSpecBot.isUniqueFlagpole && !twoHandSpecBot.isUniqueChair) {
                 sounds.playWeaponSound(getWeaponSoundProfile(bot.equippedWeapon));
               }
               addSparks(
                 bot.x + (bot.facingRight ? 45 : -45),
-                bot.y + 14,
+                bot.y + (bot.equippedWeapon === WeaponType.Chainsaw ? 0 : 14),
                 profile.sparkColor,
-                18
+                bot.equippedWeapon === WeaponType.Chainsaw ? 10 : 18
               );
 
               s.crates.forEach((c) => {
@@ -12986,12 +13212,16 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             hasBatSheetLoaded: !!(s.ninjaBatAttackSheet && s.ninjaBatAttackSheet.complete && s.ninjaBatAttackSheet.naturalWidth > 0),
             hasLeadPipeSheetLoaded: !!(s.ninjaLeadPipeAttackSheet && s.ninjaLeadPipeAttackSheet.complete && s.ninjaLeadPipeAttackSheet.naturalWidth > 0),
             hasHammerSheetLoaded: !!(s.ninjaHammerAttackSheet && s.ninjaHammerAttackSheet.complete && s.ninjaHammerAttackSheet.naturalWidth > 0),
+            hasChainsawSheetLoaded: !!(s.ninjaChainsawAttackSheet && s.ninjaChainsawAttackSheet.complete && s.ninjaChainsawAttackSheet.naturalWidth > 0),
+            hasChainSheetLoaded: !!(s.ninjaChainAttackSheet && s.ninjaChainAttackSheet.complete && s.ninjaChainAttackSheet.naturalWidth > 0),
+            hasFlagpoleSheetLoaded: !!(s.ninjaFlagpoleAttackSheet && s.ninjaFlagpoleAttackSheet.complete && s.ninjaFlagpoleAttackSheet.naturalWidth > 0),
+            hasChairSheetLoaded: !!(s.ninjaChairAttackSheet && s.ninjaChairAttackSheet.complete && s.ninjaChairAttackSheet.naturalWidth > 0),
             fallbackTotalFrames: isSantaFighter ? 5 : (cfg?.twoHandTotalFrames || 6),
             fallbackCols: cfg?.twoHandCols || 6,
             fallbackRows: cfg?.twoHandRows || 1,
           });
 
-          const isCustomNinjaTwoHand = twoHandSpecRender.isUniqueAxe || twoHandSpecRender.isUniqueBat || twoHandSpecRender.isUniqueLeadPipe || twoHandSpecRender.isUniqueHammer;
+          const isCustomNinjaTwoHand = twoHandSpecRender.isUniqueAxe || twoHandSpecRender.isUniqueBat || twoHandSpecRender.isUniqueLeadPipe || twoHandSpecRender.isUniqueHammer || twoHandSpecRender.isUniqueChainsaw || twoHandSpecRender.isUniqueChain || twoHandSpecRender.isUniqueFlagpole || twoHandSpecRender.isUniqueChair;
           const sheetToUse = twoHandSpecRender.isUniqueAxe
             ? s.ninjaAxeAttackSheet
             : twoHandSpecRender.isUniqueBat
@@ -13000,6 +13230,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             ? s.ninjaLeadPipeAttackSheet
             : twoHandSpecRender.isUniqueHammer
             ? s.ninjaHammerAttackSheet
+            : twoHandSpecRender.isUniqueChainsaw
+            ? s.ninjaChainsawAttackSheet
+            : twoHandSpecRender.isUniqueChain
+            ? s.ninjaChainAttackSheet
+            : twoHandSpecRender.isUniqueFlagpole
+            ? s.ninjaFlagpoleAttackSheet
+            : twoHandSpecRender.isUniqueChair
+            ? s.ninjaChairAttackSheet
             : (activeTwoHandSheet && activeTwoHandSheet.complete && activeTwoHandSheet.naturalWidth > 0)
             ? activeTwoHandSheet
             : ((activeMeleeSheet && activeMeleeSheet.complete && activeMeleeSheet.naturalWidth > 0) ? activeMeleeSheet : null);
@@ -13025,8 +13263,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             const targetDrawW = charW * twoHandSpecRender.drawWidthRatio;
             const targetDrawX = -targetDrawW / 2;
 
-            // Estela fantasma y resplandor ígneo exclusivos del Ninja durante el golpe en arco (Frame 1)
+            // Estela fantasma y resplandor ígneo exclusivos del Ninja durante el golpe en arco / sierra (Frame 1)
             if (isCustomNinjaTwoHand && safeCol === 1) {
+              const jitterX = twoHandSpecRender.isUniqueChainsaw ? Math.sin(s.worldTick * 1.9) * 1.1 : 0;
+              const jitterY = twoHandSpecRender.isUniqueChainsaw ? Math.cos(s.worldTick * 2.3) * 0.6 : 0;
               ctx.save();
               ctx.translate(twoHandSpecRender.isUniqueBat ? -13 : -14, twoHandSpecRender.isUniqueBat ? -1 : -2);
               ctx.globalAlpha = 0.28;
@@ -13036,6 +13276,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               ctx.restore();
 
               ctx.save();
+              ctx.translate(jitterX, jitterY);
               ctx.shadowColor = '#fb923c';
               ctx.shadowBlur = 16;
               drawSheetFrame(ctx, sheetToUse, sheetKey, safeCol, twoHandCols, twoHandRows, targetDrawX, drawY, targetDrawW, charH);

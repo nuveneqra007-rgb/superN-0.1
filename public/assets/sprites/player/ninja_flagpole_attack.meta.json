@@ -1,0 +1,68 @@
+{
+  "id": "ninja_flagpole_attack",
+  "image": "/assets/sprites/player/ninja_flagpole_attack.png",
+  "cols": 3,
+  "rows": 1,
+  "totalFrames": 3,
+  "width": 1680,
+  "height": 360,
+  "hitFrame": 1,
+  "frames": [
+    {
+      "index": 0,
+      "x": 46,
+      "y": 85,
+      "w": 330,
+      "h": 257,
+      "anchorX": 165,
+      "anchorY": 256,
+      "cellX": 0,
+      "cellY": 0,
+      "cellW": 560,
+      "cellH": 360,
+      "groundY": 341,
+      "centerX": 280,
+      "phase": "windup",
+      "durationTicks": 4
+    },
+    {
+      "index": 1,
+      "x": 661,
+      "y": 25,
+      "w": 369,
+      "h": 317,
+      "anchorX": 185,
+      "anchorY": 316,
+      "cellX": 560,
+      "cellY": 0,
+      "cellW": 560,
+      "cellH": 360,
+      "groundY": 341,
+      "centerX": 840,
+      "phase": "active",
+      "durationTicks": 5
+    },
+    {
+      "index": 2,
+      "x": 1161,
+      "y": 100,
+      "w": 298,
+      "h": 241,
+      "anchorX": 149,
+      "anchorY": 240,
+      "cellX": 1120,
+      "cellY": 0,
+      "cellW": 560,
+      "cellH": 360,
+      "groundY": 341,
+      "centerX": 1400,
+      "phase": "recovery",
+      "durationTicks": 4
+    }
+  ],
+  "frameDurations": [
+    4,
+    5,
+    4
+  ]
+}

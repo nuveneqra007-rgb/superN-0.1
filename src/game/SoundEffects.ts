@@ -871,6 +871,151 @@ class SoundEngine {
     subOsc.stop(t + 0.315);
   }
 
+  public playNinjaChainSlam() {
+    if (this.isMuted) return;
+    this.initContext();
+    if (!this.ctx) return;
+
+    const t = this.ctx.currentTime;
+    const jitter = this.pitchJitter(0.05);
+
+    // Choque metálico de eslabones de acero + latigazo al impactar contra el suelo en Frame 1 (~0.06s)
+    const whipNoise = this.createNoiseSource(0.2);
+    if (whipNoise) {
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(520 * jitter, t);
+      bp.frequency.exponentialRampToValueAtTime(2900 * jitter, t + 0.06);
+      bp.frequency.exponentialRampToValueAtTime(420 * jitter, t + 0.19);
+      bp.Q.value = 2.0;
+      const wGain = this.ctx.createGain();
+      wGain.gain.setValueAtTime(0.08, t);
+      wGain.gain.linearRampToValueAtTime(0.36, t + 0.055);
+      wGain.gain.exponentialRampToValueAtTime(0.008, t + 0.19);
+      whipNoise.connect(bp);
+      bp.connect(wGain);
+      wGain.connect(this.ctx.destination);
+      whipNoise.start(t);
+      whipNoise.stop(t + 0.2);
+    }
+
+    // Dos resonancias metálicas breves simulando eslabones de acero golpeando el suelo
+    [0.055, 0.082].forEach((offset, idx) => {
+      if (!this.ctx) return;
+      const clangOsc = this.ctx.createOscillator();
+      const clangGain = this.ctx.createGain();
+      clangOsc.type = 'triangle';
+      clangOsc.frequency.setValueAtTime((idx === 0 ? 1580 : 1140) * jitter, t + offset);
+      clangOsc.frequency.exponentialRampToValueAtTime(260 * jitter, t + offset + 0.11);
+      clangGain.gain.setValueAtTime(0.001, t);
+      clangGain.gain.setValueAtTime(idx === 0 ? 0.32 : 0.22, t + offset);
+      clangGain.gain.exponentialRampToValueAtTime(0.006, t + offset + 0.12);
+      clangOsc.connect(clangGain);
+      clangGain.connect(this.ctx.destination);
+      clangOsc.start(t + offset - 0.005);
+      clangOsc.stop(t + offset + 0.125);
+    });
+  }
+
+  public playNinjaFlagpoleThrust() {
+    if (this.isMuted) return;
+    this.initContext();
+    if (!this.ctx) return;
+
+    const t = this.ctx.currentTime;
+    const jitter = this.pitchJitter(0.05);
+
+    // Chiflido de tela ondeando + estocada larga del asta metálica al frente en Frame 1 (~0.06s)
+    const flutterNoise = this.createNoiseSource(0.2);
+    if (flutterNoise) {
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(620 * jitter, t);
+      bp.frequency.exponentialRampToValueAtTime(2200 * jitter, t + 0.06);
+      bp.frequency.exponentialRampToValueAtTime(480 * jitter, t + 0.18);
+      bp.Q.value = 1.6;
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.07, t);
+      gain.gain.linearRampToValueAtTime(0.32, t + 0.055);
+      gain.gain.exponentialRampToValueAtTime(0.008, t + 0.19);
+      flutterNoise.connect(bp);
+      bp.connect(gain);
+      gain.connect(this.ctx.destination);
+      flutterNoise.start(t);
+      flutterNoise.stop(t + 0.2);
+    }
+
+    // Golpe seco del mástil metálico en el punto de impacto
+    const poleOsc = this.ctx.createOscillator();
+    const poleGain = this.ctx.createGain();
+    poleOsc.type = 'triangle';
+    poleOsc.frequency.setValueAtTime(520 * jitter, t + 0.055);
+    poleOsc.frequency.exponentialRampToValueAtTime(145 * jitter, t + 0.18);
+    poleGain.gain.setValueAtTime(0.001, t);
+    poleGain.gain.setValueAtTime(0.34, t + 0.055);
+    poleGain.gain.exponentialRampToValueAtTime(0.008, t + 0.19);
+    poleOsc.connect(poleGain);
+    poleGain.connect(this.ctx.destination);
+    poleOsc.start(t + 0.05);
+    poleOsc.stop(t + 0.2);
+  }
+
+  public playNinjaChairSlam() {
+    if (this.isMuted) return;
+    this.initContext();
+    if (!this.ctx) return;
+
+    const t = this.ctx.currentTime;
+    const jitter = this.pitchJitter(0.05);
+
+    // Barrido pesado en arco al bajar la silla + estruendo de madera/acero contra el suelo en Frame 1 (~0.06s)
+    const swingNoise = this.createNoiseSource(0.22);
+    if (swingNoise) {
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(460 * jitter, t);
+      bp.frequency.exponentialRampToValueAtTime(1650 * jitter, t + 0.06);
+      bp.frequency.exponentialRampToValueAtTime(320 * jitter, t + 0.21);
+      bp.Q.value = 1.4;
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.08, t);
+      gain.gain.linearRampToValueAtTime(0.4, t + 0.058);
+      gain.gain.exponentialRampToValueAtTime(0.008, t + 0.21);
+      swingNoise.connect(bp);
+      bp.connect(gain);
+      gain.connect(this.ctx.destination);
+      swingNoise.start(t);
+      swingNoise.stop(t + 0.22);
+    }
+
+    // Crujido seco de silla + golpe grave de impacto contra el suelo
+    const crackOsc = this.ctx.createOscillator();
+    const crackGain = this.ctx.createGain();
+    crackOsc.type = 'square';
+    crackOsc.frequency.setValueAtTime(640 * jitter, t + 0.055);
+    crackOsc.frequency.exponentialRampToValueAtTime(95 * jitter, t + 0.16);
+    crackGain.gain.setValueAtTime(0.001, t);
+    crackGain.gain.setValueAtTime(0.26, t + 0.055);
+    crackGain.gain.exponentialRampToValueAtTime(0.006, t + 0.17);
+    crackOsc.connect(crackGain);
+    crackGain.connect(this.ctx.destination);
+    crackOsc.start(t + 0.05);
+    crackOsc.stop(t + 0.175);
+
+    const thudOsc = this.ctx.createOscillator();
+    const thudGain = this.ctx.createGain();
+    thudOsc.type = 'triangle';
+    thudOsc.frequency.setValueAtTime(210 * jitter, t + 0.055);
+    thudOsc.frequency.exponentialRampToValueAtTime(52 * jitter, t + 0.23);
+    thudGain.gain.setValueAtTime(0.001, t);
+    thudGain.gain.setValueAtTime(0.42, t + 0.055);
+    thudGain.gain.exponentialRampToValueAtTime(0.008, t + 0.24);
+    thudOsc.connect(thudGain);
+    thudGain.connect(this.ctx.destination);
+    thudOsc.start(t + 0.05);
+    thudOsc.stop(t + 0.245);
+  }
+
   private pitchJitter(amount: number = 0.06): number {
     return 1 + (Math.random() * 2 - 1) * amount;
   }

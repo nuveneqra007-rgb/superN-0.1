@@ -585,6 +585,78 @@ class SoundEngine {
     pingOsc.stop(t + 0.125);
   }
 
+  public playNinjaUnarmedRush() {
+    if (this.isMuted) return;
+    this.initContext();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const jitter = this.pitchJitter(0.06);
+
+    // Salto ágil cortando el aire al despegar (t = 0.00s)
+    const leapNoise = this.createNoiseSource(0.11);
+    if (leapNoise) {
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(750 * jitter, t);
+      bp.frequency.exponentialRampToValueAtTime(2200 * jitter, t + 0.06);
+      bp.Q.value = 1.8;
+      const nGain = this.ctx.createGain();
+      nGain.gain.setValueAtTime(0.22, t);
+      nGain.gain.exponentialRampToValueAtTime(0.01, t + 0.1);
+      leapNoise.connect(bp);
+      bp.connect(nGain);
+      nGain.connect(this.ctx.destination);
+      leapNoise.start(t);
+      leapNoise.stop(t + 0.11);
+    }
+
+    // Patada voladora (Frame 1 ~0.035s)
+    const kickOsc = this.ctx.createOscillator();
+    const kickGain = this.ctx.createGain();
+    kickOsc.type = 'triangle';
+    kickOsc.frequency.setValueAtTime(580 * jitter, t + 0.035);
+    kickOsc.frequency.exponentialRampToValueAtTime(140 * jitter, t + 0.1);
+    kickGain.gain.setValueAtTime(0.001, t);
+    kickGain.gain.setValueAtTime(0.28, t + 0.035);
+    kickGain.gain.exponentialRampToValueAtTime(0.008, t + 0.105);
+    kickOsc.connect(kickGain);
+    kickGain.connect(this.ctx.destination);
+    kickOsc.start(t + 0.03);
+    kickOsc.stop(t + 0.11);
+
+    // Puño de onda expansiva (Frame 2 ~0.095s)
+    const punchOsc = this.ctx.createOscillator();
+    const punchGain = this.ctx.createGain();
+    punchOsc.type = 'sawtooth';
+    punchOsc.frequency.setValueAtTime(420 * jitter, t + 0.095);
+    punchOsc.frequency.exponentialRampToValueAtTime(78 * jitter, t + 0.21);
+    punchGain.gain.setValueAtTime(0.001, t);
+    punchGain.gain.setValueAtTime(0.32, t + 0.095);
+    punchGain.gain.exponentialRampToValueAtTime(0.008, t + 0.22);
+    punchOsc.connect(punchGain);
+    punchGain.connect(this.ctx.destination);
+    punchOsc.start(t + 0.09);
+    punchOsc.stop(t + 0.23);
+
+    // Estallido seco de choque aéreo en Frame 2
+    const burstNoise = this.createNoiseSource(0.11);
+    if (burstNoise) {
+      const hp = this.ctx.createBiquadFilter();
+      hp.type = 'bandpass';
+      hp.frequency.setValueAtTime(1800 * jitter, t + 0.095);
+      hp.Q.value = 1.4;
+      const bGain = this.ctx.createGain();
+      bGain.gain.setValueAtTime(0.001, t);
+      bGain.gain.setValueAtTime(0.28, t + 0.095);
+      bGain.gain.exponentialRampToValueAtTime(0.008, t + 0.2);
+      burstNoise.connect(hp);
+      hp.connect(bGain);
+      bGain.connect(this.ctx.destination);
+      burstNoise.start(t + 0.09);
+      burstNoise.stop(t + 0.205);
+    }
+  }
+
   private pitchJitter(amount: number = 0.06): number {
     return 1 + (Math.random() * 2 - 1) * amount;
   }

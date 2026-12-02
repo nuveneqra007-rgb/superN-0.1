@@ -69,6 +69,17 @@ export const NINJA_CUESTICK_CELL_W = 540;
 export const NINJA_CUESTICK_CELL_H = 290;
 export const NINJA_CUESTICK_FRAME_DURATIONS = [3, 4, 3] as const;
 
+export const NINJA_UNARMED_SHEET_ID = 'ninja_unarmed_attack' as const;
+export const NINJA_UNARMED_SHEET_URL = '/assets/sprites/player/ninja_unarmed_attack.png';
+export const NINJA_UNARMED_COLS = 5;
+export const NINJA_UNARMED_ROWS = 1;
+export const NINJA_UNARMED_TOTAL_FRAMES = 5;
+export const NINJA_UNARMED_HIT_FRAMES = [1, 2] as const;
+export const NINJA_UNARMED_CELL_W = 480;
+export const NINJA_UNARMED_CELL_H = 340;
+export const NINJA_UNARMED_BASE_CELL_H = 290;
+export const NINJA_UNARMED_FRAME_DURATIONS = [2, 3, 4, 3, 4] as const;
+
 export interface NinjaOneHandAnimResolution {
   isUniqueMachete: boolean;
   isUniqueKnife: boolean;
@@ -360,6 +371,73 @@ export function computeNinjaCueStickThrustVelocity(
   return 0;
 }
 
+export interface NinjaUnarmedAnimResolution {
+  isUniqueUnarmed: boolean;
+  metaKey: string;
+  cols: number;
+  rows: number;
+  totalFrames: number;
+  hitFrames: readonly number[];
+  drawWidthRatio: number;
+  skipProceduralOverlay: boolean;
+}
+
+export function resolveNinjaUnarmedAnimSpec(params: {
+  charPrefix: string;
+  faction?: BotFaction | string;
+  fighterName?: string;
+  hasUnarmedSheetLoaded?: boolean;
+  fallbackCols?: number;
+  fallbackRows?: number;
+  fallbackTotalFrames?: number;
+}): NinjaUnarmedAnimResolution {
+  const isNinja = isNinjaFighterIdentity(params.charPrefix, params.faction, params.fighterName);
+  if (isNinja && params.hasUnarmedSheetLoaded) {
+    return {
+      isUniqueUnarmed: true,
+      metaKey: NINJA_UNARMED_SHEET_ID,
+      cols: NINJA_UNARMED_COLS,
+      rows: NINJA_UNARMED_ROWS,
+      totalFrames: NINJA_UNARMED_TOTAL_FRAMES,
+      hitFrames: NINJA_UNARMED_HIT_FRAMES,
+      drawWidthRatio:
+        (NINJA_UNARMED_CELL_W / NINJA_MACHETE_BASE_WALK_CELL_W) *
+        (NINJA_UNARMED_BASE_CELL_H / NINJA_UNARMED_CELL_H),
+      skipProceduralOverlay: true,
+    };
+  }
+
+  const isGymrat = params.charPrefix === 'gymrat_';
+  const isSanta = params.charPrefix === 'santaclo_';
+  return {
+    isUniqueUnarmed: false,
+    metaKey: `${params.charPrefix}melee`,
+    cols: params.fallbackCols ?? 6,
+    rows: params.fallbackRows ?? (isGymrat || isSanta ? 1 : 3),
+    totalFrames: params.fallbackTotalFrames ?? (isGymrat ? 6 : isSanta ? 3 : 6),
+    hitFrames: isGymrat ? [1, 3, 4] : isSanta ? [1, 2] : [2, 3],
+    drawWidthRatio: 1,
+    skipProceduralOverlay: false,
+  };
+}
+
+export function computeNinjaUnarmedDashVelocity(
+  frameIndex: number,
+  facingRight: boolean
+): number {
+  const dir = facingRight ? 1 : -1;
+  if (frameIndex === 1) {
+    return dir * 210;
+  }
+  if (frameIndex === 2) {
+    return dir * 245;
+  }
+  if (frameIndex === 3) {
+    return dir * 65;
+  }
+  return 0;
+}
+
 export interface NinjaMacheteCombatProfile {
   reachX: number;
   reachY: number;
@@ -471,5 +549,37 @@ export function getNinjaCueStickCombatProfile(baseWeaponDamage: number = 14): Ni
     armorPierceRatio: 0.25,
     prefix: '¡ESTOQUE SHINOBI! ',
     sparkColor: '#fb923c',
+  };
+}
+
+export function getNinjaUnarmedHitProfile(frameIndex: number): NinjaMacheteCombatProfile {
+  if (frameIndex <= 1) {
+    return {
+      reachX: 74,
+      reachY: 44,
+      baseDamage: 11,
+      kbX: 155,
+      kbY: -120,
+      stunTicks: 20,
+      hitStop: 3,
+      screenShake: 7,
+      causedKnockdown: false,
+      guardBreak: true,
+      prefix: '¡PATADA VOLADORA SHINOBI! ',
+      sparkColor: '#fb923c',
+    };
+  }
+  return {
+    reachX: 84,
+    reachY: 44,
+    baseDamage: 17,
+    kbX: 255,
+    kbY: -210,
+    stunTicks: 30,
+    hitStop: 5,
+    screenShake: 12,
+    causedKnockdown: true,
+    prefix: '¡PUÑO RELÁMPAGO SHINOBI! ',
+    sparkColor: '#fff7ed',
   };
 }

@@ -4091,5 +4091,113 @@
       4,
       3
     ]
+  },
+  "ninja_unarmed_attack": {
+    "id": "ninja_unarmed_attack",
+    "image": "/assets/sprites/player/ninja_unarmed_attack.png",
+    "cols": 5,
+    "rows": 1,
+    "totalFrames": 5,
+    "width": 2400,
+    "height": 340,
+    "hitFrame": 1,
+    "hitFrames": [
+      1,
+      2
+    ],
+    "frames": [
+      {
+        "index": 0,
+        "x": 83,
+        "y": 79,
+        "w": 203,
+        "h": 246,
+        "anchorX": 102,
+        "anchorY": 245,
+        "cellX": 0,
+        "cellY": 0,
+        "cellW": 480,
+        "cellH": 340,
+        "groundY": 324,
+        "centerX": 240,
+        "phase": "windup",
+        "durationTicks": 2
+      },
+      {
+        "index": 1,
+        "x": 573,
+        "y": 5,
+        "w": 246,
+        "h": 278,
+        "anchorX": 123,
+        "anchorY": 277,
+        "cellX": 480,
+        "cellY": 0,
+        "cellW": 480,
+        "cellH": 340,
+        "groundY": 324,
+        "centerX": 720,
+        "phase": "active",
+        "durationTicks": 3
+      },
+      {
+        "index": 2,
+        "x": 1063,
+        "y": 5,
+        "w": 283,
+        "h": 289,
+        "anchorX": 142,
+        "anchorY": 288,
+        "cellX": 960,
+        "cellY": 0,
+        "cellW": 480,
+        "cellH": 340,
+        "groundY": 324,
+        "centerX": 1200,
+        "phase": "active",
+        "durationTicks": 4
+      },
+      {
+        "index": 3,
+        "x": 1538,
+        "y": 5,
+        "w": 161,
+        "h": 289,
+        "anchorX": 81,
+        "anchorY": 288,
+        "cellX": 1440,
+        "cellY": 0,
+        "cellW": 480,
+        "cellH": 340,
+        "groundY": 324,
+        "centerX": 1680,
+        "phase": "recovery",
+        "durationTicks": 3
+      },
+      {
+        "index": 4,
+        "x": 1944,
+        "y": 100,
+        "w": 299,
+        "h": 225,
+        "anchorX": 150,
+        "anchorY": 224,
+        "cellX": 1920,
+        "cellY": 0,
+        "cellW": 480,
+        "cellH": 340,
+        "groundY": 324,
+        "centerX": 2160,
+        "phase": "recovery",
+        "durationTicks": 4
+      }
+    ],
+    "frameDurations": [
+      2,
+      3,
+      4,
+      3,
+      4
+    ]
   }
 }

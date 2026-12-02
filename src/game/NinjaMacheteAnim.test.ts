@@ -39,19 +39,29 @@ import {
   NINJA_CUESTICK_HIT_FRAME,
   NINJA_CUESTICK_SHEET_ID,
   NINJA_CUESTICK_TOTAL_FRAMES,
+  NINJA_UNARMED_BASE_CELL_H,
+  NINJA_UNARMED_CELL_H,
+  NINJA_UNARMED_CELL_W,
+  NINJA_UNARMED_FRAME_DURATIONS,
+  NINJA_UNARMED_HIT_FRAMES,
+  NINJA_UNARMED_SHEET_ID,
+  NINJA_UNARMED_TOTAL_FRAMES,
   computeNinjaBatonLeapVelocity,
   computeNinjaCueStickThrustVelocity,
   computeNinjaKnifeStepVelocity,
   computeNinjaMacheteLungeVelocity,
   computeNinjaShockBatonLeapVelocity,
+  computeNinjaUnarmedDashVelocity,
   computeNinjaWhipSnapVelocity,
   getNinjaBatonCombatProfile,
   getNinjaCueStickCombatProfile,
   getNinjaKnifeCombatProfile,
   getNinjaMacheteCombatProfile,
   getNinjaShockBatonCombatProfile,
+  getNinjaUnarmedHitProfile,
   getNinjaWhipCombatProfile,
   resolveNinjaOneHandAnimSpec,
+  resolveNinjaUnarmedAnimSpec,
 } from './NinjaMacheteAnim';
 
 test('Ninja con Machete resuelve el set exclusivo ninja_machete_attack de 3 frames con impacto en frame 1', () => {
@@ -531,4 +541,69 @@ test('Perfiles de combate y duraciones de los sets exclusivos del Ninja coincide
   assert.deepEqual(cueEntry.frameDurations, [...NINJA_CUESTICK_FRAME_DURATIONS]);
   assert.equal(cueEntry.width, 1620);
   assert.equal(cueEntry.height, 290);
+
+  const unarmedEntry = frameMeta[NINJA_UNARMED_SHEET_ID];
+  assert.ok(unarmedEntry);
+  assert.equal(unarmedEntry.totalFrames, 5);
+  assert.deepEqual(unarmedEntry.frameDurations, [...NINJA_UNARMED_FRAME_DURATIONS]);
+  assert.equal(unarmedEntry.width, 2400);
+  assert.equal(unarmedEntry.height, 340);
+});
+
+test('Ninja desarmado resuelve ninja_unarmed_attack (5 frames, doble impacto aéreo) y no afecta a Gymrat, Santa ni bots Thug', () => {
+  const ninjaUnarmed = resolveNinjaUnarmedAnimSpec({
+    charPrefix: 'ninja_',
+    faction: BotFaction.Ninja,
+    hasUnarmedSheetLoaded: true,
+  });
+  assert.equal(ninjaUnarmed.isUniqueUnarmed, true);
+  assert.equal(ninjaUnarmed.metaKey, NINJA_UNARMED_SHEET_ID);
+  assert.equal(ninjaUnarmed.totalFrames, NINJA_UNARMED_TOTAL_FRAMES);
+  assert.deepEqual([...ninjaUnarmed.hitFrames], [...NINJA_UNARMED_HIT_FRAMES]);
+  assert.equal(ninjaUnarmed.skipProceduralOverlay, true);
+  const expectedRatio =
+    (NINJA_UNARMED_CELL_W / 210) * (NINJA_UNARMED_BASE_CELL_H / NINJA_UNARMED_CELL_H);
+  assert.ok(Math.abs(ninjaUnarmed.drawWidthRatio - expectedRatio) < 0.0001);
+
+  const gymratUnarmed = resolveNinjaUnarmedAnimSpec({
+    charPrefix: 'gymrat_',
+    faction: BotFaction.Gymrat,
+    hasUnarmedSheetLoaded: true,
+  });
+  assert.equal(gymratUnarmed.isUniqueUnarmed, false);
+  assert.equal(gymratUnarmed.metaKey, 'gymrat_melee');
+
+  const santaUnarmed = resolveNinjaUnarmedAnimSpec({
+    charPrefix: 'santaclo_',
+    faction: BotFaction.Santa,
+    hasUnarmedSheetLoaded: true,
+  });
+  assert.equal(santaUnarmed.isUniqueUnarmed, false);
+  assert.equal(santaUnarmed.metaKey, 'santaclo_melee');
+
+  const thugUnarmed = resolveNinjaUnarmedAnimSpec({
+    charPrefix: 'ninja_',
+    faction: BotFaction.Thug,
+    fighterName: 'MATÓN',
+    hasUnarmedSheetLoaded: true,
+  });
+  assert.equal(thugUnarmed.isUniqueUnarmed, false);
+  assert.equal(thugUnarmed.metaKey, 'ninja_melee');
+
+  assert.equal(computeNinjaUnarmedDashVelocity(0, true), 0);
+  assert.ok(computeNinjaUnarmedDashVelocity(1, true) > 180);
+  assert.ok(computeNinjaUnarmedDashVelocity(2, true) > computeNinjaUnarmedDashVelocity(1, true));
+  assert.ok(computeNinjaUnarmedDashVelocity(2, false) < -200);
+  assert.ok(computeNinjaUnarmedDashVelocity(3, true) > 0);
+  assert.equal(computeNinjaUnarmedDashVelocity(4, true), 0);
+
+  const kickProfile = getNinjaUnarmedHitProfile(1);
+  assert.equal(kickProfile.guardBreak, true);
+  assert.equal(kickProfile.causedKnockdown, false);
+  assert.equal(kickProfile.prefix, '¡PATADA VOLADORA SHINOBI! ');
+
+  const fistProfile = getNinjaUnarmedHitProfile(2);
+  assert.equal(fistProfile.causedKnockdown, true);
+  assert.ok(fistProfile.baseDamage > kickProfile.baseDamage);
+  assert.equal(fistProfile.prefix, '¡PUÑO RELÁMPAGO SHINOBI! ');
 });

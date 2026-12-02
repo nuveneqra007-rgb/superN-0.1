@@ -597,6 +597,7 @@ export interface UniformScaleAnchor {
   scaleFactor: number;
   feetYRatio: number; // Posición de la línea de pies en la celda normalizada (0..1)
   feetCenterXInCell?: number; // Centro horizontal del cuerpo/pies en la celda original
+  preserveCellOffsetY?: boolean; // Conserva la elevación aérea vertical respecto a groundY de la celda
 }
 
 export const UNIFORM_SCALE_MAP: Record<string, UniformScaleAnchor> = {
@@ -725,6 +726,13 @@ export const UNIFORM_SCALE_MAP: Record<string, UniformScaleAnchor> = {
     scaleFactor: 1,
     feetYRatio: 275 / 290,
     feetCenterXInCell: 180,
+  },
+  // Unarmed combat rush (Ninja exclusivo): 5 frames sobre celda 480x340 (groundY = 324, conserva salto aéreo en frames 1-3)
+  ninja_unarmed_attack: {
+    scaleFactor: 340 / 290,
+    feetYRatio: 275 / 290,
+    feetCenterXInCell: 210,
+    preserveCellOffsetY: true,
   },
 };
 

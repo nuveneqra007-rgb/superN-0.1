@@ -71,21 +71,25 @@ import {
   NINJA_KNIFE_SHEET_URL,
   NINJA_MACHETE_SHEET_URL,
   NINJA_SHOCKBATON_SHEET_URL,
+  NINJA_UNARMED_SHEET_URL,
   NINJA_WHIP_SHEET_URL,
   computeNinjaBatonLeapVelocity,
   computeNinjaCueStickThrustVelocity,
   computeNinjaKnifeStepVelocity,
   computeNinjaMacheteLungeVelocity,
   computeNinjaShockBatonLeapVelocity,
+  computeNinjaUnarmedDashVelocity,
   computeNinjaWhipSnapVelocity,
   getNinjaBatonCombatProfile,
   getNinjaCueStickCombatProfile,
   getNinjaKnifeCombatProfile,
   getNinjaMacheteCombatProfile,
   getNinjaShockBatonCombatProfile,
+  getNinjaUnarmedHitProfile,
   getNinjaWhipCombatProfile,
   isNinjaFighterIdentity,
   resolveNinjaOneHandAnimSpec,
+  resolveNinjaUnarmedAnimSpec,
 } from '../game/NinjaMacheteAnim';
 import { SettingsModal } from './SettingsModal';
 import { MobileHudEditor } from './MobileHudEditor';
@@ -366,9 +370,17 @@ export function drawSheetFrame(
       const destW = f.w * scaleX * uScale;
       const destH = f.h * scaleY * uScale;
 
-      // 2. Anclaje del Pivote vertical (los pies permanecen fijos en la línea del suelo)
+      // 2. Anclaje del Pivote vertical (los pies permanecen fijos en el suelo o conservan su elevación aérea relativa a groundY)
       const targetGroundY = drawY + charH * uniformCfg.feetYRatio;
-      const destY = targetGroundY - destH;
+      let destY: number;
+      if (uniformCfg.preserveCellOffsetY) {
+        const cellGroundY = f.groundY ?? cellH;
+        const localBottom = (f.y - f.cellY) + f.h;
+        const destBottom = targetGroundY - (cellGroundY - localBottom) * scaleY * uScale;
+        destY = destBottom - destH;
+      } else {
+        destY = targetGroundY - destH;
+      }
 
       // 3. Alineación horizontal (los pies y centro de masa quedan alineados con el centro x=0)
       let destX: number;
@@ -872,6 +884,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     ninjaShockBatonAttackSheet: HTMLImageElement | null;
     ninjaWhipAttackSheet: HTMLImageElement | null;
     ninjaCueStickAttackSheet: HTMLImageElement | null;
+    ninjaUnarmedAttackSheet: HTMLImageElement | null;
     p1Faction: BotFaction;
     botFaction: BotFaction;
   } | null>(null);
@@ -3025,6 +3038,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     const ninjaCueStickAttackSheet = new Image();
     ninjaCueStickAttackSheet.src = NINJA_CUESTICK_SHEET_URL;
 
+    const ninjaUnarmedAttackSheet = new Image();
+    ninjaUnarmedAttackSheet.src = NINJA_UNARMED_SHEET_URL;
+
     // Preload grenade sprites
     const grenadeImages = {} as Record<GrenadeType, HTMLImageElement>;
     Object.values(GRENADE_DATABASE).forEach((g) => {
@@ -3153,6 +3169,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       ninjaShockBatonAttackSheet,
       ninjaWhipAttackSheet,
       ninjaCueStickAttackSheet,
+      ninjaUnarmedAttackSheet,
       p1Faction: effectiveP1Faction,
       botFaction: effectiveP2Faction,
     };
@@ -4838,6 +4855,16 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             }
           }
 
+          const isP1NinjaIdentityNow = isNinjaFighterIdentity(
+            (playerFaction || BotFaction.Ninja) === BotFaction.Gymrat
+              ? 'gymrat_'
+              : (playerFaction || BotFaction.Ninja) === BotFaction.Santa
+              ? 'santaclo_'
+              : 'ninja_',
+            p1.faction ?? playerFaction,
+            p1.name
+          );
+
           const isP1NinjaOneHandStep =
             p1.isOneHandAttacking &&
             ((p1.equippedWeapon === WeaponType.Machete &&
@@ -4858,18 +4885,16 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               (p1.equippedWeapon === WeaponType.CueStick &&
                 (p1.oneHandAnimFrame || 0) === 1 &&
                 !!(s.ninjaCueStickAttackSheet && s.ninjaCueStickAttackSheet.complete && s.ninjaCueStickAttackSheet.naturalWidth > 0))) &&
-            isNinjaFighterIdentity(
-              (playerFaction || BotFaction.Ninja) === BotFaction.Gymrat
-                ? 'gymrat_'
-                : (playerFaction || BotFaction.Ninja) === BotFaction.Santa
-                ? 'santaclo_'
-                : 'ninja_',
-              p1.faction ?? playerFaction,
-              p1.name
-            );
+            isP1NinjaIdentityNow;
+
+          const isP1NinjaUnarmedStep =
+            p1.isMeleeComboAttacking &&
+            isP1NinjaIdentityNow &&
+            (p1.meleeAnimFrame >= 1 && p1.meleeAnimFrame <= 3) &&
+            !!(s.ninjaUnarmedAttackSheet && s.ninjaUnarmedAttackSheet.complete && s.ninjaUnarmedAttackSheet.naturalWidth > 0);
 
           if (p1.isMeleeComboAttacking || p1.isOneHandAttacking || p1.isTwoHandAttacking || p1.isSwordAttacking || p1.isThrowing) {
-            if (!isP1NinjaOneHandStep) {
+            if (!isP1NinjaOneHandStep && !isP1NinjaUnarmedStep) {
               s.p1Controller.vx = 0;
               p1.velocityX = 0;
             }
@@ -4880,7 +4905,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           p1.x = s.p1Controller.x;
           p1.y = s.p1Controller.y;
           p1.velocityX =
-            isP1NinjaOneHandStep
+            isP1NinjaOneHandStep || isP1NinjaUnarmedStep
               ? s.p1Controller.vx
               : (p1.isMeleeComboAttacking || p1.isOneHandAttacking || p1.isTwoHandAttacking || p1.isSwordAttacking || p1.isThrowing)
               ? 0
@@ -5230,8 +5255,37 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             // Sistema de combo melee desarmado (Puños / Golpes cuerpo a cuerpo)
             // Funciona desarmado o si porta arma de fuego/bomba pero presiona tecla de golpe melee (N)
             const isGymratP1 = (playerFaction || BotFaction.Ninja) === BotFaction.Gymrat || p1.name.toUpperCase().includes('GYMRAT');
+            const isSantaP1 = (playerFaction || BotFaction.Ninja) === BotFaction.Santa || p1.name.toUpperCase().includes('SANTA');
+            const p1UnarmedSpec = resolveNinjaUnarmedAnimSpec({
+              charPrefix: isGymratP1 ? 'gymrat_' : isSantaP1 ? 'santaclo_' : 'ninja_',
+              faction: p1.faction ?? playerFaction,
+              fighterName: p1.name,
+              hasUnarmedSheetLoaded: !!(s.ninjaUnarmedAttackSheet && s.ninjaUnarmedAttackSheet.complete && s.ninjaUnarmedAttackSheet.naturalWidth > 0),
+            });
 
-            if (isGymratP1) {
+            if (p1UnarmedSpec.isUniqueUnarmed) {
+              if (p1.isMeleeComboAttacking) {
+                if (p1.meleeAnimFrame >= 4) {
+                  p1.comboBuffered = true;
+                }
+              } else {
+                p1.isMeleeComboAttacking = true;
+                p1.meleeComboStep = 0;
+                p1.comboStep = 0;
+                p1.meleeAnimFrame = 0;
+                p1.meleeAnimTimer = 0;
+                p1.meleeHasHit = false;
+                p1.comboBuffered = false;
+                p1.comboWindowTicks = 0;
+
+                p1.velocityX = 0;
+                s.p1Controller.vx = 0;
+                s.p1Controller.state = ControllerState.Idle;
+                PlayerFSM.tryTransition(p1, PlayerFSMState.MeleeAttack);
+
+                sounds.playNinjaUnarmedRush();
+              }
+            } else if (isGymratP1) {
               if (p1.isMeleeComboAttacking) {
                 // Durante la ejecución de la animación, presionar de nuevo la tecla encadena el siguiente golpe
                 if (p1.meleeAnimFrame < 4) {
@@ -6481,110 +6535,195 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
         // Lógica de avance fotograma a fotograma y resolución de daño del combo
         if (p1.isMeleeComboAttacking) {
-          // Bloqueo estricto de movimiento: no puede caminar, correr ni saltar
-          p1.velocityX = 0;
-          s.p1Controller.vx = 0;
+          const isGymratP1 = (playerFaction || BotFaction.Ninja) === BotFaction.Gymrat || p1.name.toUpperCase().includes('GYMRAT');
+          const isSantaP1 = (playerFaction || BotFaction.Ninja) === BotFaction.Santa || p1.name.toUpperCase().includes('SANTA');
+          const p1UnarmedSpec = resolveNinjaUnarmedAnimSpec({
+            charPrefix: isGymratP1 ? 'gymrat_' : isSantaP1 ? 'santaclo_' : 'ninja_',
+            faction: p1.faction ?? playerFaction,
+            fighterName: p1.name,
+            hasUnarmedSheetLoaded: !!(s.ninjaUnarmedAttackSheet && s.ninjaUnarmedAttackSheet.complete && s.ninjaUnarmedAttackSheet.naturalWidth > 0),
+          });
+
+          // Bloqueo de movimiento (excepto en los frames de impulso aéreo del Ninja)
+          if (!p1UnarmedSpec.isUniqueUnarmed || p1.meleeAnimFrame < 1 || p1.meleeAnimFrame > 3) {
+            p1.velocityX = 0;
+            s.p1Controller.vx = 0;
+          }
           s.p1Controller.state = ControllerState.Idle;
           p1.fsm = PlayerFSMState.MeleeAttack;
 
-          const isGymratP1 = (playerFaction || BotFaction.Ninja) === BotFaction.Gymrat || p1.name.toUpperCase().includes('GYMRAT');
-
-          if (isGymratP1) {
+          if (p1UnarmedSpec.isUniqueUnarmed) {
             p1.meleeAnimTimer++;
-            // Velocidad contundente para luchador pesado (~12-14 FPS, 4 a 5 ticks por frame a 60Hz)
-            const isImpactFrame = (p1.meleeAnimFrame === 1 || p1.meleeAnimFrame === 3 || p1.meleeAnimFrame === 4);
-            const targetTicksForFrame = isImpactFrame ? 5 : 4;
-
-            if (p1.meleeAnimTimer >= targetTicksForFrame) {
-              p1.meleeAnimTimer = 0;
-
-              if (p1.meleeAnimFrame === 0) {
-                // Pasa de Frame 1 (prep puño) a Frame 2 (puñetazo recto)
-                p1.meleeAnimFrame = 1;
-                p1.meleeHasHit = false;
-              } else if (p1.meleeAnimFrame === 1) {
-                // Terminó Frame 2 (puñetazo recto)
-                if (p1.comboBuffered) {
-                  // Si el jugador presionó la tecla de nuevo durante el ataque, encadena Frame 3 y 4 (patada)
-                  p1.meleeComboStep = 1;
-                  p1.comboStep = 1;
-                  p1.meleeAnimFrame = 2; // Frame 3: prep patada
-                  p1.meleeHasHit = false;
-                  p1.comboBuffered = false;
-                  p1.comboWindowTicks = 34;
-                  sounds.playMeleeSwing(1);
-                } else {
-                  // Si no presionó de nuevo, finaliza aquí y vuelve a Idle
-                  p1.isMeleeComboAttacking = false;
-                  p1.meleeAnimFrame = 0;
-                  p1.fsm = PlayerFSMState.Idle;
-                  p1.comboStep = 1; // Permite encadenar si pulsa rápido dentro de la ventana de combo
-                  p1.comboWindowTicks = 22;
-                }
-              } else if (p1.meleeAnimFrame === 2) {
-                // Pasa de Frame 3 (prep patada) a Frame 4 (patada alta)
-                p1.meleeAnimFrame = 3;
-                p1.meleeHasHit = false;
-              } else if (p1.meleeAnimFrame === 3) {
-                // Terminó Frame 4 (patada alta)
-                if (p1.comboBuffered) {
-                  // Si volvió a presionar rápido, remata con Frame 5 y 6 (gancho/recuperación)
-                  p1.meleeComboStep = 2;
-                  p1.comboStep = 2;
-                  p1.meleeAnimFrame = 4; // Frame 5: gancho / rodillazo
-                  p1.meleeHasHit = false;
-                  p1.comboBuffered = false;
-                  p1.comboWindowTicks = 34;
-                  sounds.playMeleeSwing(2);
-                } else {
-                  // Si no presionó de nuevo, finaliza aquí y vuelve a Idle
-                  p1.isMeleeComboAttacking = false;
-                  p1.meleeAnimFrame = 0;
-                  p1.fsm = PlayerFSMState.Idle;
-                  p1.comboStep = 2;
-                  p1.comboWindowTicks = 22;
-                }
-              } else if (p1.meleeAnimFrame === 4) {
-                // Pasa de Frame 5 (gancho/rodillazo) a Frame 6 (recuperación a guardia)
-                p1.meleeAnimFrame = 5;
-                p1.meleeHasHit = false;
-              } else if (p1.meleeAnimFrame >= 5) {
-                // Terminó Frame 6: remate y combo completo
-                p1.isMeleeComboAttacking = false;
-                p1.meleeAnimFrame = 0;
-                p1.meleeComboStep = 0;
-                p1.comboStep = 0;
-                p1.comboBuffered = false;
-                p1.comboWindowTicks = 0;
-                p1.fsm = PlayerFSMState.Idle;
-              }
-            }
-          } else {
-            p1.meleeAnimTimer++;
-            const isSantaP1 = (playerFaction || BotFaction.Ninja) === BotFaction.Santa || p1.name.toUpperCase().includes('SANTA');
-            const p1SheetCfg = getCharacterSpritesheetDef(s.p1Faction || p1.faction || BotFaction.Santa);
-            const totalMeleeFrames = isSantaP1 ? (p1SheetCfg?.meleeTotalFramesPerRow || 3) : 6;
-            const exitMeleeFrame = isSantaP1 ? 2 : 4;
-            const maxComboSteps = isSantaP1 ? 1 : 2;
-
-            // 3 ticks por fotograma (18 ticks = ~300ms a 60 FPS por golpe de 6 frames)
-            if (p1.meleeAnimTimer >= 3) {
+            const ticksPerFrame = getFrameDuration(p1UnarmedSpec.metaKey, p1.meleeAnimFrame, 3);
+            if (p1.meleeAnimTimer >= ticksPerFrame) {
               p1.meleeAnimTimer = 0;
               p1.meleeAnimFrame++;
 
-              // Si el jugador pulsó 'N' antes de terminar y estamos en frames de salida
-              if (p1.comboBuffered && p1.meleeAnimFrame >= exitMeleeFrame && p1.meleeComboStep < maxComboSteps) {
-                p1.meleeComboStep++;
-                p1.comboStep = p1.meleeComboStep;
-                p1.meleeAnimFrame = 0;
-                p1.meleeAnimTimer = 0;
+              const dashVx = computeNinjaUnarmedDashVelocity(p1.meleeAnimFrame, p1.facingRight);
+              s.p1Controller.vx = dashVx;
+              p1.velocityX = dashVx;
+
+              const dir = p1.facingRight ? 1 : -1;
+              if (p1.meleeAnimFrame === 1) {
                 p1.meleeHasHit = false;
-                p1.comboBuffered = false;
-                p1.comboWindowTicks = 34;
-                sounds.playMeleeSwing(p1.meleeComboStep);
-              } else if (p1.meleeAnimFrame >= totalMeleeFrames) {
-                // Fin del último frame (One Shot completado)
-                if (p1.comboBuffered && p1.meleeComboStep < maxComboSteps) {
+                addSparks(p1.x + dir * 28, p1.y - 6, '#fb923c', 6);
+              } else if (p1.meleeAnimFrame === 2) {
+                p1.meleeHasHit = false;
+                addSparks(p1.x + dir * 36, p1.y - 10, '#fff7ed', 8);
+                addSparks(p1.x + dir * 40, p1.y - 8, '#fb923c', 10);
+              } else if (p1.meleeAnimFrame === 4) {
+                addSparks(p1.x + dir * 10, p1.y + 30, '#fb923c', 6);
+                addSparks(p1.x - dir * 8, p1.y + 30, '#94a3b8', 6);
+              }
+
+              if (p1.meleeAnimFrame >= p1UnarmedSpec.totalFrames) {
+                if (p1.comboBuffered) {
+                  p1.meleeAnimFrame = 0;
+                  p1.meleeAnimTimer = 0;
+                  p1.meleeHasHit = false;
+                  p1.comboBuffered = false;
+                  s.p1Controller.vx = 0;
+                  p1.velocityX = 0;
+                  sounds.playNinjaUnarmedRush();
+                } else {
+                  p1.isMeleeComboAttacking = false;
+                  p1.meleeAnimFrame = 0;
+                  p1.meleeComboStep = 0;
+                  p1.comboStep = 0;
+                  p1.comboBuffered = false;
+                  p1.comboWindowTicks = 0;
+                  p1.fsm = PlayerFSMState.Idle;
+                  s.p1Controller.vx = 0;
+                  p1.velocityX = 0;
+                }
+              }
+            }
+
+            if (!p1.meleeHasHit && (p1.meleeAnimFrame === 1 || p1.meleeAnimFrame === 2)) {
+              p1.meleeHasHit = true;
+              const p1FacingDir = p1.facingRight ? 1 : -1;
+              const hitProfile = getNinjaUnarmedHitProfile(p1.meleeAnimFrame);
+              resolveMeleeHits(s, p1, {
+                reachX: hitProfile.reachX,
+                reachY: hitProfile.reachY,
+                baseDamage: hitProfile.baseDamage,
+                kbX: hitProfile.kbX,
+                kbY: hitProfile.kbY,
+                stunTicks: hitProfile.stunTicks,
+                hitStop: hitProfile.hitStop,
+                screenShake: hitProfile.screenShake,
+                causedKnockdown: hitProfile.causedKnockdown,
+                guardBreak: hitProfile.guardBreak,
+                floatingTextPrefix: hitProfile.prefix,
+              });
+              addSparks(p1.x + p1FacingDir * (hitProfile.reachX * 0.55), p1.y - 6, hitProfile.sparkColor, 12);
+              if (p1.meleeAnimFrame === 2) {
+                addSparks(p1.x + p1FacingDir * (hitProfile.reachX * 0.6), p1.y - 8, '#fb923c', 10);
+              }
+
+              s.crates.forEach((c) => {
+                if (Math.hypot(p1.x + p1FacingDir * 28 - (c.x + c.w / 2), p1.y - (c.y + c.h / 2)) < 48) {
+                  c.health -= p1.meleeAnimFrame === 2 ? 24 : 14;
+                  c.vx = p1FacingDir * 290;
+                  sounds.playHit();
+                  addSparks(c.x + 16, c.y + 16, '#fb923c', 10);
+                }
+              });
+
+              s.barrels.forEach((b) => {
+                if (Math.hypot(p1.x + p1FacingDir * 28 - (b.x + b.w / 2), p1.y - (b.y + b.h / 2)) < 48) {
+                  b.health -= p1.meleeAnimFrame === 2 ? 22 : 12;
+                  b.vx = p1FacingDir * 330;
+                  sounds.playHit();
+                  addSparks(b.x + 12, b.y + 16, '#ef4444', 10);
+                }
+              });
+            }
+          } else {
+            if (isGymratP1) {
+              p1.meleeAnimTimer++;
+              // Velocidad contundente para luchador pesado (~12-14 FPS, 4 a 5 ticks por frame a 60Hz)
+              const isImpactFrame = (p1.meleeAnimFrame === 1 || p1.meleeAnimFrame === 3 || p1.meleeAnimFrame === 4);
+              const targetTicksForFrame = isImpactFrame ? 5 : 4;
+
+              if (p1.meleeAnimTimer >= targetTicksForFrame) {
+                p1.meleeAnimTimer = 0;
+
+                if (p1.meleeAnimFrame === 0) {
+                  // Pasa de Frame 1 (prep puño) a Frame 2 (puñetazo recto)
+                  p1.meleeAnimFrame = 1;
+                  p1.meleeHasHit = false;
+                } else if (p1.meleeAnimFrame === 1) {
+                  // Terminó Frame 2 (puñetazo recto)
+                  if (p1.comboBuffered) {
+                    // Si el jugador presionó la tecla de nuevo durante el ataque, encadena Frame 3 y 4 (patada)
+                    p1.meleeComboStep = 1;
+                    p1.comboStep = 1;
+                    p1.meleeAnimFrame = 2; // Frame 3: prep patada
+                    p1.meleeHasHit = false;
+                    p1.comboBuffered = false;
+                    p1.comboWindowTicks = 34;
+                    sounds.playMeleeSwing(1);
+                  } else {
+                    // Si no presionó de nuevo, finaliza aquí y vuelve a Idle
+                    p1.isMeleeComboAttacking = false;
+                    p1.meleeAnimFrame = 0;
+                    p1.fsm = PlayerFSMState.Idle;
+                    p1.comboStep = 1; // Permite encadenar si pulsa rápido dentro de la ventana de combo
+                    p1.comboWindowTicks = 22;
+                  }
+                } else if (p1.meleeAnimFrame === 2) {
+                  // Pasa de Frame 3 (prep patada) a Frame 4 (patada alta)
+                  p1.meleeAnimFrame = 3;
+                  p1.meleeHasHit = false;
+                } else if (p1.meleeAnimFrame === 3) {
+                  // Terminó Frame 4 (patada alta)
+                  if (p1.comboBuffered) {
+                    // Si volvió a presionar rápido, remata con Frame 5 y 6 (gancho/recuperación)
+                    p1.meleeComboStep = 2;
+                    p1.comboStep = 2;
+                    p1.meleeAnimFrame = 4; // Frame 5: gancho / rodillazo
+                    p1.meleeHasHit = false;
+                    p1.comboBuffered = false;
+                    p1.comboWindowTicks = 34;
+                    sounds.playMeleeSwing(2);
+                  } else {
+                    // Si no presionó de nuevo, finaliza aquí y vuelve a Idle
+                    p1.isMeleeComboAttacking = false;
+                    p1.meleeAnimFrame = 0;
+                    p1.fsm = PlayerFSMState.Idle;
+                    p1.comboStep = 2;
+                    p1.comboWindowTicks = 22;
+                  }
+                } else if (p1.meleeAnimFrame === 4) {
+                  // Pasa de Frame 5 (gancho/rodillazo) a Frame 6 (recuperación a guardia)
+                  p1.meleeAnimFrame = 5;
+                  p1.meleeHasHit = false;
+                } else if (p1.meleeAnimFrame >= 5) {
+                  // Terminó Frame 6: remate y combo completo
+                  p1.isMeleeComboAttacking = false;
+                  p1.meleeAnimFrame = 0;
+                  p1.meleeComboStep = 0;
+                  p1.comboStep = 0;
+                  p1.comboBuffered = false;
+                  p1.comboWindowTicks = 0;
+                  p1.fsm = PlayerFSMState.Idle;
+                }
+              }
+            } else {
+              p1.meleeAnimTimer++;
+              const p1SheetCfg = getCharacterSpritesheetDef(s.p1Faction || p1.faction || BotFaction.Santa);
+              const totalMeleeFrames = isSantaP1 ? (p1SheetCfg?.meleeTotalFramesPerRow || 3) : 6;
+              const exitMeleeFrame = isSantaP1 ? 2 : 4;
+              const maxComboSteps = isSantaP1 ? 1 : 2;
+
+              // 3 ticks por fotograma (18 ticks = ~300ms a 60 FPS por golpe de 6 frames)
+              if (p1.meleeAnimTimer >= 3) {
+                p1.meleeAnimTimer = 0;
+                p1.meleeAnimFrame++;
+
+                // Si el jugador pulsó 'N' antes de terminar y estamos en frames de salida
+                if (p1.comboBuffered && p1.meleeAnimFrame >= exitMeleeFrame && p1.meleeComboStep < maxComboSteps) {
                   p1.meleeComboStep++;
                   p1.comboStep = p1.meleeComboStep;
                   p1.meleeAnimFrame = 0;
@@ -6593,219 +6732,230 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   p1.comboBuffered = false;
                   p1.comboWindowTicks = 34;
                   sounds.playMeleeSwing(p1.meleeComboStep);
-                } else {
-                  // Al terminar el último frame, vuelve al estado normal (Idle)
-                  p1.isMeleeComboAttacking = false;
-                  p1.meleeAnimFrame = 0;
-                  p1.fsm = PlayerFSMState.Idle;
-
-                  if (p1.meleeComboStep >= maxComboSteps) {
-                    p1.comboStep = 0;
-                    p1.comboWindowTicks = 0;
-                    p1.meleeComboStep = 0;
+                } else if (p1.meleeAnimFrame >= totalMeleeFrames) {
+                  // Fin del último frame (One Shot completado)
+                  if (p1.comboBuffered && p1.meleeComboStep < maxComboSteps) {
+                    p1.meleeComboStep++;
+                    p1.comboStep = p1.meleeComboStep;
+                    p1.meleeAnimFrame = 0;
+                    p1.meleeAnimTimer = 0;
+                    p1.meleeHasHit = false;
+                    p1.comboBuffered = false;
+                    p1.comboWindowTicks = 34;
+                    sounds.playMeleeSwing(p1.meleeComboStep);
                   } else {
-                    p1.comboStep = p1.meleeComboStep + 1;
-                    p1.comboWindowTicks = 24;
+                    // Al terminar el último frame, vuelve al estado normal (Idle)
+                    p1.isMeleeComboAttacking = false;
+                    p1.meleeAnimFrame = 0;
+                    p1.fsm = PlayerFSMState.Idle;
+
+                    if (p1.meleeComboStep >= maxComboSteps) {
+                      p1.comboStep = 0;
+                      p1.comboWindowTicks = 0;
+                      p1.meleeComboStep = 0;
+                    } else {
+                      p1.comboStep = p1.meleeComboStep + 1;
+                      p1.comboWindowTicks = 24;
+                    }
                   }
                 }
               }
             }
-          }
 
-          // Detección de impacto en los fotogramas activos de golpe
-          // Para Gymrat: Frame 2 (idx 1 = puño), Frame 4 (idx 3 = patada), Frame 5 (idx 4 = gancho/remate)
-          // Para Santa: Frame 2 (idx 1) y Frame 3 (idx 2)
-          // Para Ninja: Frames 2 y 3 de su fila actual
-          const isSantaP1 = (playerFaction || BotFaction.Ninja) === BotFaction.Santa || p1.name.toUpperCase().includes('SANTA');
-          const isImpactActive = isGymratP1
-            ? (p1.meleeAnimFrame === 1 || p1.meleeAnimFrame === 3 || p1.meleeAnimFrame === 4)
-            : isSantaP1
-            ? (p1.meleeAnimFrame === 1 || p1.meleeAnimFrame === 2)
-            : (p1.meleeAnimFrame >= 2 && p1.meleeAnimFrame <= 3);
+            // Detección de impacto en los fotogramas activos de golpe
+            // Para Gymrat: Frame 2 (idx 1 = puño), Frame 4 (idx 3 = patada), Frame 5 (idx 4 = gancho/remate)
+            // Para Santa: Frame 2 (idx 1) y Frame 3 (idx 2)
+            // Para Ninja: Frames 2 y 3 de su fila actual
+            const isImpactActive = isGymratP1
+              ? (p1.meleeAnimFrame === 1 || p1.meleeAnimFrame === 3 || p1.meleeAnimFrame === 4)
+              : isSantaP1
+              ? (p1.meleeAnimFrame === 1 || p1.meleeAnimFrame === 2)
+              : (p1.meleeAnimFrame >= 2 && p1.meleeAnimFrame <= 3);
 
-          if (!p1.meleeHasHit && isImpactActive) {
-            p1.meleeHasHit = true;
-            const p1FacingDir = p1.facingRight ? 1 : -1;
-            const hitReach = isGymratP1
-              ? (p1.meleeAnimFrame === 3 ? 65 : 55)
-              : 50;
+            if (!p1.meleeHasHit && isImpactActive) {
+              p1.meleeHasHit = true;
+              const p1FacingDir = p1.facingRight ? 1 : -1;
+              const hitReach = isGymratP1
+                ? (p1.meleeAnimFrame === 3 ? 65 : 55)
+                : 50;
 
-            for (const bInst of s.bots) {
-              const bot = bInst.state;
-              if (!bot.isAlive || bot.isGrabbed || isSameTeam(p1.id, bot.id)) continue;
-              const isInvuln =
-                bot.id === 2 && (gameMode === 'local1v1' || gameMode === 'coop')
-                  ? s.p2Controller.isInvulnerable
-                  : bot.fsm !== PlayerFSMState.Roll;
-              if (isInvuln) continue;
+              for (const bInst of s.bots) {
+                const bot = bInst.state;
+                if (!bot.isAlive || bot.isGrabbed || isSameTeam(p1.id, bot.id)) continue;
+                const isInvuln =
+                  bot.id === 2 && (gameMode === 'local1v1' || gameMode === 'coop')
+                    ? s.p2Controller.isInvulnerable
+                    : bot.fsm !== PlayerFSMState.Roll;
+                if (isInvuln) continue;
 
-              const isBotInReach =
-                ((p1FacingDir > 0 && bot.x >= p1.x - 10 && bot.x <= p1.x + hitReach) ||
-                 (p1FacingDir < 0 && bot.x <= p1.x + 10 && bot.x >= p1.x - hitReach)) &&
-                Math.abs(bot.y - p1.y) < 34;
+                const isBotInReach =
+                  ((p1FacingDir > 0 && bot.x >= p1.x - 10 && bot.x <= p1.x + hitReach) ||
+                   (p1FacingDir < 0 && bot.x <= p1.x + 10 && bot.x >= p1.x - hitReach)) &&
+                  Math.abs(bot.y - p1.y) < 34;
 
-              if (isBotInReach) {
-                const isBluntMelee = isOneHandBluntWeapon(p1.equippedWeapon);
-                const wpn = getWeapon(p1.equippedWeapon);
-                const baseWpnDmg = isBluntMelee ? (wpn.damage || 14) : 12;
+                if (isBotInReach) {
+                  const isBluntMelee = isOneHandBluntWeapon(p1.equippedWeapon);
+                  const wpn = getWeapon(p1.equippedWeapon);
+                  const baseWpnDmg = isBluntMelee ? (wpn.damage || 14) : 12;
 
-                if (p1.equippedWeapon === WeaponType.ShockBaton) {
-                  sounds.playHit();
-                  addSparks(bot.x, bot.y, '#06b6d4', 20);
-                } else if (p1.equippedWeapon === WeaponType.Whip) {
-                  sounds.playSwordSwing();
-                } else {
-                  sounds.playHit();
-                }
-
-                let damage = 12;
-                let shake = 5;
-                let kbX = p1FacingDir * 110;
-                let kbY: number | undefined = undefined;
-                let causedKnockdown = false;
-                let stunTicks = GameConstants.HitstunTicksLight;
-                let text = '¡PUÑETAZO!';
-                let textColor = '#38bdf8';
-
-                if (isGymratP1) {
-                  // Mecánica exclusiva de Gymrat: Fuerza bruta contundente (Frame 2: puño, Frame 4: patada, Frame 5: gancho)
-                  if (p1.meleeAnimFrame === 1) {
-                    damage = (isBluntMelee ? baseWpnDmg * 1.25 : 16) * p1.damageDealtModifier;
-                    shake = 7;
-                    kbX = p1FacingDir * 150;
-                    stunTicks = GameConstants.HitstunTicksLight;
-                    text = isBluntMelee ? `¡${wpn.name.toUpperCase()}! -${Math.round(damage)}` : `¡PUÑETAZO! -${Math.round(damage)}`;
-                    textColor = isBluntMelee ? (wpn.color || '#f97316') : '#f97316';
-                    addSparks(bot.x, bot.y, '#f97316', 16);
-                    addSparks(bot.x, bot.y, '#fde047', 10);
-                  } else if (p1.meleeAnimFrame === 3) {
-                    damage = (isBluntMelee ? baseWpnDmg * 1.6 : 22) * p1.damageDealtModifier;
-                    shake = 10;
-                    kbX = p1FacingDir * 230;
-                    stunTicks = GameConstants.HitstunTicksLight;
-                    text = isBluntMelee ? `¡GOLPE ${wpn.name.toUpperCase()}! -${Math.round(damage)}` : `¡PATADA! -${Math.round(damage)}`;
-                    textColor = isBluntMelee ? (wpn.color || '#ea580c') : '#ea580c';
-                    addSparks(bot.x, bot.y, '#ea580c', 20);
-                    addSparks(bot.x, bot.y, '#ffffff', 14);
+                  if (p1.equippedWeapon === WeaponType.ShockBaton) {
+                    sounds.playHit();
+                    addSparks(bot.x, bot.y, '#06b6d4', 20);
+                  } else if (p1.equippedWeapon === WeaponType.Whip) {
+                    sounds.playSwordSwing();
                   } else {
-                    damage = (isBluntMelee ? baseWpnDmg * 2.3 : 32) * p1.damageDealtModifier;
-                    shake = 15;
-                    kbX = p1FacingDir * 260;
-                    kbY = -410;
-                    if (bot.id === 2 && gameMode === 'local1v1') {
-                      s.p2Controller.vy = -410;
-                    }
-                    causedKnockdown = true;
-                    stunTicks = GameConstants.HitstunTicksStrong;
-                    text = isBluntMelee ? `¡REMATE ${wpn.name.toUpperCase()}! -${Math.round(damage)}` : `¡GANCHO! -${Math.round(damage)}`;
-                    textColor = '#ef4444';
-                    sounds.playHeavySmash();
-                    addSparks(bot.x, bot.y - 12, '#ef4444', 28);
-                    addSparks(bot.x, bot.y - 12, '#f97316', 22);
-                    addSparks(bot.x, bot.y - 12, '#fde047', 16);
+                    sounds.playHit();
                   }
-                } else {
-                  if (p1.meleeComboStep === 0) {
-                    damage = (isBluntMelee ? baseWpnDmg : 12) * p1.damageDealtModifier;
-                    shake = 5;
-                    kbX = p1FacingDir * 110;
-                    stunTicks = GameConstants.HitstunTicksLight;
-                    text = isBluntMelee ? `¡${wpn.name.toUpperCase()}! -${Math.round(damage)}` : `¡PUÑETAZO! -${Math.round(damage)}`;
-                    textColor = isBluntMelee ? (wpn.color || '#38bdf8') : (isSantaP1 ? '#ef4444' : '#38bdf8');
-                    addSparks(bot.x, bot.y, textColor, 14);
-                  } else if (p1.meleeComboStep === 1) {
-                    damage = (isBluntMelee ? baseWpnDmg * 1.45 : 18) * p1.damageDealtModifier;
-                    shake = 8;
-                    kbX = p1FacingDir * 200;
-                    stunTicks = GameConstants.HitstunTicksLight;
-                    text = isBluntMelee ? `¡GOLPE ${wpn.name.toUpperCase()}! -${Math.round(damage)}` : `¡PATADA! -${Math.round(damage)}`;
-                    textColor = isBluntMelee ? (wpn.color || '#f59e0b') : '#f59e0b';
-                    addSparks(bot.x, bot.y, '#f59e0b', 18);
-                    addSparks(bot.x, bot.y, '#ffffff', 12);
+
+                  let damage = 12;
+                  let shake = 5;
+                  let kbX = p1FacingDir * 110;
+                  let kbY: number | undefined = undefined;
+                  let causedKnockdown = false;
+                  let stunTicks = GameConstants.HitstunTicksLight;
+                  let text = '¡PUÑETAZO!';
+                  let textColor = '#38bdf8';
+
+                  if (isGymratP1) {
+                    // Mecánica exclusiva de Gymrat: Fuerza bruta contundente (Frame 2: puño, Frame 4: patada, Frame 5: gancho)
+                    if (p1.meleeAnimFrame === 1) {
+                      damage = (isBluntMelee ? baseWpnDmg * 1.25 : 16) * p1.damageDealtModifier;
+                      shake = 7;
+                      kbX = p1FacingDir * 150;
+                      stunTicks = GameConstants.HitstunTicksLight;
+                      text = isBluntMelee ? `¡${wpn.name.toUpperCase()}! -${Math.round(damage)}` : `¡PUÑETAZO! -${Math.round(damage)}`;
+                      textColor = isBluntMelee ? (wpn.color || '#f97316') : '#f97316';
+                      addSparks(bot.x, bot.y, '#f97316', 16);
+                      addSparks(bot.x, bot.y, '#fde047', 10);
+                    } else if (p1.meleeAnimFrame === 3) {
+                      damage = (isBluntMelee ? baseWpnDmg * 1.6 : 22) * p1.damageDealtModifier;
+                      shake = 10;
+                      kbX = p1FacingDir * 230;
+                      stunTicks = GameConstants.HitstunTicksLight;
+                      text = isBluntMelee ? `¡GOLPE ${wpn.name.toUpperCase()}! -${Math.round(damage)}` : `¡PATADA! -${Math.round(damage)}`;
+                      textColor = isBluntMelee ? (wpn.color || '#ea580c') : '#ea580c';
+                      addSparks(bot.x, bot.y, '#ea580c', 20);
+                      addSparks(bot.x, bot.y, '#ffffff', 14);
+                    } else {
+                      damage = (isBluntMelee ? baseWpnDmg * 2.3 : 32) * p1.damageDealtModifier;
+                      shake = 15;
+                      kbX = p1FacingDir * 260;
+                      kbY = -410;
+                      if (bot.id === 2 && gameMode === 'local1v1') {
+                        s.p2Controller.vy = -410;
+                      }
+                      causedKnockdown = true;
+                      stunTicks = GameConstants.HitstunTicksStrong;
+                      text = isBluntMelee ? `¡REMATE ${wpn.name.toUpperCase()}! -${Math.round(damage)}` : `¡GANCHO! -${Math.round(damage)}`;
+                      textColor = '#ef4444';
+                      sounds.playHeavySmash();
+                      addSparks(bot.x, bot.y - 12, '#ef4444', 28);
+                      addSparks(bot.x, bot.y - 12, '#f97316', 22);
+                      addSparks(bot.x, bot.y - 12, '#fde047', 16);
+                    }
                   } else {
-                    damage = (isBluntMelee ? baseWpnDmg * 2.2 : 28) * p1.damageDealtModifier;
-                    shake = 14;
-                    kbX = p1FacingDir * 240;
-                    kbY = -390;
-                    if (bot.id === 2 && gameMode === 'local1v1') {
-                      s.p2Controller.vy = -390;
+                    if (p1.meleeComboStep === 0) {
+                      damage = (isBluntMelee ? baseWpnDmg : 12) * p1.damageDealtModifier;
+                      shake = 5;
+                      kbX = p1FacingDir * 110;
+                      stunTicks = GameConstants.HitstunTicksLight;
+                      text = isBluntMelee ? `¡${wpn.name.toUpperCase()}! -${Math.round(damage)}` : `¡PUÑETAZO! -${Math.round(damage)}`;
+                      textColor = isBluntMelee ? (wpn.color || '#38bdf8') : (isSantaP1 ? '#ef4444' : '#38bdf8');
+                      addSparks(bot.x, bot.y, textColor, 14);
+                    } else if (p1.meleeComboStep === 1) {
+                      damage = (isBluntMelee ? baseWpnDmg * 1.45 : 18) * p1.damageDealtModifier;
+                      shake = 8;
+                      kbX = p1FacingDir * 200;
+                      stunTicks = GameConstants.HitstunTicksLight;
+                      text = isBluntMelee ? `¡GOLPE ${wpn.name.toUpperCase()}! -${Math.round(damage)}` : `¡PATADA! -${Math.round(damage)}`;
+                      textColor = isBluntMelee ? (wpn.color || '#f59e0b') : '#f59e0b';
+                      addSparks(bot.x, bot.y, '#f59e0b', 18);
+                      addSparks(bot.x, bot.y, '#ffffff', 12);
+                    } else {
+                      damage = (isBluntMelee ? baseWpnDmg * 2.2 : 28) * p1.damageDealtModifier;
+                      shake = 14;
+                      kbX = p1FacingDir * 240;
+                      kbY = -390;
+                      if (bot.id === 2 && gameMode === 'local1v1') {
+                        s.p2Controller.vy = -390;
+                      }
+                      causedKnockdown = true;
+                      stunTicks = GameConstants.HitstunTicksStrong;
+                      text = isBluntMelee ? `¡REMATE ${wpn.name.toUpperCase()}! -${Math.round(damage)}` : `¡UPPERCUT! -${Math.round(damage)}`;
+                      textColor = '#ef4444';
+                      sounds.playHeavySmash();
+                      addSparks(bot.x, bot.y - 12, '#ef4444', 26);
+                      addSparks(bot.x, bot.y - 12, '#fde047', 20);
+                      addSparks(bot.x, bot.y - 12, '#ffffff', 16);
                     }
-                    causedKnockdown = true;
-                    stunTicks = GameConstants.HitstunTicksStrong;
-                    text = isBluntMelee ? `¡REMATE ${wpn.name.toUpperCase()}! -${Math.round(damage)}` : `¡UPPERCUT! -${Math.round(damage)}`;
-                    textColor = '#ef4444';
-                    sounds.playHeavySmash();
-                    addSparks(bot.x, bot.y - 12, '#ef4444', 26);
-                    addSparks(bot.x, bot.y - 12, '#fde047', 20);
-                    addSparks(bot.x, bot.y - 12, '#ffffff', 16);
                   }
-                }
 
-                const hitRes = CombatSystem.applyHit(bot, {
-                  damage,
-                  kbX,
-                  kbY,
-                  stunTicks,
-                  causedKnockdown,
-                  attacker: p1,
-                  weaponType: p1.equippedWeapon || WeaponType.Fists,
-                  screenShake: shake,
-                });
-                metricsRef.current.recordHit({
-                  attackerId: p1.id,
-                  victimId: bot.id,
-                  damage: hitRes.finalDamage,
-                  isProjectile: false,
-                  isMelee: true,
-                  causedKnockdown: hitRes.causedKnockdown,
-                  causedDeath: hitRes.isDead,
-                  weaponLabel: formatWeaponKillLabel(p1.equippedWeapon || WeaponType.Fists),
-                });
-                s.screenShake = hitRes.screenShake;
-                s.hitStopTicks = hitRes.hitStop;
-                if (gameMode === 'practice' && tutorialStepRef.current === 3) {
-                  setTutorialStep(4);
-                  tutorialInputProgressRef.current.hasMeleeHit = true;
-                }
-                if (gameMode === 'local1v1') {
-                  s.p2Controller.setPosition(bot.x, bot.y);
-                  s.p2Controller.vx = bot.velocityX;
-                  s.p2Controller.vy = bot.velocityY;
-                }
-                addBloodParticles(bot.x, bot.y, p1FacingDir, hitRes.finalDamage);
+                  const hitRes = CombatSystem.applyHit(bot, {
+                    damage,
+                    kbX,
+                    kbY,
+                    stunTicks,
+                    causedKnockdown,
+                    attacker: p1,
+                    weaponType: p1.equippedWeapon || WeaponType.Fists,
+                    screenShake: shake,
+                  });
+                  metricsRef.current.recordHit({
+                    attackerId: p1.id,
+                    victimId: bot.id,
+                    damage: hitRes.finalDamage,
+                    isProjectile: false,
+                    isMelee: true,
+                    causedKnockdown: hitRes.causedKnockdown,
+                    causedDeath: hitRes.isDead,
+                    weaponLabel: formatWeaponKillLabel(p1.equippedWeapon || WeaponType.Fists),
+                  });
+                  s.screenShake = hitRes.screenShake;
+                  s.hitStopTicks = hitRes.hitStop;
+                  if (gameMode === 'practice' && tutorialStepRef.current === 3) {
+                    setTutorialStep(4);
+                    tutorialInputProgressRef.current.hasMeleeHit = true;
+                  }
+                  if (gameMode === 'local1v1') {
+                    s.p2Controller.setPosition(bot.x, bot.y);
+                    s.p2Controller.vx = bot.velocityX;
+                    s.p2Controller.vy = bot.velocityY;
+                  }
+                  addBloodParticles(bot.x, bot.y, p1FacingDir, hitRes.finalDamage);
 
-                s.floatingTexts.push({
-                  id: s.nextEntityId++,
-                  text,
-                  x: bot.x,
-                  y: bot.y - 32,
-                  color: textColor,
-                  life: 35,
-                });
+                  s.floatingTexts.push({
+                    id: s.nextEntityId++,
+                    text,
+                    x: bot.x,
+                    y: bot.y - 32,
+                    color: textColor,
+                    life: 35,
+                  });
+                }
               }
+
+              // Daño e interacción con cajas destructibles
+              s.crates.forEach((c) => {
+                if (Math.hypot(p1.x + p1FacingDir * 26 - (c.x + c.w / 2), p1.y - (c.y + c.h / 2)) < 44) {
+                  const cDmg = p1.meleeComboStep === 2 ? 30 : p1.meleeComboStep === 1 ? 20 : 12;
+                  c.health -= cDmg;
+                  c.vx = p1FacingDir * 280;
+                  sounds.playHit();
+                  addSparks(c.x + 16, c.y + 16, '#d97706', 10);
+                }
+              });
+
+              // Daño en barriles explosivos
+              s.barrels.forEach((b) => {
+                if (Math.hypot(p1.x + p1FacingDir * 26 - (b.x + b.w / 2), p1.y - (b.y + b.h / 2)) < 44) {
+                  const bDmg = p1.meleeComboStep === 2 ? 25 : p1.meleeComboStep === 1 ? 16 : 10;
+                  b.health -= bDmg;
+                  b.vx = p1FacingDir * 320;
+                  sounds.playHit();
+                  addSparks(b.x + 12, b.y + 16, '#ef4444', 10);
+                }
+              });
             }
-
-            // Daño e interacción con cajas destructibles
-            s.crates.forEach((c) => {
-              if (Math.hypot(p1.x + p1FacingDir * 26 - (c.x + c.w / 2), p1.y - (c.y + c.h / 2)) < 44) {
-                const cDmg = p1.meleeComboStep === 2 ? 30 : p1.meleeComboStep === 1 ? 20 : 12;
-                c.health -= cDmg;
-                c.vx = p1FacingDir * 280;
-                sounds.playHit();
-                addSparks(c.x + 16, c.y + 16, '#d97706', 10);
-              }
-            });
-
-            // Daño en barriles explosivos
-            s.barrels.forEach((b) => {
-              if (Math.hypot(p1.x + p1FacingDir * 26 - (b.x + b.w / 2), p1.y - (b.y + b.h / 2)) < 44) {
-                const bDmg = p1.meleeComboStep === 2 ? 25 : p1.meleeComboStep === 1 ? 16 : 10;
-                b.health -= bDmg;
-                b.vx = p1FacingDir * 320;
-                sounds.playHit();
-                addSparks(b.x + 12, b.y + 16, '#ef4444', 10);
-              }
-            });
           }
         }
 
@@ -7150,6 +7300,16 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
             s.p2Controller.update(1 / 60, p2Input, s.platforms);
 
+            const isP2NinjaIdentityNow = isNinjaFighterIdentity(
+              (s.botFaction === BotFaction.Santa || bot.name.toUpperCase().includes('SANTA'))
+                ? 'santaclo_'
+                : (s.botFaction === BotFaction.Gymrat || bot.name.toUpperCase().includes('GYMRAT'))
+                ? 'gymrat_'
+                : 'ninja_',
+              bot.faction ?? s.botFaction,
+              bot.name
+            );
+
             const isP2NinjaOneHandStep =
               bot.isOneHandAttacking &&
               ((bot.equippedWeapon === WeaponType.Machete &&
@@ -7170,18 +7330,16 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 (bot.equippedWeapon === WeaponType.CueStick &&
                   (bot.oneHandAnimFrame || 0) === 1 &&
                   !!(s.ninjaCueStickAttackSheet && s.ninjaCueStickAttackSheet.complete && s.ninjaCueStickAttackSheet.naturalWidth > 0))) &&
-              isNinjaFighterIdentity(
-                (s.botFaction === BotFaction.Santa || bot.name.toUpperCase().includes('SANTA'))
-                  ? 'santaclo_'
-                  : (s.botFaction === BotFaction.Gymrat || bot.name.toUpperCase().includes('GYMRAT'))
-                  ? 'gymrat_'
-                  : 'ninja_',
-                bot.faction ?? s.botFaction,
-                bot.name
-              );
+              isP2NinjaIdentityNow;
+
+            const isP2NinjaUnarmedStep =
+              bot.isMeleeComboAttacking &&
+              isP2NinjaIdentityNow &&
+              (bot.meleeAnimFrame >= 1 && bot.meleeAnimFrame <= 3) &&
+              !!(s.ninjaUnarmedAttackSheet && s.ninjaUnarmedAttackSheet.complete && s.ninjaUnarmedAttackSheet.naturalWidth > 0);
 
             if (bot.isMeleeComboAttacking || bot.isOneHandAttacking || bot.isTwoHandAttacking || bot.isSwordAttacking || bot.isThrowing) {
-              if (!isP2NinjaOneHandStep) {
+              if (!isP2NinjaOneHandStep && !isP2NinjaUnarmedStep) {
                 s.p2Controller.vx = 0;
                 bot.velocityX = 0;
               }
@@ -7192,7 +7350,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             bot.x = s.p2Controller.x;
             bot.y = s.p2Controller.y;
             bot.velocityX =
-              isP2NinjaOneHandStep
+              isP2NinjaOneHandStep || isP2NinjaUnarmedStep
                 ? s.p2Controller.vx
                 : (bot.isMeleeComboAttacking || bot.isOneHandAttacking || bot.isTwoHandAttacking || bot.isSwordAttacking || bot.isThrowing)
                 ? 0
@@ -7566,8 +7724,42 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 }
               }
             } else {
-              // Combo Melee desarmado J2 (3 golpes idénticos al protagonista)
-              if (bot.isMeleeComboAttacking) {
+              // Combo Melee desarmado J2 (Ninja usa arremetida acrobática de 5 frames; otros personajes conservan su combo de 3 golpes)
+              const p2UnarmedSpec = resolveNinjaUnarmedAnimSpec({
+                charPrefix:
+                  (s.botFaction === BotFaction.Santa || bot.name.toUpperCase().includes('SANTA'))
+                    ? 'santaclo_'
+                    : (s.botFaction === BotFaction.Gymrat || bot.name.toUpperCase().includes('GYMRAT'))
+                    ? 'gymrat_'
+                    : 'ninja_',
+                faction: bot.faction ?? s.botFaction,
+                fighterName: bot.name,
+                hasUnarmedSheetLoaded: !!(s.ninjaUnarmedAttackSheet && s.ninjaUnarmedAttackSheet.complete && s.ninjaUnarmedAttackSheet.naturalWidth > 0),
+              });
+
+              if (p2UnarmedSpec.isUniqueUnarmed) {
+                if (bot.isMeleeComboAttacking) {
+                  if (bot.meleeAnimFrame >= 4) {
+                    bot.comboBuffered = true;
+                  }
+                } else {
+                  bot.isMeleeComboAttacking = true;
+                  bot.meleeComboStep = 0;
+                  bot.comboStep = 0;
+                  bot.meleeAnimFrame = 0;
+                  bot.meleeAnimTimer = 0;
+                  bot.meleeHasHit = false;
+                  bot.comboBuffered = false;
+                  bot.comboWindowTicks = 0;
+
+                  bot.velocityX = 0;
+                  s.p2Controller.vx = 0;
+                  s.p2Controller.state = ControllerState.Idle;
+                  PlayerFSM.tryTransition(bot, PlayerFSMState.MeleeAttack);
+
+                  sounds.playNinjaUnarmedRush();
+                }
+              } else if (bot.isMeleeComboAttacking) {
                 if (bot.meleeComboStep < 2) {
                   bot.comboBuffered = true;
                   bot.comboWindowTicks = 34;
@@ -8554,27 +8746,118 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           }
 
           if (bot.isMeleeComboAttacking) {
-            bot.velocityX = 0;
-            s.p2Controller.vx = 0;
+            const p2UnarmedSpec = resolveNinjaUnarmedAnimSpec({
+              charPrefix:
+                (s.botFaction === BotFaction.Santa || bot.name.toUpperCase().includes('SANTA'))
+                  ? 'santaclo_'
+                  : (s.botFaction === BotFaction.Gymrat || bot.name.toUpperCase().includes('GYMRAT'))
+                  ? 'gymrat_'
+                  : 'ninja_',
+              faction: bot.faction ?? s.botFaction,
+              fighterName: bot.name,
+              hasUnarmedSheetLoaded: !!(s.ninjaUnarmedAttackSheet && s.ninjaUnarmedAttackSheet.complete && s.ninjaUnarmedAttackSheet.naturalWidth > 0),
+            });
+
+            if (!p2UnarmedSpec.isUniqueUnarmed || bot.meleeAnimFrame < 1 || bot.meleeAnimFrame > 3) {
+              bot.velocityX = 0;
+              s.p2Controller.vx = 0;
+            }
             s.p2Controller.state = ControllerState.Idle;
             bot.fsm = PlayerFSMState.MeleeAttack;
 
-            bot.meleeAnimTimer++;
-            if (bot.meleeAnimTimer >= 3) {
-              bot.meleeAnimTimer = 0;
-              bot.meleeAnimFrame++;
-
-              if (bot.comboBuffered && bot.meleeAnimFrame >= 4 && bot.meleeComboStep < 2) {
-                bot.meleeComboStep++;
-                bot.comboStep = bot.meleeComboStep;
-                bot.meleeAnimFrame = 0;
+            if (p2UnarmedSpec.isUniqueUnarmed) {
+              bot.meleeAnimTimer++;
+              const ticksPerFrame = getFrameDuration(p2UnarmedSpec.metaKey, bot.meleeAnimFrame, 3);
+              if (bot.meleeAnimTimer >= ticksPerFrame) {
                 bot.meleeAnimTimer = 0;
-                bot.meleeHasHit = false;
-                bot.comboBuffered = false;
-                bot.comboWindowTicks = 34;
-                sounds.playPunch();
-              } else if (bot.meleeAnimFrame >= 6) {
-                if (bot.comboBuffered && bot.meleeComboStep < 2) {
+                bot.meleeAnimFrame++;
+
+                const dashVx = computeNinjaUnarmedDashVelocity(bot.meleeAnimFrame, bot.facingRight);
+                s.p2Controller.vx = dashVx;
+                bot.velocityX = dashVx;
+
+                const dir = bot.facingRight ? 1 : -1;
+                if (bot.meleeAnimFrame === 1) {
+                  bot.meleeHasHit = false;
+                  addSparks(bot.x + dir * 28, bot.y - 6, '#fb923c', 6);
+                } else if (bot.meleeAnimFrame === 2) {
+                  bot.meleeHasHit = false;
+                  addSparks(bot.x + dir * 36, bot.y - 10, '#fff7ed', 8);
+                  addSparks(bot.x + dir * 40, bot.y - 8, '#fb923c', 10);
+                } else if (bot.meleeAnimFrame === 4) {
+                  addSparks(bot.x + dir * 10, bot.y + 30, '#fb923c', 6);
+                  addSparks(bot.x - dir * 8, bot.y + 30, '#94a3b8', 6);
+                }
+
+                if (bot.meleeAnimFrame >= p2UnarmedSpec.totalFrames) {
+                  if (bot.comboBuffered) {
+                    bot.meleeAnimFrame = 0;
+                    bot.meleeAnimTimer = 0;
+                    bot.meleeHasHit = false;
+                    bot.comboBuffered = false;
+                    s.p2Controller.vx = 0;
+                    bot.velocityX = 0;
+                    sounds.playNinjaUnarmedRush();
+                  } else {
+                    bot.isMeleeComboAttacking = false;
+                    bot.meleeAnimFrame = 0;
+                    bot.meleeComboStep = 0;
+                    bot.comboStep = 0;
+                    bot.comboBuffered = false;
+                    bot.comboWindowTicks = 0;
+                    bot.fsm = PlayerFSMState.Idle;
+                    s.p2Controller.vx = 0;
+                    bot.velocityX = 0;
+                  }
+                }
+              }
+
+              if (!bot.meleeHasHit && (bot.meleeAnimFrame === 1 || bot.meleeAnimFrame === 2)) {
+                bot.meleeHasHit = true;
+                const hitProfile = getNinjaUnarmedHitProfile(bot.meleeAnimFrame);
+                resolveMeleeHits(s, bot, {
+                  reachX: hitProfile.reachX,
+                  reachY: hitProfile.reachY,
+                  baseDamage: hitProfile.baseDamage,
+                  kbX: hitProfile.kbX,
+                  kbY: hitProfile.kbY,
+                  stunTicks: hitProfile.stunTicks,
+                  hitStop: hitProfile.hitStop,
+                  screenShake: hitProfile.screenShake,
+                  causedKnockdown: hitProfile.causedKnockdown,
+                  guardBreak: hitProfile.guardBreak,
+                  floatingTextPrefix: hitProfile.prefix,
+                });
+                addSparks(bot.x + p2FacingDir * (hitProfile.reachX * 0.55), bot.y - 6, hitProfile.sparkColor, 12);
+                if (bot.meleeAnimFrame === 2) {
+                  addSparks(bot.x + p2FacingDir * (hitProfile.reachX * 0.6), bot.y - 8, '#fb923c', 10);
+                }
+
+                s.crates.forEach((c) => {
+                  if (Math.hypot(bot.x + p2FacingDir * 28 - (c.x + c.w / 2), bot.y - (c.y + c.h / 2)) < 48) {
+                    c.health -= bot.meleeAnimFrame === 2 ? 24 : 14;
+                    c.vx = p2FacingDir * 290;
+                    sounds.playHit();
+                    addSparks(c.x + 16, c.y + 16, '#fb923c', 10);
+                  }
+                });
+
+                s.barrels.forEach((b) => {
+                  if (Math.hypot(bot.x + p2FacingDir * 28 - (b.x + b.w / 2), bot.y - (b.y + b.h / 2)) < 48) {
+                    b.health -= bot.meleeAnimFrame === 2 ? 22 : 12;
+                    b.vx = p2FacingDir * 330;
+                    sounds.playHit();
+                    addSparks(b.x + 12, b.y + 16, '#ef4444', 10);
+                  }
+                });
+              }
+            } else {
+              bot.meleeAnimTimer++;
+              if (bot.meleeAnimTimer >= 3) {
+                bot.meleeAnimTimer = 0;
+                bot.meleeAnimFrame++;
+
+                if (bot.comboBuffered && bot.meleeAnimFrame >= 4 && bot.meleeComboStep < 2) {
                   bot.meleeComboStep++;
                   bot.comboStep = bot.meleeComboStep;
                   bot.meleeAnimFrame = 0;
@@ -8583,81 +8866,92 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   bot.comboBuffered = false;
                   bot.comboWindowTicks = 34;
                   sounds.playPunch();
-                } else {
-                  bot.isMeleeComboAttacking = false;
-                  bot.meleeAnimFrame = 0;
-                  bot.fsm = PlayerFSMState.Idle;
-
-                  if (bot.meleeComboStep >= 2) {
-                    bot.comboStep = 0;
-                    bot.comboWindowTicks = 0;
-                    bot.meleeComboStep = 0;
+                } else if (bot.meleeAnimFrame >= 6) {
+                  if (bot.comboBuffered && bot.meleeComboStep < 2) {
+                    bot.meleeComboStep++;
+                    bot.comboStep = bot.meleeComboStep;
+                    bot.meleeAnimFrame = 0;
+                    bot.meleeAnimTimer = 0;
+                    bot.meleeHasHit = false;
+                    bot.comboBuffered = false;
+                    bot.comboWindowTicks = 34;
+                    sounds.playPunch();
                   } else {
-                    bot.comboStep = bot.meleeComboStep + 1;
-                    bot.comboWindowTicks = 24;
+                    bot.isMeleeComboAttacking = false;
+                    bot.meleeAnimFrame = 0;
+                    bot.fsm = PlayerFSMState.Idle;
+
+                    if (bot.meleeComboStep >= 2) {
+                      bot.comboStep = 0;
+                      bot.comboWindowTicks = 0;
+                      bot.meleeComboStep = 0;
+                    } else {
+                      bot.comboStep = bot.meleeComboStep + 1;
+                      bot.comboWindowTicks = 24;
+                    }
                   }
                 }
               }
-            }
 
-            if (!bot.meleeHasHit && bot.meleeAnimFrame >= 2 && bot.meleeAnimFrame <= 3) {
-              bot.meleeHasHit = true;
-              const hitReach = 50;
+              if (!bot.meleeHasHit && bot.meleeAnimFrame >= 2 && bot.meleeAnimFrame <= 3) {
+                bot.meleeHasHit = true;
+                const hitReach = 50;
 
-              if (bot.meleeComboStep === 0) {
-                resolveMeleeHits(s, bot, {
-                  reachX: hitReach,
-                  reachY: 32,
-                  baseDamage: 12,
-                  kbX: 110,
-                  stunTicks: GameConstants.HitstunTicksLight,
-                  screenShake: 5,
-                  floatingTextPrefix: '¡PUÑETAZO J2! ',
+                if (bot.meleeComboStep === 0) {
+                  resolveMeleeHits(s, bot, {
+                    reachX: hitReach,
+                    reachY: 32,
+                    baseDamage: 12,
+                    kbX: 110,
+                    stunTicks: GameConstants.HitstunTicksLight,
+                    screenShake: 5,
+                    floatingTextPrefix: '¡PUÑETAZO J2! ',
+                  });
+                } else if (bot.meleeComboStep === 1) {
+                  resolveMeleeHits(s, bot, {
+                    reachX: hitReach,
+                    reachY: 32,
+                    baseDamage: 18,
+                    kbX: 200,
+                    stunTicks: GameConstants.HitstunTicksLight,
+                    screenShake: 8,
+                    floatingTextPrefix: '¡PATADA J2! ',
+                  });
+                } else {
+                  resolveMeleeHits(s, bot, {
+                    reachX: hitReach,
+                    reachY: 32,
+                    baseDamage: 28,
+                    kbX: 240,
+                    kbY: -390,
+                    causedKnockdown: true,
+                    stunTicks: GameConstants.HitstunTicksStrong,
+                    screenShake: 14,
+                    floatingTextPrefix: '¡UPPERCUT J2! ',
+                  });
+                  sounds.playHeavySmash();
+                }
+
+                s.crates.forEach((c) => {
+                  if (Math.hypot(bot.x + p2FacingDir * 26 - (c.x + c.w / 2), bot.y - (c.y + c.h / 2)) < 44) {
+                    const cDmg = bot.meleeComboStep === 2 ? 30 : bot.meleeComboStep === 1 ? 20 : 12;
+                    c.health -= cDmg;
+                    c.vx = p2FacingDir * 280;
+                    sounds.playHit();
+                    addSparks(c.x + 16, c.y + 16, '#d97706', 10);
+                  }
                 });
-              } else if (bot.meleeComboStep === 1) {
-                resolveMeleeHits(s, bot, {
-                  reachX: hitReach,
-                  reachY: 32,
-                  baseDamage: 18,
-                  kbX: 200,
-                  stunTicks: GameConstants.HitstunTicksLight,
-                  screenShake: 8,
-                  floatingTextPrefix: '¡PATADA J2! ',
+
+                s.barrels.forEach((b) => {
+                  if (Math.hypot(bot.x + p2FacingDir * 26 - (b.x + b.w / 2), bot.y - (b.y + b.h / 2)) < 44) {
+                    const bDmg = bot.meleeComboStep === 2 ? 25 : bot.meleeComboStep === 1 ? 16 : 10;
+                    b.health -= bDmg;
+                    b.vx = p2FacingDir * 320;
+                    sounds.playHit();
+                    addSparks(b.x + 12, b.y + 16, '#ef4444', 10);
+                  }
                 });
-              } else {
-                resolveMeleeHits(s, bot, {
-                  reachX: hitReach,
-                  reachY: 32,
-                  baseDamage: 28,
-                  kbX: 240,
-                  kbY: -390,
-                  causedKnockdown: true,
-                  stunTicks: GameConstants.HitstunTicksStrong,
-                  screenShake: 14,
-                  floatingTextPrefix: '¡UPPERCUT J2! ',
-                });
-                sounds.playHeavySmash();
               }
-
-              s.crates.forEach((c) => {
-                if (Math.hypot(bot.x + p2FacingDir * 26 - (c.x + c.w / 2), bot.y - (c.y + c.h / 2)) < 44) {
-                  const cDmg = bot.meleeComboStep === 2 ? 30 : bot.meleeComboStep === 1 ? 20 : 12;
-                  c.health -= cDmg;
-                  c.vx = p2FacingDir * 280;
-                  sounds.playHit();
-                  addSparks(c.x + 16, c.y + 16, '#d97706', 10);
-                }
-              });
-
-              s.barrels.forEach((b) => {
-                if (Math.hypot(bot.x + p2FacingDir * 26 - (b.x + b.w / 2), bot.y - (b.y + b.h / 2)) < 44) {
-                  const bDmg = bot.meleeComboStep === 2 ? 25 : bot.meleeComboStep === 1 ? 16 : 10;
-                  b.health -= bDmg;
-                  b.vx = p2FacingDir * 320;
-                  sounds.playHit();
-                  addSparks(b.x + 12, b.y + 16, '#ef4444', 10);
-                }
-              });
             }
           }
 
@@ -12686,11 +12980,25 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           }
         } else if (
           p.isMeleeComboAttacking &&
-          activeMeleeSheet &&
-          activeMeleeSheet.complete &&
-          activeMeleeSheet.naturalWidth > 0
+          ((s.ninjaUnarmedAttackSheet &&
+            s.ninjaUnarmedAttackSheet.complete &&
+            s.ninjaUnarmedAttackSheet.naturalWidth > 0 &&
+            isNinjaFighterIdentity(charPrefix, p.faction ?? (isP1 ? playerFaction : isP2Human ? botFaction : p.faction), p.name)) ||
+            (activeMeleeSheet &&
+              activeMeleeSheet.complete &&
+              activeMeleeSheet.naturalWidth > 0))
         ) {
-          if (isGymratFighter) {
+          const unarmedAnimSpec = resolveNinjaUnarmedAnimSpec({
+            charPrefix,
+            faction: p.faction ?? (isP1 ? playerFaction : isP2Human ? botFaction : p.faction),
+            fighterName: p.name,
+            hasUnarmedSheetLoaded: !!(s.ninjaUnarmedAttackSheet && s.ninjaUnarmedAttackSheet.complete && s.ninjaUnarmedAttackSheet.naturalWidth > 0),
+            fallbackCols: cfg?.meleeCols || 6,
+            fallbackRows: cfg?.meleeRows || 3,
+            fallbackTotalFrames: cfg?.meleeTotalFramesPerRow || 6,
+          });
+
+          if (isGymratFighter && activeMeleeSheet) {
             const totalFrames = 6;
             const safeFrame = Math.max(0, Math.min(5, p.meleeAnimFrame));
             drawSheetFrame(ctx, activeMeleeSheet, 'gymrat_melee', safeFrame, totalFrames, 1, drawX, drawY, charW, charH);
@@ -12757,7 +13065,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 );
               }
             }
-          } else if (isSantaFighter) {
+          } else if (isSantaFighter && activeMeleeSheet) {
             // Santa Claus: Hoja de 6 frames horizontales contundentes
             const safeFrame = Math.max(0, Math.min(5, p.meleeAnimFrame));
             drawSheetFrame(ctx, activeMeleeSheet, 'santaclo_melee', safeFrame, 6, 1, drawX, drawY, charW, charH);
@@ -12791,7 +13099,65 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 );
               }
             }
-          } else {
+          } else if (unarmedAnimSpec.isUniqueUnarmed && s.ninjaUnarmedAttackSheet) {
+            const safeFrame = Math.max(0, Math.min(unarmedAnimSpec.totalFrames - 1, p.meleeAnimFrame || 0));
+            const targetDrawW = charW * unarmedAnimSpec.drawWidthRatio;
+            const targetDrawX = -targetDrawW / 2;
+
+            // Estela fantasma shinobi durante la patada voladora (Frame 1) y puño relámpago (Frame 2)
+            if (safeFrame === 1 || safeFrame === 2) {
+              ctx.save();
+              ctx.translate(safeFrame === 2 ? -13 : -10, safeFrame === 1 ? -2 : 0);
+              ctx.globalAlpha = safeFrame === 2 ? 0.3 : 0.24;
+              ctx.shadowColor = '#f97316';
+              ctx.shadowBlur = safeFrame === 2 ? 14 : 10;
+              drawSheetFrame(
+                ctx,
+                s.ninjaUnarmedAttackSheet,
+                unarmedAnimSpec.metaKey,
+                safeFrame,
+                unarmedAnimSpec.cols,
+                unarmedAnimSpec.rows,
+                targetDrawX,
+                drawY,
+                targetDrawW,
+                charH
+              );
+              ctx.restore();
+            }
+
+            if (safeFrame === 2) {
+              ctx.save();
+              ctx.shadowColor = '#fb923c';
+              ctx.shadowBlur = 12;
+              drawSheetFrame(
+                ctx,
+                s.ninjaUnarmedAttackSheet,
+                unarmedAnimSpec.metaKey,
+                safeFrame,
+                unarmedAnimSpec.cols,
+                unarmedAnimSpec.rows,
+                targetDrawX,
+                drawY,
+                targetDrawW,
+                charH
+              );
+              ctx.restore();
+            } else {
+              drawSheetFrame(
+                ctx,
+                s.ninjaUnarmedAttackSheet,
+                unarmedAnimSpec.metaKey,
+                safeFrame,
+                unarmedAnimSpec.cols,
+                unarmedAnimSpec.rows,
+                targetDrawX,
+                drawY,
+                targetDrawW,
+                charH
+              );
+            }
+          } else if (activeMeleeSheet) {
             const meleeCols = cfg?.meleeCols || 6;
             const meleeRows = cfg?.meleeRows || 3;
             const safeRow = Math.max(0, Math.min(meleeRows - 1, p.meleeComboStep));

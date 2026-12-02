@@ -684,6 +684,12 @@ export const UNIFORM_SCALE_MAP: Record<string, UniformScaleAnchor> = {
     feetYRatio: 274 / 290,
     feetCenterXInCell: 110,
   },
+  // Katana attack: cuerpo del Ninja ~233px sobre celda 320x290 (groundY = 274), igualado a ninja_walk (256px)
+  ninja_katana_attack: {
+    scaleFactor: 256 / 233,
+    feetYRatio: 276 / 290,
+    feetCenterXInCell: 160,
+  },
 };
 
 export function getUniformScaleConfig(sheetId: string): UniformScaleAnchor | null {

@@ -843,6 +843,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     botSheetConfig: SpritesheetDef;
     weaponImages: Record<string, HTMLImageElement>;
     swordComboSheet: HTMLImageElement | null;
+    ninjaKatanaAttackSheet: HTMLImageElement | null;
     p1Faction: BotFaction;
     botFaction: BotFaction;
   } | null>(null);
@@ -2915,6 +2916,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     const swordComboSheet = new Image();
     swordComboSheet.src = '/assets/aistudio/assasin-asm_sword_triple_combo_3a606114.png';
 
+    const ninjaKatanaAttackSheet = new Image();
+    ninjaKatanaAttackSheet.src = '/assets/sprites/player/ninja_katana_attack.png';
+
     // Preload grenade sprites
     const grenadeImages = {} as Record<GrenadeType, HTMLImageElement>;
     Object.values(GRENADE_DATABASE).forEach((g) => {
@@ -3036,6 +3040,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       botSheetConfig: botCfg,
       weaponImages,
       swordComboSheet,
+      ninjaKatanaAttackSheet,
       p1Faction: effectiveP1Faction,
       botFaction: effectiveP2Faction,
     };
@@ -5726,10 +5731,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           const isGymratP1 = (playerFaction || BotFaction.Ninja) === BotFaction.Gymrat || p1.name.toUpperCase().includes('GYMRAT');
           const isSantaP1 = (playerFaction || BotFaction.Ninja) === BotFaction.Santa || p1.name.toUpperCase().includes('SANTA');
           const charPrefix = isSantaP1 ? 'santaclo_' : (isGymratP1 ? 'gymrat_' : 'ninja_');
-          const totalOneHandFrames = s.p1SheetConfig?.oneHandTotalFrames || 5;
+          const isKatanaSheet = charPrefix === 'ninja_' && p1.equippedWeapon === WeaponType.Katana;
+          const oneHandMetaKey = isKatanaSheet ? 'ninja_katana_attack' : `${charPrefix}one_hand_attack`;
+          const totalOneHandFrames = isKatanaSheet ? 5 : (s.p1SheetConfig?.oneHandTotalFrames || 5);
 
           p1.oneHandAnimTimer = (p1.oneHandAnimTimer || 0) + 1;
-          const ticksPerFrame = getFrameDuration(`${charPrefix}one_hand_attack`, p1.oneHandAnimFrame || 0, isGymratP1 ? 3 : 2);
+          const ticksPerFrame = getFrameDuration(oneHandMetaKey, p1.oneHandAnimFrame || 0, isGymratP1 ? 3 : 2);
 
           if (p1.oneHandAnimTimer >= ticksPerFrame) {
             p1.oneHandAnimTimer = 0;
@@ -7701,10 +7708,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             const botIsSanta = (s.botFaction === BotFaction.Santa) || bot.name.toUpperCase().includes('SANTA');
             const botIsGymrat = (s.botFaction === BotFaction.Gymrat) || bot.name.toUpperCase().includes('GYMRAT');
             const botCharPrefix = botIsSanta ? 'santaclo_' : (botIsGymrat ? 'gymrat_' : 'ninja_');
-            const totalBotOneHandFrames = s.botSheetConfig?.oneHandTotalFrames || 5;
+            const isBotKatanaSheet = botCharPrefix === 'ninja_' && bot.equippedWeapon === WeaponType.Katana;
+            const botOneHandMetaKey = isBotKatanaSheet ? 'ninja_katana_attack' : `${botCharPrefix}one_hand_attack`;
+            const totalBotOneHandFrames = isBotKatanaSheet ? 5 : (s.botSheetConfig?.oneHandTotalFrames || 5);
 
             bot.oneHandAnimTimer = (bot.oneHandAnimTimer || 0) + 1;
-            const ticksPerFrame = getFrameDuration(`${botCharPrefix}one_hand_attack`, bot.oneHandAnimFrame || 0, botIsGymrat ? 3 : 2);
+            const ticksPerFrame = getFrameDuration(botOneHandMetaKey, bot.oneHandAnimFrame || 0, botIsGymrat ? 3 : 2);
             if (bot.oneHandAnimTimer >= ticksPerFrame) {
               bot.oneHandAnimTimer = 0;
               bot.oneHandAnimFrame = (bot.oneHandAnimFrame || 0) + 1;
@@ -12083,89 +12092,113 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             );
           }
         } else if (p.isOneHandAttacking) {
-          const sheetToUse = (activeOneHandSheet && activeOneHandSheet.complete && activeOneHandSheet.naturalWidth > 0)
+          const isUsingKatanaSheet =
+            charPrefix === 'ninja_' &&
+            p.equippedWeapon === WeaponType.Katana &&
+            !!(s.ninjaKatanaAttackSheet && s.ninjaKatanaAttackSheet.complete && s.ninjaKatanaAttackSheet.naturalWidth > 0);
+
+          const sheetToUse = isUsingKatanaSheet
+            ? s.ninjaKatanaAttackSheet
+            : (activeOneHandSheet && activeOneHandSheet.complete && activeOneHandSheet.naturalWidth > 0)
             ? activeOneHandSheet
             : ((activeMeleeSheet && activeMeleeSheet.complete && activeMeleeSheet.naturalWidth > 0) ? activeMeleeSheet : null);
 
           if (sheetToUse) {
-            const isUsingOneHandSheet = sheetToUse === activeOneHandSheet;
-            const oneHandCols = isUsingOneHandSheet ? (cfg?.oneHandCols || 5) : (cfg?.meleeCols || 6);
-            const oneHandRows = isUsingOneHandSheet ? (cfg?.oneHandRows || 1) : (cfg?.meleeRows || 1);
-            const sheetKey = isUsingOneHandSheet ? `${charPrefix}one_hand_attack` : `${charPrefix}melee`;
+            const isUsingOneHandSheet = !isUsingKatanaSheet && sheetToUse === activeOneHandSheet;
+            const oneHandCols = isUsingKatanaSheet
+              ? 5
+              : isUsingOneHandSheet
+              ? (cfg?.oneHandCols || 5)
+              : (cfg?.meleeCols || 6);
+            const oneHandRows = isUsingKatanaSheet
+              ? 1
+              : isUsingOneHandSheet
+              ? (cfg?.oneHandRows || 1)
+              : (cfg?.meleeRows || 1);
+            const sheetKey = isUsingKatanaSheet
+              ? 'ninja_katana_attack'
+              : isUsingOneHandSheet
+              ? `${charPrefix}one_hand_attack`
+              : `${charPrefix}melee`;
             const safeCol = Math.max(0, Math.min(oneHandCols - 1, p.oneHandAnimFrame || 0));
-            drawSheetFrame(ctx, sheetToUse, sheetKey, safeCol, oneHandCols, oneHandRows, drawX, drawY, charW, charH);
+            const targetDrawW = isUsingKatanaSheet ? charW * (320 / 210) : charW;
+            const targetDrawX = -targetDrawW / 2;
+            drawSheetFrame(ctx, sheetToUse, sheetKey, safeCol, oneHandCols, oneHandRows, targetDrawX, drawY, targetDrawW, charH);
           } else if (idleImg && idleImg.complete && idleImg.naturalWidth > 0) {
             ctx.drawImage(idleImg, drawX, drawY, charW, charH);
           }
 
-          // Estela dinámica de corte/impacto rápido en frames activos (frames 1, 2, 3)
-          if ((p.oneHandAnimFrame || 0) >= 1 && (p.oneHandAnimFrame || 0) <= 3) {
-            const isBladeCut = isOneHandBladeWeapon(p.equippedWeapon);
-            const isShockWeapon = p.equippedWeapon === WeaponType.ShockBaton;
-            const trailColor = isGymratFighter
-              ? '#f97316'
-              : isBladeCut
-              ? '#38bdf8'
-              : isShockWeapon
-              ? '#60a5fa'
-              : '#f59e0b';
-            ctx.save();
-            ctx.lineWidth = isGymratFighter ? 4.2 : (isBladeCut ? 3.5 : 3.2);
-            ctx.strokeStyle = trailColor;
-            ctx.shadowColor = isGymratFighter ? '#fb923c' : trailColor;
-            ctx.shadowBlur = isShockWeapon ? 18 : 14;
-            ctx.beginPath();
-            if (p.equippedWeapon === WeaponType.Whip) {
-              ctx.lineWidth = 3.2;
-              ctx.strokeStyle = '#f59e0b';
-              ctx.shadowColor = '#fbbf24';
-              ctx.shadowBlur = 12;
-              ctx.moveTo(14, -2);
-              ctx.quadraticCurveTo(56, (p.oneHandAnimFrame || 0) === 2 ? -12 : 10, 96, 2);
-            } else if (isGymratFighter && (p.oneHandAnimFrame || 0) === 2) {
-              ctx.moveTo(14, -4);
-              ctx.lineTo(48, -4);
-            } else {
-              ctx.arc(12, -4, isBladeCut ? 40 : 36, -Math.PI * 0.35, Math.PI * 0.25, false);
-            }
-            ctx.stroke();
-            ctx.restore();
-          }
-
-          // Arma equipada en la mano con cinemática IK 2-Bone sincronizada al swing
-          const wImg = s.weaponImages[p.equippedWeapon] || null;
-          if (wImg && wImg.complete && wImg.naturalWidth > 0) {
-            const totalOneHandFrames = cfg?.oneHandTotalFrames || 5;
-            const attackProgress = Math.min(
-              1,
-              Math.max(0, (p.oneHandAnimFrame || 0) / Math.max(1, totalOneHandFrames - 1))
-            );
-            renderWeaponWithKinematics(
-              ctx,
-              wImg,
-              p.equippedWeapon,
-              fighterHandProfile,
-              {
-                fsm: p.fsm,
-                animFrame: s.worldTick,
-                velocityY: p.velocityY,
-                onGround: p.onGround,
-                isWalking: false,
-                isRunning: false,
-                isRolling: false,
-                isCrouching: p.fsm === PlayerFSMState.Crouch,
-                isUsingWeapon: true,
-                isAiming: false,
-                aimAngle: p.aimAngle || 0,
-                characterId: charId,
-                characterName: p.name,
-                attackProgress,
-              },
-              {
-                isAttacking: true,
-                hideReticle: true,
+          // Si el sprite ya incluye la Katana y la estela de corte dibujadas, omitir la estela procedural y el overlay IK
+          if (!isUsingKatanaSheet) {
+            // Estela dinámica de corte/impacto rápido en frames activos (frames 1, 2, 3)
+            if ((p.oneHandAnimFrame || 0) >= 1 && (p.oneHandAnimFrame || 0) <= 3) {
+              const isBladeCut = isOneHandBladeWeapon(p.equippedWeapon);
+              const isShockWeapon = p.equippedWeapon === WeaponType.ShockBaton;
+              const trailColor = isGymratFighter
+                ? '#f97316'
+                : isBladeCut
+                ? '#38bdf8'
+                : isShockWeapon
+                ? '#60a5fa'
+                : '#f59e0b';
+              ctx.save();
+              ctx.lineWidth = isGymratFighter ? 4.2 : (isBladeCut ? 3.5 : 3.2);
+              ctx.strokeStyle = trailColor;
+              ctx.shadowColor = isGymratFighter ? '#fb923c' : trailColor;
+              ctx.shadowBlur = isShockWeapon ? 18 : 14;
+              ctx.beginPath();
+              if (p.equippedWeapon === WeaponType.Whip) {
+                ctx.lineWidth = 3.2;
+                ctx.strokeStyle = '#f59e0b';
+                ctx.shadowColor = '#fbbf24';
+                ctx.shadowBlur = 12;
+                ctx.moveTo(14, -2);
+                ctx.quadraticCurveTo(56, (p.oneHandAnimFrame || 0) === 2 ? -12 : 10, 96, 2);
+              } else if (isGymratFighter && (p.oneHandAnimFrame || 0) === 2) {
+                ctx.moveTo(14, -4);
+                ctx.lineTo(48, -4);
+              } else {
+                ctx.arc(12, -4, isBladeCut ? 40 : 36, -Math.PI * 0.35, Math.PI * 0.25, false);
               }
-            );
+              ctx.stroke();
+              ctx.restore();
+            }
+
+            // Arma equipada en la mano con cinemática IK 2-Bone sincronizada al swing
+            const wImg = s.weaponImages[p.equippedWeapon] || null;
+            if (wImg && wImg.complete && wImg.naturalWidth > 0) {
+              const totalOneHandFrames = cfg?.oneHandTotalFrames || 5;
+              const attackProgress = Math.min(
+                1,
+                Math.max(0, (p.oneHandAnimFrame || 0) / Math.max(1, totalOneHandFrames - 1))
+              );
+              renderWeaponWithKinematics(
+                ctx,
+                wImg,
+                p.equippedWeapon,
+                fighterHandProfile,
+                {
+                  fsm: p.fsm,
+                  animFrame: s.worldTick,
+                  velocityY: p.velocityY,
+                  onGround: p.onGround,
+                  isWalking: false,
+                  isRunning: false,
+                  isRolling: false,
+                  isCrouching: p.fsm === PlayerFSMState.Crouch,
+                  isUsingWeapon: true,
+                  isAiming: false,
+                  aimAngle: p.aimAngle || 0,
+                  characterId: charId,
+                  characterName: p.name,
+                  attackProgress,
+                },
+                {
+                  isAttacking: true,
+                  hideReticle: true,
+                }
+              );
+            }
           }
         } else if (
           p.isMeleeComboAttacking &&

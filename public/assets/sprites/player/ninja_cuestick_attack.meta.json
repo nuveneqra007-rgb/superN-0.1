@@ -1,0 +1,68 @@
+{
+  "id": "ninja_cuestick_attack",
+  "image": "/assets/sprites/player/ninja_cuestick_attack.png",
+  "cols": 3,
+  "rows": 1,
+  "totalFrames": 3,
+  "width": 1620,
+  "height": 290,
+  "hitFrame": 1,
+  "frames": [
+    {
+      "index": 0,
+      "x": 61,
+      "y": 18,
+      "w": 282,
+      "h": 258,
+      "anchorX": 141,
+      "anchorY": 257,
+      "cellX": 0,
+      "cellY": 0,
+      "cellW": 540,
+      "cellH": 290,
+      "groundY": 275,
+      "centerX": 270,
+      "phase": "windup",
+      "durationTicks": 3
+    },
+    {
+      "index": 1,
+      "x": 610,
+      "y": 18,
+      "w": 377,
+      "h": 258,
+      "anchorX": 189,
+      "anchorY": 257,
+      "cellX": 540,
+      "cellY": 0,
+      "cellW": 540,
+      "cellH": 290,
+      "groundY": 275,
+      "centerX": 810,
+      "phase": "active",
+      "durationTicks": 4
+    },
+    {
+      "index": 2,
+      "x": 1155,
+      "y": 18,
+      "w": 249,
+      "h": 258,
+      "anchorX": 125,
+      "anchorY": 257,
+      "cellX": 1080,
+      "cellY": 0,
+      "cellW": 540,
+      "cellH": 290,
+      "groundY": 275,
+      "centerX": 1350,
+      "phase": "recovery",
+      "durationTicks": 3
+    }
+  ],
+  "frameDurations": [
+    3,
+    4,
+    3
+  ]
+}

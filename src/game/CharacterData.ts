@@ -708,6 +708,24 @@ export const UNIFORM_SCALE_MAP: Record<string, UniformScaleAnchor> = {
     feetYRatio: 275 / 290,
     feetCenterXInCell: 170,
   },
+  // ShockBaton attack (Ninja exclusivo): 3 frames sobre celda 500x340 (groundY = 324, escala uniforme 340/290 iguala 256px de ninja_walk sin recortar el salto)
+  ninja_shockbaton_attack: {
+    scaleFactor: 340 / 290,
+    feetYRatio: 275 / 290,
+    feetCenterXInCell: 210,
+  },
+  // Whip attack (Ninja exclusivo): 3 frames sobre celda 560x340 (groundY = 324, escala uniforme 340/290 iguala 256px de ninja_walk sin recortar el arco del látigo)
+  ninja_whip_attack: {
+    scaleFactor: 340 / 290,
+    feetYRatio: 275 / 290,
+    feetCenterXInCell: 210,
+  },
+  // CueStick attack (Ninja exclusivo): 3 frames sobre celda 540x290 (groundY = 275, altura cuerpo = 256px)
+  ninja_cuestick_attack: {
+    scaleFactor: 1,
+    feetYRatio: 275 / 290,
+    feetCenterXInCell: 180,
+  },
 };
 
 export function getUniformScaleConfig(sheetId: string): UniformScaleAnchor | null {

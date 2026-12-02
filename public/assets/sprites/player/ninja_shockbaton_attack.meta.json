@@ -1,0 +1,68 @@
+{
+  "id": "ninja_shockbaton_attack",
+  "image": "/assets/sprites/player/ninja_shockbaton_attack.png",
+  "cols": 3,
+  "rows": 1,
+  "totalFrames": 3,
+  "width": 1500,
+  "height": 340,
+  "hitFrame": 1,
+  "frames": [
+    {
+      "index": 0,
+      "x": 28,
+      "y": 31,
+      "w": 351,
+      "h": 294,
+      "anchorX": 176,
+      "anchorY": 293,
+      "cellX": 0,
+      "cellY": 0,
+      "cellW": 500,
+      "cellH": 340,
+      "groundY": 324,
+      "centerX": 250,
+      "phase": "windup",
+      "durationTicks": 3
+    },
+    {
+      "index": 1,
+      "x": 594,
+      "y": 9,
+      "w": 399,
+      "h": 316,
+      "anchorX": 200,
+      "anchorY": 315,
+      "cellX": 500,
+      "cellY": 0,
+      "cellW": 500,
+      "cellH": 340,
+      "groundY": 324,
+      "centerX": 750,
+      "phase": "active",
+      "durationTicks": 5
+    },
+    {
+      "index": 2,
+      "x": 1138,
+      "y": 69,
+      "w": 246,
+      "h": 256,
+      "anchorX": 123,
+      "anchorY": 255,
+      "cellX": 1000,
+      "cellY": 0,
+      "cellW": 500,
+      "cellH": 340,
+      "groundY": 324,
+      "centerX": 1250,
+      "phase": "recovery",
+      "durationTicks": 4
+    }
+  ],
+  "frameDurations": [
+    3,
+    5,
+    4
+  ]
+}

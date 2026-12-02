@@ -1,0 +1,68 @@
+{
+  "id": "ninja_whip_attack",
+  "image": "/assets/sprites/player/ninja_whip_attack.png",
+  "cols": 3,
+  "rows": 1,
+  "totalFrames": 3,
+  "width": 1680,
+  "height": 340,
+  "hitFrame": 1,
+  "frames": [
+    {
+      "index": 0,
+      "x": 50,
+      "y": 8,
+      "w": 331,
+      "h": 317,
+      "anchorX": 166,
+      "anchorY": 316,
+      "cellX": 0,
+      "cellY": 0,
+      "cellW": 560,
+      "cellH": 340,
+      "groundY": 324,
+      "centerX": 280,
+      "phase": "windup",
+      "durationTicks": 3
+    },
+    {
+      "index": 1,
+      "x": 607,
+      "y": 3,
+      "w": 491,
+      "h": 322,
+      "anchorX": 246,
+      "anchorY": 321,
+      "cellX": 560,
+      "cellY": 0,
+      "cellW": 560,
+      "cellH": 340,
+      "groundY": 324,
+      "centerX": 840,
+      "phase": "active",
+      "durationTicks": 4
+    },
+    {
+      "index": 2,
+      "x": 1181,
+      "y": 74,
+      "w": 281,
+      "h": 251,
+      "anchorX": 141,
+      "anchorY": 250,
+      "cellX": 1120,
+      "cellY": 0,
+      "cellW": 560,
+      "cellH": 340,
+      "groundY": 324,
+      "centerX": 1400,
+      "phase": "recovery",
+      "durationTicks": 3
+    }
+  ],
+  "frameDurations": [
+    3,
+    4,
+    3
+  ]
+}

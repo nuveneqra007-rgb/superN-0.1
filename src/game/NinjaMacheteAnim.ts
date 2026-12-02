@@ -37,10 +37,45 @@ export const NINJA_BATON_CELL_W = 420;
 export const NINJA_BATON_CELL_H = 290;
 export const NINJA_BATON_FRAME_DURATIONS = [2, 2, 4, 3] as const;
 
+export const NINJA_SHOCKBATON_SHEET_ID = 'ninja_shockbaton_attack' as const;
+export const NINJA_SHOCKBATON_SHEET_URL = '/assets/sprites/player/ninja_shockbaton_attack.png';
+export const NINJA_SHOCKBATON_COLS = 3;
+export const NINJA_SHOCKBATON_ROWS = 1;
+export const NINJA_SHOCKBATON_TOTAL_FRAMES = 3;
+export const NINJA_SHOCKBATON_HIT_FRAME = 1;
+export const NINJA_SHOCKBATON_CELL_W = 500;
+export const NINJA_SHOCKBATON_CELL_H = 340;
+export const NINJA_SHOCKBATON_BASE_CELL_H = 290;
+export const NINJA_SHOCKBATON_FRAME_DURATIONS = [3, 5, 4] as const;
+
+export const NINJA_WHIP_SHEET_ID = 'ninja_whip_attack' as const;
+export const NINJA_WHIP_SHEET_URL = '/assets/sprites/player/ninja_whip_attack.png';
+export const NINJA_WHIP_COLS = 3;
+export const NINJA_WHIP_ROWS = 1;
+export const NINJA_WHIP_TOTAL_FRAMES = 3;
+export const NINJA_WHIP_HIT_FRAME = 1;
+export const NINJA_WHIP_CELL_W = 560;
+export const NINJA_WHIP_CELL_H = 340;
+export const NINJA_WHIP_BASE_CELL_H = 290;
+export const NINJA_WHIP_FRAME_DURATIONS = [3, 4, 3] as const;
+
+export const NINJA_CUESTICK_SHEET_ID = 'ninja_cuestick_attack' as const;
+export const NINJA_CUESTICK_SHEET_URL = '/assets/sprites/player/ninja_cuestick_attack.png';
+export const NINJA_CUESTICK_COLS = 3;
+export const NINJA_CUESTICK_ROWS = 1;
+export const NINJA_CUESTICK_TOTAL_FRAMES = 3;
+export const NINJA_CUESTICK_HIT_FRAME = 1;
+export const NINJA_CUESTICK_CELL_W = 540;
+export const NINJA_CUESTICK_CELL_H = 290;
+export const NINJA_CUESTICK_FRAME_DURATIONS = [3, 4, 3] as const;
+
 export interface NinjaOneHandAnimResolution {
   isUniqueMachete: boolean;
   isUniqueKnife: boolean;
   isUniqueBaton: boolean;
+  isUniqueShockBaton: boolean;
+  isUniqueWhip: boolean;
+  isUniqueCueStick: boolean;
   isUniqueKatana: boolean;
   metaKey: string;
   cols: number;
@@ -75,6 +110,9 @@ export function resolveNinjaOneHandAnimSpec(params: {
   hasMacheteSheetLoaded: boolean;
   hasKnifeSheetLoaded?: boolean;
   hasBatonSheetLoaded?: boolean;
+  hasShockBatonSheetLoaded?: boolean;
+  hasWhipSheetLoaded?: boolean;
+  hasCueStickSheetLoaded?: boolean;
   fallbackTotalFrames?: number;
   fallbackCols?: number;
   fallbackRows?: number;
@@ -87,6 +125,9 @@ export function resolveNinjaOneHandAnimSpec(params: {
       isUniqueMachete: true,
       isUniqueKnife: false,
       isUniqueBaton: false,
+      isUniqueShockBaton: false,
+      isUniqueWhip: false,
+      isUniqueCueStick: false,
       isUniqueKatana: false,
       metaKey: NINJA_MACHETE_SHEET_ID,
       cols: NINJA_MACHETE_COLS,
@@ -105,6 +146,9 @@ export function resolveNinjaOneHandAnimSpec(params: {
       isUniqueMachete: false,
       isUniqueKnife: true,
       isUniqueBaton: false,
+      isUniqueShockBaton: false,
+      isUniqueWhip: false,
+      isUniqueCueStick: false,
       isUniqueKatana: false,
       metaKey: NINJA_KNIFE_SHEET_ID,
       cols: NINJA_KNIFE_COLS,
@@ -123,6 +167,9 @@ export function resolveNinjaOneHandAnimSpec(params: {
       isUniqueMachete: false,
       isUniqueKnife: false,
       isUniqueBaton: true,
+      isUniqueShockBaton: false,
+      isUniqueWhip: false,
+      isUniqueCueStick: false,
       isUniqueKatana: false,
       metaKey: NINJA_BATON_SHEET_ID,
       cols: NINJA_BATON_COLS,
@@ -136,11 +183,81 @@ export function resolveNinjaOneHandAnimSpec(params: {
     };
   }
 
+  if (isNinja && params.equippedWeapon === WeaponType.ShockBaton && params.hasShockBatonSheetLoaded) {
+    return {
+      isUniqueMachete: false,
+      isUniqueKnife: false,
+      isUniqueBaton: false,
+      isUniqueShockBaton: true,
+      isUniqueWhip: false,
+      isUniqueCueStick: false,
+      isUniqueKatana: false,
+      metaKey: NINJA_SHOCKBATON_SHEET_ID,
+      cols: NINJA_SHOCKBATON_COLS,
+      rows: NINJA_SHOCKBATON_ROWS,
+      totalFrames: NINJA_SHOCKBATON_TOTAL_FRAMES,
+      hitFrame: NINJA_SHOCKBATON_HIT_FRAME,
+      drawWidthRatio:
+        (NINJA_SHOCKBATON_CELL_W / NINJA_MACHETE_BASE_WALK_CELL_W) *
+        (NINJA_SHOCKBATON_BASE_CELL_H / NINJA_SHOCKBATON_CELL_H),
+      skipProceduralOverlay: true,
+      lungeVelocityX: 235,
+      emberTrailEnabled: true,
+    };
+  }
+
+  if (isNinja && params.equippedWeapon === WeaponType.Whip && params.hasWhipSheetLoaded) {
+    return {
+      isUniqueMachete: false,
+      isUniqueKnife: false,
+      isUniqueBaton: false,
+      isUniqueShockBaton: false,
+      isUniqueWhip: true,
+      isUniqueCueStick: false,
+      isUniqueKatana: false,
+      metaKey: NINJA_WHIP_SHEET_ID,
+      cols: NINJA_WHIP_COLS,
+      rows: NINJA_WHIP_ROWS,
+      totalFrames: NINJA_WHIP_TOTAL_FRAMES,
+      hitFrame: NINJA_WHIP_HIT_FRAME,
+      drawWidthRatio:
+        (NINJA_WHIP_CELL_W / NINJA_MACHETE_BASE_WALK_CELL_W) *
+        (NINJA_WHIP_BASE_CELL_H / NINJA_WHIP_CELL_H),
+      skipProceduralOverlay: true,
+      lungeVelocityX: 205,
+      emberTrailEnabled: true,
+    };
+  }
+
+  if (isNinja && params.equippedWeapon === WeaponType.CueStick && params.hasCueStickSheetLoaded) {
+    return {
+      isUniqueMachete: false,
+      isUniqueKnife: false,
+      isUniqueBaton: false,
+      isUniqueShockBaton: false,
+      isUniqueWhip: false,
+      isUniqueCueStick: true,
+      isUniqueKatana: false,
+      metaKey: NINJA_CUESTICK_SHEET_ID,
+      cols: NINJA_CUESTICK_COLS,
+      rows: NINJA_CUESTICK_ROWS,
+      totalFrames: NINJA_CUESTICK_TOTAL_FRAMES,
+      hitFrame: NINJA_CUESTICK_HIT_FRAME,
+      drawWidthRatio: NINJA_CUESTICK_CELL_W / NINJA_MACHETE_BASE_WALK_CELL_W,
+      skipProceduralOverlay: true,
+      lungeVelocityX: 225,
+      emberTrailEnabled: true,
+    };
+  }
+
   if (isNinja && params.equippedWeapon === WeaponType.Katana && params.hasKatanaSheetLoaded) {
     return {
       isUniqueMachete: false,
       isUniqueKnife: false,
       isUniqueBaton: false,
+      isUniqueShockBaton: false,
+      isUniqueWhip: false,
+      isUniqueCueStick: false,
       isUniqueKatana: true,
       metaKey: 'ninja_katana_attack',
       cols: 5,
@@ -158,6 +275,9 @@ export function resolveNinjaOneHandAnimSpec(params: {
     isUniqueMachete: false,
     isUniqueKnife: false,
     isUniqueBaton: false,
+    isUniqueShockBaton: false,
+    isUniqueWhip: false,
+    isUniqueCueStick: false,
     isUniqueKatana: false,
     metaKey: `${params.charPrefix}one_hand_attack`,
     cols: params.fallbackCols ?? 5,
@@ -207,6 +327,39 @@ export function computeNinjaBatonLeapVelocity(
   return 0;
 }
 
+export function computeNinjaShockBatonLeapVelocity(
+  frameIndex: number,
+  facingRight: boolean
+): number {
+  const dir = facingRight ? 1 : -1;
+  if (frameIndex === 1) {
+    return dir * 235;
+  }
+  return 0;
+}
+
+export function computeNinjaWhipSnapVelocity(
+  frameIndex: number,
+  facingRight: boolean
+): number {
+  const dir = facingRight ? 1 : -1;
+  if (frameIndex === 1) {
+    return dir * 205;
+  }
+  return 0;
+}
+
+export function computeNinjaCueStickThrustVelocity(
+  frameIndex: number,
+  facingRight: boolean
+): number {
+  const dir = facingRight ? 1 : -1;
+  if (frameIndex === 1) {
+    return dir * 225;
+  }
+  return 0;
+}
+
 export interface NinjaMacheteCombatProfile {
   reachX: number;
   reachY: number;
@@ -217,6 +370,8 @@ export interface NinjaMacheteCombatProfile {
   hitStop: number;
   screenShake: number;
   causedKnockdown: boolean;
+  guardBreak?: boolean;
+  armorPierceRatio?: number;
   prefix: string;
   sparkColor: string;
 }
@@ -265,6 +420,56 @@ export function getNinjaBatonCombatProfile(baseWeaponDamage: number = 12): Ninja
     screenShake: 9,
     causedKnockdown: false,
     prefix: '¡PORRAZO SOMBRÍO! ',
+    sparkColor: '#fb923c',
+  };
+}
+
+export function getNinjaShockBatonCombatProfile(baseWeaponDamage: number = 14): NinjaMacheteCombatProfile {
+  return {
+    reachX: 88,
+    reachY: 54,
+    baseDamage: Math.round(baseWeaponDamage * 1.45),
+    kbX: 245,
+    kbY: -120,
+    stunTicks: 36,
+    hitStop: 6,
+    screenShake: 15,
+    causedKnockdown: false,
+    prefix: '¡RELÁMPAGO SHINOBI! ',
+    sparkColor: '#38bdf8',
+  };
+}
+
+export function getNinjaWhipCombatProfile(baseWeaponDamage: number = 15): NinjaMacheteCombatProfile {
+  return {
+    reachX: 126,
+    reachY: 54,
+    baseDamage: Math.round(baseWeaponDamage * 1.35),
+    kbX: 255,
+    kbY: -95,
+    stunTicks: 34,
+    hitStop: 5,
+    screenShake: 13,
+    causedKnockdown: false,
+    guardBreak: true,
+    prefix: '¡LATIGAZO SHINOBI! ',
+    sparkColor: '#fb923c',
+  };
+}
+
+export function getNinjaCueStickCombatProfile(baseWeaponDamage: number = 14): NinjaMacheteCombatProfile {
+  return {
+    reachX: 108,
+    reachY: 38,
+    baseDamage: Math.round(baseWeaponDamage * 1.4),
+    kbX: 280,
+    kbY: -75,
+    stunTicks: 26,
+    hitStop: 5,
+    screenShake: 12,
+    causedKnockdown: false,
+    armorPierceRatio: 0.25,
+    prefix: '¡ESTOQUE SHINOBI! ',
     sparkColor: '#fb923c',
   };
 }

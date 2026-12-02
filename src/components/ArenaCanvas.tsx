@@ -67,14 +67,23 @@ import {
 } from '../game/GameSettings';
 import {
   NINJA_BATON_SHEET_URL,
+  NINJA_CUESTICK_SHEET_URL,
   NINJA_KNIFE_SHEET_URL,
   NINJA_MACHETE_SHEET_URL,
+  NINJA_SHOCKBATON_SHEET_URL,
+  NINJA_WHIP_SHEET_URL,
   computeNinjaBatonLeapVelocity,
+  computeNinjaCueStickThrustVelocity,
   computeNinjaKnifeStepVelocity,
   computeNinjaMacheteLungeVelocity,
+  computeNinjaShockBatonLeapVelocity,
+  computeNinjaWhipSnapVelocity,
   getNinjaBatonCombatProfile,
+  getNinjaCueStickCombatProfile,
   getNinjaKnifeCombatProfile,
   getNinjaMacheteCombatProfile,
+  getNinjaShockBatonCombatProfile,
+  getNinjaWhipCombatProfile,
   isNinjaFighterIdentity,
   resolveNinjaOneHandAnimSpec,
 } from '../game/NinjaMacheteAnim';
@@ -860,6 +869,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     ninjaMacheteAttackSheet: HTMLImageElement | null;
     ninjaKnifeAttackSheet: HTMLImageElement | null;
     ninjaBatonAttackSheet: HTMLImageElement | null;
+    ninjaShockBatonAttackSheet: HTMLImageElement | null;
+    ninjaWhipAttackSheet: HTMLImageElement | null;
+    ninjaCueStickAttackSheet: HTMLImageElement | null;
     p1Faction: BotFaction;
     botFaction: BotFaction;
   } | null>(null);
@@ -1532,6 +1544,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           sparkColor: '#cbd5e1',
         };
       case WeaponType.Whip:
+        if (!isSanta && !isGymrat) {
+          return getNinjaWhipCombatProfile(wpn.damage || 15);
+        }
         return {
           reachX: 104,
           reachY: 44,
@@ -1544,6 +1559,22 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           causedKnockdown: false,
           prefix: '¡LATIGAZO! ',
           sparkColor: '#f59e0b',
+        };
+      case WeaponType.CueStick:
+        if (!isSanta && !isGymrat) {
+          return getNinjaCueStickCombatProfile(wpn.damage || 14);
+        }
+        return {
+          reachX: isGymrat ? 74 : 68,
+          reachY: 36,
+          baseDamage: (wpn.damage || 14) * dmgScale,
+          kbX: 195,
+          stunTicks: GameConstants.HitstunTicksLight,
+          hitStop: 4,
+          screenShake: 8,
+          causedKnockdown: false,
+          prefix: '¡TACAZO! ',
+          sparkColor: '#fbbf24',
         };
       case WeaponType.Flagpole:
         return {
@@ -1691,6 +1722,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           sparkColor: '#60a5fa',
         };
       case WeaponType.ShockBaton:
+        if (!isSanta && !isGymrat) {
+          return getNinjaShockBatonCombatProfile(wpn.damage || 14);
+        }
         return {
           reachX: 66,
           reachY: 38,
@@ -1811,10 +1845,13 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           addSparks(target.x, target.y, '#ffffff', 14);
         } else if (soundProfile === 'shock') {
           sounds.playShockHit();
-          extraStun = Math.max(extraStun, 30);
-          target.paralysisTicks = Math.max(target.paralysisTicks || 0, 60);
-          addSparks(target.x, target.y, '#38bdf8', 24);
-          addSparks(target.x, target.y, '#e0f2fe', 12);
+          const isNinjaShock =
+            attacker.faction === BotFaction.Ninja ||
+            attacker.name.toUpperCase().includes('NINJA');
+          extraStun = Math.max(extraStun, isNinjaShock ? 36 : 30);
+          target.paralysisTicks = Math.max(target.paralysisTicks || 0, isNinjaShock ? 78 : 60);
+          addSparks(target.x, target.y, '#38bdf8', isNinjaShock ? 28 : 24);
+          addSparks(target.x, target.y, isNinjaShock ? '#fde047' : '#e0f2fe', isNinjaShock ? 18 : 12);
         } else if (soundProfile === 'chainsaw') {
           sounds.playChainsawAttack();
           addSparks(target.x, target.y, '#f97316', 26);
@@ -2979,6 +3016,15 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     const ninjaBatonAttackSheet = new Image();
     ninjaBatonAttackSheet.src = NINJA_BATON_SHEET_URL;
 
+    const ninjaShockBatonAttackSheet = new Image();
+    ninjaShockBatonAttackSheet.src = NINJA_SHOCKBATON_SHEET_URL;
+
+    const ninjaWhipAttackSheet = new Image();
+    ninjaWhipAttackSheet.src = NINJA_WHIP_SHEET_URL;
+
+    const ninjaCueStickAttackSheet = new Image();
+    ninjaCueStickAttackSheet.src = NINJA_CUESTICK_SHEET_URL;
+
     // Preload grenade sprites
     const grenadeImages = {} as Record<GrenadeType, HTMLImageElement>;
     Object.values(GRENADE_DATABASE).forEach((g) => {
@@ -3104,6 +3150,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       ninjaMacheteAttackSheet,
       ninjaKnifeAttackSheet,
       ninjaBatonAttackSheet,
+      ninjaShockBatonAttackSheet,
+      ninjaWhipAttackSheet,
+      ninjaCueStickAttackSheet,
       p1Faction: effectiveP1Faction,
       botFaction: effectiveP2Faction,
     };
@@ -4799,7 +4848,16 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 !!(s.ninjaKnifeAttackSheet && s.ninjaKnifeAttackSheet.complete && s.ninjaKnifeAttackSheet.naturalWidth > 0)) ||
               (p1.equippedWeapon === WeaponType.Baton &&
                 ((p1.oneHandAnimFrame || 0) === 1 || (p1.oneHandAnimFrame || 0) === 2) &&
-                !!(s.ninjaBatonAttackSheet && s.ninjaBatonAttackSheet.complete && s.ninjaBatonAttackSheet.naturalWidth > 0))) &&
+                !!(s.ninjaBatonAttackSheet && s.ninjaBatonAttackSheet.complete && s.ninjaBatonAttackSheet.naturalWidth > 0)) ||
+              (p1.equippedWeapon === WeaponType.ShockBaton &&
+                (p1.oneHandAnimFrame || 0) === 1 &&
+                !!(s.ninjaShockBatonAttackSheet && s.ninjaShockBatonAttackSheet.complete && s.ninjaShockBatonAttackSheet.naturalWidth > 0)) ||
+              (p1.equippedWeapon === WeaponType.Whip &&
+                (p1.oneHandAnimFrame || 0) === 1 &&
+                !!(s.ninjaWhipAttackSheet && s.ninjaWhipAttackSheet.complete && s.ninjaWhipAttackSheet.naturalWidth > 0)) ||
+              (p1.equippedWeapon === WeaponType.CueStick &&
+                (p1.oneHandAnimFrame || 0) === 1 &&
+                !!(s.ninjaCueStickAttackSheet && s.ninjaCueStickAttackSheet.complete && s.ninjaCueStickAttackSheet.naturalWidth > 0))) &&
             isNinjaFighterIdentity(
               (playerFaction || BotFaction.Ninja) === BotFaction.Gymrat
                 ? 'gymrat_'
@@ -5158,6 +5216,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 sounds.playNinjaKnifeThrust();
               } else if (p1.equippedWeapon === WeaponType.Baton && isP1NinjaIdentity) {
                 sounds.playNinjaBatonStrike();
+              } else if (p1.equippedWeapon === WeaponType.ShockBaton && isP1NinjaIdentity) {
+                sounds.playNinjaShockBatonThunderSlam();
+              } else if (p1.equippedWeapon === WeaponType.Whip && isP1NinjaIdentity) {
+                sounds.playNinjaWhipCrack();
+              } else if (p1.equippedWeapon === WeaponType.CueStick && isP1NinjaIdentity) {
+                sounds.playNinjaCueStickBreak();
               } else {
                 sounds.playWeaponSound(getWeaponSoundProfile(p1.equippedWeapon), p1.comboStep);
               }
@@ -5842,6 +5906,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             hasMacheteSheetLoaded: !!(s.ninjaMacheteAttackSheet && s.ninjaMacheteAttackSheet.complete && s.ninjaMacheteAttackSheet.naturalWidth > 0),
             hasKnifeSheetLoaded: !!(s.ninjaKnifeAttackSheet && s.ninjaKnifeAttackSheet.complete && s.ninjaKnifeAttackSheet.naturalWidth > 0),
             hasBatonSheetLoaded: !!(s.ninjaBatonAttackSheet && s.ninjaBatonAttackSheet.complete && s.ninjaBatonAttackSheet.naturalWidth > 0),
+            hasShockBatonSheetLoaded: !!(s.ninjaShockBatonAttackSheet && s.ninjaShockBatonAttackSheet.complete && s.ninjaShockBatonAttackSheet.naturalWidth > 0),
+            hasWhipSheetLoaded: !!(s.ninjaWhipAttackSheet && s.ninjaWhipAttackSheet.complete && s.ninjaWhipAttackSheet.naturalWidth > 0),
+            hasCueStickSheetLoaded: !!(s.ninjaCueStickAttackSheet && s.ninjaCueStickAttackSheet.complete && s.ninjaCueStickAttackSheet.naturalWidth > 0),
             fallbackTotalFrames: s.p1SheetConfig?.oneHandTotalFrames || 5,
             fallbackCols: s.p1SheetConfig?.oneHandCols || 5,
             fallbackRows: s.p1SheetConfig?.oneHandRows || 1,
@@ -5851,7 +5918,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           const totalOneHandFrames = animSpecP1.totalFrames;
 
           const p1KeepStepVx =
-            ((animSpecP1.isUniqueMachete || animSpecP1.isUniqueKnife) && (p1.oneHandAnimFrame || 0) === 1) ||
+            ((animSpecP1.isUniqueMachete || animSpecP1.isUniqueKnife || animSpecP1.isUniqueShockBaton || animSpecP1.isUniqueWhip || animSpecP1.isUniqueCueStick) && (p1.oneHandAnimFrame || 0) === 1) ||
             (animSpecP1.isUniqueBaton && ((p1.oneHandAnimFrame || 0) === 1 || (p1.oneHandAnimFrame || 0) === 2));
           if (!p1KeepStepVx) {
             p1.velocityX = 0;
@@ -5894,6 +5961,42 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 addSparks(p1.x + dir * 36, p1.y + 4, '#fff7ed', 5);
                 addSparks(p1.x + dir * 42, p1.y + 8, '#fb923c', 6);
               }
+            } else if (animSpecP1.isUniqueShockBaton) {
+              const shockLeapVx = computeNinjaShockBatonLeapVelocity(p1.oneHandAnimFrame || 0, p1.facingRight);
+              s.p1Controller.vx = shockLeapVx;
+              p1.velocityX = shockLeapVx;
+              if ((p1.oneHandAnimFrame || 0) === 1) {
+                const dir = p1.facingRight ? 1 : -1;
+                addSparks(p1.x + dir * 42, p1.y + 18, '#38bdf8', 10);
+                addSparks(p1.x + dir * 48, p1.y + 14, '#fde047', 8);
+              } else if ((p1.oneHandAnimFrame || 0) === 2) {
+                const dir = p1.facingRight ? 1 : -1;
+                addSparks(p1.x + dir * 28, p1.y + 12, '#38bdf8', 4);
+              }
+            } else if (animSpecP1.isUniqueWhip) {
+              const whipSnapVx = computeNinjaWhipSnapVelocity(p1.oneHandAnimFrame || 0, p1.facingRight);
+              s.p1Controller.vx = whipSnapVx;
+              p1.velocityX = whipSnapVx;
+              if ((p1.oneHandAnimFrame || 0) === 1) {
+                const dir = p1.facingRight ? 1 : -1;
+                addSparks(p1.x + dir * 68, p1.y - 10, '#fff7ed', 7);
+                addSparks(p1.x + dir * 74, p1.y - 6, '#fb923c', 9);
+              } else if ((p1.oneHandAnimFrame || 0) === 2) {
+                const dir = p1.facingRight ? 1 : -1;
+                addSparks(p1.x + dir * 26, p1.y + 8, '#fb923c', 3);
+              }
+            } else if (animSpecP1.isUniqueCueStick) {
+              const cueThrustVx = computeNinjaCueStickThrustVelocity(p1.oneHandAnimFrame || 0, p1.facingRight);
+              s.p1Controller.vx = cueThrustVx;
+              p1.velocityX = cueThrustVx;
+              if ((p1.oneHandAnimFrame || 0) === 1) {
+                const dir = p1.facingRight ? 1 : -1;
+                addSparks(p1.x + dir * 64, p1.y - 6, '#fff7ed', 7);
+                addSparks(p1.x + dir * 70, p1.y - 4, '#fb923c', 8);
+              } else if ((p1.oneHandAnimFrame || 0) === 2) {
+                const dir = p1.facingRight ? 1 : -1;
+                addSparks(p1.x + dir * 28, p1.y + 6, '#fb923c', 3);
+              }
             }
 
             if (p1.oneHandAnimFrame >= totalOneHandFrames) {
@@ -5929,10 +6032,17 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               hitStop: profile.hitStop,
               screenShake: profile.screenShake,
               causedKnockdown: profile.causedKnockdown,
+              guardBreak: profile.guardBreak,
+              armorPierceRatio: profile.armorPierceRatio,
               isBlade,
               floatingTextPrefix: profile.prefix,
             });
-            addSparks(p1.x + p1FacingDir * (profile.reachX * 0.55), p1.y, profile.sparkColor, (animSpecP1.isUniqueMachete || animSpecP1.isUniqueKnife || animSpecP1.isUniqueBaton) ? 14 : 10);
+            addSparks(p1.x + p1FacingDir * (profile.reachX * 0.55), p1.y, profile.sparkColor, (animSpecP1.isUniqueMachete || animSpecP1.isUniqueKnife || animSpecP1.isUniqueBaton || animSpecP1.isUniqueShockBaton || animSpecP1.isUniqueWhip || animSpecP1.isUniqueCueStick) ? 14 : 10);
+            if (animSpecP1.isUniqueShockBaton) {
+              addSparks(p1.x + p1FacingDir * (profile.reachX * 0.6), p1.y + 10, '#fde047', 12);
+            } else if (animSpecP1.isUniqueWhip || animSpecP1.isUniqueCueStick) {
+              addSparks(p1.x + p1FacingDir * (profile.reachX * 0.65), p1.y - 6, '#fff7ed', 10);
+            }
 
             // Impacto en cajas del escenario
             s.crates.forEach((c) => {
@@ -7050,7 +7160,16 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   !!(s.ninjaKnifeAttackSheet && s.ninjaKnifeAttackSheet.complete && s.ninjaKnifeAttackSheet.naturalWidth > 0)) ||
                 (bot.equippedWeapon === WeaponType.Baton &&
                   ((bot.oneHandAnimFrame || 0) === 1 || (bot.oneHandAnimFrame || 0) === 2) &&
-                  !!(s.ninjaBatonAttackSheet && s.ninjaBatonAttackSheet.complete && s.ninjaBatonAttackSheet.naturalWidth > 0))) &&
+                  !!(s.ninjaBatonAttackSheet && s.ninjaBatonAttackSheet.complete && s.ninjaBatonAttackSheet.naturalWidth > 0)) ||
+                (bot.equippedWeapon === WeaponType.ShockBaton &&
+                  (bot.oneHandAnimFrame || 0) === 1 &&
+                  !!(s.ninjaShockBatonAttackSheet && s.ninjaShockBatonAttackSheet.complete && s.ninjaShockBatonAttackSheet.naturalWidth > 0)) ||
+                (bot.equippedWeapon === WeaponType.Whip &&
+                  (bot.oneHandAnimFrame || 0) === 1 &&
+                  !!(s.ninjaWhipAttackSheet && s.ninjaWhipAttackSheet.complete && s.ninjaWhipAttackSheet.naturalWidth > 0)) ||
+                (bot.equippedWeapon === WeaponType.CueStick &&
+                  (bot.oneHandAnimFrame || 0) === 1 &&
+                  !!(s.ninjaCueStickAttackSheet && s.ninjaCueStickAttackSheet.complete && s.ninjaCueStickAttackSheet.naturalWidth > 0))) &&
               isNinjaFighterIdentity(
                 (s.botFaction === BotFaction.Santa || bot.name.toUpperCase().includes('SANTA'))
                   ? 'santaclo_'
@@ -7434,6 +7553,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   sounds.playNinjaKnifeThrust();
                 } else if (bot.equippedWeapon === WeaponType.Baton && isP2NinjaIdentity) {
                   sounds.playNinjaBatonStrike();
+                } else if (bot.equippedWeapon === WeaponType.ShockBaton && isP2NinjaIdentity) {
+                  sounds.playNinjaShockBatonThunderSlam();
+                } else if (bot.equippedWeapon === WeaponType.Whip && isP2NinjaIdentity) {
+                  sounds.playNinjaWhipCrack();
+                } else if (bot.equippedWeapon === WeaponType.CueStick && isP2NinjaIdentity) {
+                  sounds.playNinjaCueStickBreak();
                 } else if (isBladeWeapon(bot.equippedWeapon)) {
                   sounds.playSwordSwing();
                 } else {
@@ -7910,6 +8035,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               hasMacheteSheetLoaded: !!(s.ninjaMacheteAttackSheet && s.ninjaMacheteAttackSheet.complete && s.ninjaMacheteAttackSheet.naturalWidth > 0),
               hasKnifeSheetLoaded: !!(s.ninjaKnifeAttackSheet && s.ninjaKnifeAttackSheet.complete && s.ninjaKnifeAttackSheet.naturalWidth > 0),
               hasBatonSheetLoaded: !!(s.ninjaBatonAttackSheet && s.ninjaBatonAttackSheet.complete && s.ninjaBatonAttackSheet.naturalWidth > 0),
+              hasShockBatonSheetLoaded: !!(s.ninjaShockBatonAttackSheet && s.ninjaShockBatonAttackSheet.complete && s.ninjaShockBatonAttackSheet.naturalWidth > 0),
+              hasWhipSheetLoaded: !!(s.ninjaWhipAttackSheet && s.ninjaWhipAttackSheet.complete && s.ninjaWhipAttackSheet.naturalWidth > 0),
+              hasCueStickSheetLoaded: !!(s.ninjaCueStickAttackSheet && s.ninjaCueStickAttackSheet.complete && s.ninjaCueStickAttackSheet.naturalWidth > 0),
               fallbackTotalFrames: s.botSheetConfig?.oneHandTotalFrames || 5,
               fallbackCols: s.botSheetConfig?.oneHandCols || 5,
               fallbackRows: s.botSheetConfig?.oneHandRows || 1,
@@ -7919,7 +8047,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             const totalBotOneHandFrames = animSpecBot.totalFrames;
 
             const botKeepStepVx =
-              ((animSpecBot.isUniqueMachete || animSpecBot.isUniqueKnife) && (bot.oneHandAnimFrame || 0) === 1) ||
+              ((animSpecBot.isUniqueMachete || animSpecBot.isUniqueKnife || animSpecBot.isUniqueShockBaton || animSpecBot.isUniqueWhip || animSpecBot.isUniqueCueStick) && (bot.oneHandAnimFrame || 0) === 1) ||
               (animSpecBot.isUniqueBaton && ((bot.oneHandAnimFrame || 0) === 1 || (bot.oneHandAnimFrame || 0) === 2));
             if (!botKeepStepVx) {
               bot.velocityX = 0;
@@ -7958,6 +8086,36 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   addSparks(bot.x + p2FacingDir * 36, bot.y + 4, '#fff7ed', 5);
                   addSparks(bot.x + p2FacingDir * 42, bot.y + 8, '#fb923c', 6);
                 }
+              } else if (animSpecBot.isUniqueShockBaton) {
+                const shockLeapVx = computeNinjaShockBatonLeapVelocity(bot.oneHandAnimFrame || 0, bot.facingRight);
+                s.p2Controller.vx = shockLeapVx;
+                bot.velocityX = shockLeapVx;
+                if ((bot.oneHandAnimFrame || 0) === 1) {
+                  addSparks(bot.x + p2FacingDir * 42, bot.y + 18, '#38bdf8', 10);
+                  addSparks(bot.x + p2FacingDir * 48, bot.y + 14, '#fde047', 8);
+                } else if ((bot.oneHandAnimFrame || 0) === 2) {
+                  addSparks(bot.x + p2FacingDir * 28, bot.y + 12, '#38bdf8', 4);
+                }
+              } else if (animSpecBot.isUniqueWhip) {
+                const whipSnapVx = computeNinjaWhipSnapVelocity(bot.oneHandAnimFrame || 0, bot.facingRight);
+                s.p2Controller.vx = whipSnapVx;
+                bot.velocityX = whipSnapVx;
+                if ((bot.oneHandAnimFrame || 0) === 1) {
+                  addSparks(bot.x + p2FacingDir * 68, bot.y - 10, '#fff7ed', 7);
+                  addSparks(bot.x + p2FacingDir * 74, bot.y - 6, '#fb923c', 9);
+                } else if ((bot.oneHandAnimFrame || 0) === 2) {
+                  addSparks(bot.x + p2FacingDir * 26, bot.y + 8, '#fb923c', 3);
+                }
+              } else if (animSpecBot.isUniqueCueStick) {
+                const cueThrustVx = computeNinjaCueStickThrustVelocity(bot.oneHandAnimFrame || 0, bot.facingRight);
+                s.p2Controller.vx = cueThrustVx;
+                bot.velocityX = cueThrustVx;
+                if ((bot.oneHandAnimFrame || 0) === 1) {
+                  addSparks(bot.x + p2FacingDir * 64, bot.y - 6, '#fff7ed', 7);
+                  addSparks(bot.x + p2FacingDir * 70, bot.y - 4, '#fb923c', 8);
+                } else if ((bot.oneHandAnimFrame || 0) === 2) {
+                  addSparks(bot.x + p2FacingDir * 28, bot.y + 6, '#fb923c', 3);
+                }
               }
 
               if (bot.oneHandAnimFrame >= totalBotOneHandFrames) {
@@ -7987,10 +8145,17 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 hitStop: profile.hitStop,
                 screenShake: profile.screenShake,
                 causedKnockdown: profile.causedKnockdown,
+                guardBreak: profile.guardBreak,
+                armorPierceRatio: profile.armorPierceRatio,
                 isBlade,
                 floatingTextPrefix: profile.prefix,
               });
-              addSparks(bot.x + p2FacingDir * (profile.reachX * 0.55), bot.y, profile.sparkColor, (animSpecBot.isUniqueMachete || animSpecBot.isUniqueKnife || animSpecBot.isUniqueBaton) ? 14 : 10);
+              addSparks(bot.x + p2FacingDir * (profile.reachX * 0.55), bot.y, profile.sparkColor, (animSpecBot.isUniqueMachete || animSpecBot.isUniqueKnife || animSpecBot.isUniqueBaton || animSpecBot.isUniqueShockBaton || animSpecBot.isUniqueWhip || animSpecBot.isUniqueCueStick) ? 14 : 10);
+              if (animSpecBot.isUniqueShockBaton) {
+                addSparks(bot.x + p2FacingDir * (profile.reachX * 0.6), bot.y + 10, '#fde047', 12);
+              } else if (animSpecBot.isUniqueWhip || animSpecBot.isUniqueCueStick) {
+                addSparks(bot.x + p2FacingDir * (profile.reachX * 0.65), bot.y - 6, '#fff7ed', 10);
+              }
 
               s.crates.forEach((c) => {
                 if (Math.hypot(bot.x + p2FacingDir * 30 - (c.x + c.w / 2), bot.y - (c.y + c.h / 2)) < Math.max(48, profile.reachX * 0.65)) {
@@ -12343,6 +12508,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             hasMacheteSheetLoaded: !!(s.ninjaMacheteAttackSheet && s.ninjaMacheteAttackSheet.complete && s.ninjaMacheteAttackSheet.naturalWidth > 0),
             hasKnifeSheetLoaded: !!(s.ninjaKnifeAttackSheet && s.ninjaKnifeAttackSheet.complete && s.ninjaKnifeAttackSheet.naturalWidth > 0),
             hasBatonSheetLoaded: !!(s.ninjaBatonAttackSheet && s.ninjaBatonAttackSheet.complete && s.ninjaBatonAttackSheet.naturalWidth > 0),
+            hasShockBatonSheetLoaded: !!(s.ninjaShockBatonAttackSheet && s.ninjaShockBatonAttackSheet.complete && s.ninjaShockBatonAttackSheet.naturalWidth > 0),
+            hasWhipSheetLoaded: !!(s.ninjaWhipAttackSheet && s.ninjaWhipAttackSheet.complete && s.ninjaWhipAttackSheet.naturalWidth > 0),
+            hasCueStickSheetLoaded: !!(s.ninjaCueStickAttackSheet && s.ninjaCueStickAttackSheet.complete && s.ninjaCueStickAttackSheet.naturalWidth > 0),
             fallbackTotalFrames: cfg?.oneHandTotalFrames || 5,
             fallbackCols: cfg?.oneHandCols || 5,
             fallbackRows: cfg?.oneHandRows || 1,
@@ -12354,6 +12522,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             ? s.ninjaKnifeAttackSheet
             : animSpecRender.isUniqueBaton
             ? s.ninjaBatonAttackSheet
+            : animSpecRender.isUniqueShockBaton
+            ? s.ninjaShockBatonAttackSheet
+            : animSpecRender.isUniqueWhip
+            ? s.ninjaWhipAttackSheet
+            : animSpecRender.isUniqueCueStick
+            ? s.ninjaCueStickAttackSheet
             : animSpecRender.isUniqueKatana
             ? s.ninjaKatanaAttackSheet
             : (activeOneHandSheet && activeOneHandSheet.complete && activeOneHandSheet.naturalWidth > 0)
@@ -12361,7 +12535,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             : ((activeMeleeSheet && activeMeleeSheet.complete && activeMeleeSheet.naturalWidth > 0) ? activeMeleeSheet : null);
 
           if (sheetToUse) {
-            const isUsingCustomNinjaSheet = animSpecRender.isUniqueMachete || animSpecRender.isUniqueKnife || animSpecRender.isUniqueBaton || animSpecRender.isUniqueKatana;
+            const isUsingCustomNinjaSheet =
+              animSpecRender.isUniqueMachete ||
+              animSpecRender.isUniqueKnife ||
+              animSpecRender.isUniqueBaton ||
+              animSpecRender.isUniqueShockBaton ||
+              animSpecRender.isUniqueWhip ||
+              animSpecRender.isUniqueCueStick ||
+              animSpecRender.isUniqueKatana;
             const isUsingOneHandSheet = !isUsingCustomNinjaSheet && sheetToUse === activeOneHandSheet;
             const oneHandCols = isUsingCustomNinjaSheet
               ? animSpecRender.cols
@@ -12382,19 +12563,51 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             const targetDrawW = charW * animSpecRender.drawWidthRatio;
             const targetDrawX = -targetDrawW / 2;
 
-            // Estela fantasma exclusiva del Ninja durante el tajo ígneo del Machete, estocada sombría del Cuchillo o porrazo sombrío del Baton
+            // Estela fantasma exclusiva del Ninja durante tajo ígneo, estocada sombría, porrazo, relámpago, latigazo o estoque shinobi
             if (
-              ((animSpecRender.isUniqueMachete || animSpecRender.isUniqueKnife) && safeCol === 1) ||
+              ((animSpecRender.isUniqueMachete || animSpecRender.isUniqueKnife || animSpecRender.isUniqueShockBaton || animSpecRender.isUniqueWhip || animSpecRender.isUniqueCueStick) && safeCol === 1) ||
               (animSpecRender.isUniqueBaton && safeCol === 2)
             ) {
               ctx.save();
-              ctx.translate(animSpecRender.isUniqueMachete ? -12 : animSpecRender.isUniqueBaton ? -10 : -8, 0);
-              ctx.globalAlpha = animSpecRender.isUniqueMachete ? 0.28 : animSpecRender.isUniqueBaton ? 0.25 : 0.24;
+              ctx.translate(
+                animSpecRender.isUniqueMachete
+                  ? -12
+                  : animSpecRender.isUniqueShockBaton || animSpecRender.isUniqueCueStick
+                  ? -13
+                  : animSpecRender.isUniqueWhip
+                  ? -12
+                  : animSpecRender.isUniqueBaton
+                  ? -10
+                  : -8,
+                animSpecRender.isUniqueShockBaton ? -3 : 0
+              );
+              ctx.globalAlpha = animSpecRender.isUniqueShockBaton
+                ? 0.3
+                : animSpecRender.isUniqueMachete || animSpecRender.isUniqueWhip || animSpecRender.isUniqueCueStick
+                ? 0.28
+                : animSpecRender.isUniqueBaton
+                ? 0.25
+                : 0.24;
+              if (animSpecRender.isUniqueShockBaton) {
+                ctx.shadowColor = '#38bdf8';
+                ctx.shadowBlur = 14;
+              } else if (animSpecRender.isUniqueWhip || animSpecRender.isUniqueCueStick) {
+                ctx.shadowColor = '#f97316';
+                ctx.shadowBlur = 12;
+              }
               drawSheetFrame(ctx, sheetToUse, sheetKey, safeCol, oneHandCols, oneHandRows, targetDrawX, drawY, targetDrawW, charH);
               ctx.restore();
             }
 
-            drawSheetFrame(ctx, sheetToUse, sheetKey, safeCol, oneHandCols, oneHandRows, targetDrawX, drawY, targetDrawW, charH);
+            if ((animSpecRender.isUniqueShockBaton || animSpecRender.isUniqueWhip || animSpecRender.isUniqueCueStick) && safeCol === 1) {
+              ctx.save();
+              ctx.shadowColor = animSpecRender.isUniqueShockBaton ? '#38bdf8' : '#fb923c';
+              ctx.shadowBlur = animSpecRender.isUniqueShockBaton ? 18 : animSpecRender.isUniqueWhip ? 14 : 12;
+              drawSheetFrame(ctx, sheetToUse, sheetKey, safeCol, oneHandCols, oneHandRows, targetDrawX, drawY, targetDrawW, charH);
+              ctx.restore();
+            } else {
+              drawSheetFrame(ctx, sheetToUse, sheetKey, safeCol, oneHandCols, oneHandRows, targetDrawX, drawY, targetDrawW, charH);
+            }
           } else if (idleImg && idleImg.complete && idleImg.naturalWidth > 0) {
             ctx.drawImage(idleImg, drawX, drawY, charW, charH);
           }

@@ -420,6 +420,171 @@ class SoundEngine {
     }
   }
 
+  public playNinjaShockBatonThunderSlam() {
+    if (this.isMuted) return;
+    this.initContext();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const jitter = this.pitchJitter(0.06);
+
+    // Carga eléctrica inicial + trueno descendente del salto shinobi
+    const arcOsc = this.ctx.createOscillator();
+    const arcGain = this.ctx.createGain();
+    arcOsc.type = 'sawtooth';
+    arcOsc.frequency.setValueAtTime(1650 * jitter, t);
+    arcOsc.frequency.exponentialRampToValueAtTime(420 * jitter, t + 0.06);
+    arcOsc.frequency.exponentialRampToValueAtTime(1950 * jitter, t + 0.09);
+    arcOsc.frequency.exponentialRampToValueAtTime(110 * jitter, t + 0.24);
+    arcGain.gain.setValueAtTime(0.18, t);
+    arcGain.gain.exponentialRampToValueAtTime(0.32, t + 0.065);
+    arcGain.gain.exponentialRampToValueAtTime(0.008, t + 0.25);
+    arcOsc.connect(arcGain);
+    arcGain.connect(this.ctx.destination);
+    arcOsc.start(t);
+    arcOsc.stop(t + 0.26);
+
+    // Pulso sub-grave del impacto eléctrico contra el suelo
+    const subOsc = this.ctx.createOscillator();
+    const subGain = this.ctx.createGain();
+    subOsc.type = 'triangle';
+    subOsc.frequency.setValueAtTime(220 * jitter, t + 0.045);
+    subOsc.frequency.exponentialRampToValueAtTime(54 * jitter, t + 0.22);
+    subGain.gain.setValueAtTime(0.001, t);
+    subGain.gain.setValueAtTime(0.34, t + 0.045);
+    subGain.gain.exponentialRampToValueAtTime(0.008, t + 0.23);
+    subOsc.connect(subGain);
+    subGain.connect(this.ctx.destination);
+    subOsc.start(t + 0.04);
+    subOsc.stop(t + 0.24);
+
+    // Chisporroteo de arco voltaico
+    const noise = this.createNoiseSource(0.2);
+    if (noise) {
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'highpass';
+      filter.frequency.setValueAtTime(2400 * jitter, t);
+      filter.frequency.exponentialRampToValueAtTime(950 * jitter, t + 0.19);
+      const nGain = this.ctx.createGain();
+      nGain.gain.setValueAtTime(0.26, t + 0.04);
+      nGain.gain.exponentialRampToValueAtTime(0.008, t + 0.2);
+      noise.connect(filter);
+      filter.connect(nGain);
+      nGain.connect(this.ctx.destination);
+      noise.start(t);
+      noise.stop(t + 0.2);
+    }
+  }
+
+  public playNinjaWhipCrack() {
+    if (this.isMuted) return;
+    this.initContext();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const jitter = this.pitchJitter(0.06);
+
+    // Silbido ascendente del látigo cortando el aire + chasquido supersónico explosivo
+    const airNoise = this.createNoiseSource(0.11);
+    if (airNoise) {
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(680 * jitter, t);
+      bp.frequency.exponentialRampToValueAtTime(3200 * jitter, t + 0.055);
+      bp.Q.value = 2.4;
+      const aGain = this.ctx.createGain();
+      aGain.gain.setValueAtTime(0.16, t);
+      aGain.gain.exponentialRampToValueAtTime(0.01, t + 0.1);
+      airNoise.connect(bp);
+      bp.connect(aGain);
+      aGain.connect(this.ctx.destination);
+      airNoise.start(t);
+      airNoise.stop(t + 0.11);
+    }
+
+    // Chasquido supersónico agudo en el punto de impacto (t + 0.045s)
+    const crackOsc = this.ctx.createOscillator();
+    const crackGain = this.ctx.createGain();
+    crackOsc.type = 'triangle';
+    crackOsc.frequency.setValueAtTime(2200 * jitter, t + 0.045);
+    crackOsc.frequency.exponentialRampToValueAtTime(240 * jitter, t + 0.12);
+    crackGain.gain.setValueAtTime(0.001, t);
+    crackGain.gain.setValueAtTime(0.36, t + 0.045);
+    crackGain.gain.exponentialRampToValueAtTime(0.008, t + 0.13);
+    crackOsc.connect(crackGain);
+    crackGain.connect(this.ctx.destination);
+    crackOsc.start(t + 0.04);
+    crackOsc.stop(t + 0.14);
+
+    const snapNoise = this.createNoiseSource(0.09);
+    if (snapNoise) {
+      const hp = this.ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.setValueAtTime(2800 * jitter, t + 0.045);
+      const sGain = this.ctx.createGain();
+      sGain.gain.setValueAtTime(0.001, t);
+      sGain.gain.setValueAtTime(0.34, t + 0.045);
+      sGain.gain.exponentialRampToValueAtTime(0.008, t + 0.13);
+      snapNoise.connect(hp);
+      hp.connect(sGain);
+      sGain.connect(this.ctx.destination);
+      snapNoise.start(t + 0.04);
+      snapNoise.stop(t + 0.13);
+    }
+  }
+
+  public playNinjaCueStickBreak() {
+    if (this.isMuted) return;
+    this.initContext();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const jitter = this.pitchJitter(0.06);
+
+    // Silbido de estocada lineal veloz + golpe seco de taco de madera contra bola de billar
+    const thrustNoise = this.createNoiseSource(0.11);
+    if (thrustNoise) {
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(920 * jitter, t);
+      bp.frequency.exponentialRampToValueAtTime(2500 * jitter, t + 0.05);
+      bp.Q.value = 2.0;
+      const nGain = this.ctx.createGain();
+      nGain.gain.setValueAtTime(0.2, t);
+      nGain.gain.exponentialRampToValueAtTime(0.01, t + 0.1);
+      thrustNoise.connect(bp);
+      bp.connect(nGain);
+      nGain.connect(this.ctx.destination);
+      thrustNoise.start(t);
+      thrustNoise.stop(t + 0.11);
+    }
+
+    // Chasquido seco de madera + impacto de tacada en frame 1 (t + 0.045s)
+    const clackOsc = this.ctx.createOscillator();
+    const clackGain = this.ctx.createGain();
+    clackOsc.type = 'triangle';
+    clackOsc.frequency.setValueAtTime(1480 * jitter, t + 0.045);
+    clackOsc.frequency.exponentialRampToValueAtTime(160 * jitter, t + 0.125);
+    clackGain.gain.setValueAtTime(0.001, t);
+    clackGain.gain.setValueAtTime(0.36, t + 0.045);
+    clackGain.gain.exponentialRampToValueAtTime(0.008, t + 0.13);
+    clackOsc.connect(clackGain);
+    clackGain.connect(this.ctx.destination);
+    clackOsc.start(t + 0.04);
+    clackOsc.stop(t + 0.14);
+
+    // Armónico agudo cristalino tipo saque de billar ("break shot")
+    const pingOsc = this.ctx.createOscillator();
+    const pingGain = this.ctx.createGain();
+    pingOsc.type = 'sine';
+    pingOsc.frequency.setValueAtTime(2650 * jitter, t + 0.048);
+    pingOsc.frequency.exponentialRampToValueAtTime(980 * jitter, t + 0.11);
+    pingGain.gain.setValueAtTime(0.001, t);
+    pingGain.gain.setValueAtTime(0.18, t + 0.048);
+    pingGain.gain.exponentialRampToValueAtTime(0.005, t + 0.12);
+    pingOsc.connect(pingGain);
+    pingGain.connect(this.ctx.destination);
+    pingOsc.start(t + 0.045);
+    pingOsc.stop(t + 0.125);
+  }
+
   private pitchJitter(amount: number = 0.06): number {
     return 1 + (Math.random() * 2 - 1) * amount;
   }

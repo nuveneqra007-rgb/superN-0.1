@@ -182,6 +182,7 @@ export interface PlayerState {
 
   // Set de animación de Ataque a dos manos (two_hand_attack - 6 frames pesados)
   isTwoHandAttacking?: boolean;
+  twoHandAttackWeapon?: WeaponType;
   twoHandAnimFrame?: number;
   twoHandAnimTimer?: number;
   twoHandHasHit?: boolean;

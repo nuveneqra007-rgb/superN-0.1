@@ -1,0 +1,68 @@
+{
+  "id": "ninja_bottle_attack",
+  "image": "/assets/sprites/player/ninja_bottle_attack.png",
+  "cols": 3,
+  "rows": 1,
+  "totalFrames": 3,
+  "width": 1560,
+  "height": 360,
+  "hitFrame": 1,
+  "frames": [
+    {
+      "index": 0,
+      "x": 82,
+      "y": 40,
+      "w": 281,
+      "h": 301,
+      "anchorX": 141,
+      "anchorY": 300,
+      "cellX": 0,
+      "cellY": 0,
+      "cellW": 520,
+      "cellH": 360,
+      "groundY": 340,
+      "centerX": 260,
+      "phase": "windup",
+      "durationTicks": 3
+    },
+    {
+      "index": 1,
+      "x": 605,
+      "y": 75,
+      "w": 283,
+      "h": 279,
+      "anchorX": 142,
+      "anchorY": 278,
+      "cellX": 520,
+      "cellY": 0,
+      "cellW": 520,
+      "cellH": 360,
+      "groundY": 340,
+      "centerX": 780,
+      "phase": "active",
+      "durationTicks": 4
+    },
+    {
+      "index": 2,
+      "x": 1155,
+      "y": 84,
+      "w": 206,
+      "h": 257,
+      "anchorX": 103,
+      "anchorY": 256,
+      "cellX": 1040,
+      "cellY": 0,
+      "cellW": 520,
+      "cellH": 360,
+      "groundY": 340,
+      "centerX": 1300,
+      "phase": "recovery",
+      "durationTicks": 4
+    }
+  ],
+  "frameDurations": [
+    3,
+    4,
+    4
+  ]
+}

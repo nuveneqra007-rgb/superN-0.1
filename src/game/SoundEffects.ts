@@ -1016,6 +1016,215 @@ class SoundEngine {
     thudOsc.stop(t + 0.245);
   }
 
+  public playNinjaPipeSwing() {
+    if (this.isMuted) return;
+    this.initContext();
+    if (!this.ctx) return;
+
+    const t = this.ctx.currentTime;
+    const jitter = this.pitchJitter(0.05);
+
+    // Barrido ascendente rápido con tubo metálico ardiente (Frame 0 -> Frame 1)
+    const swingNoise = this.createNoiseSource(0.21);
+    if (swingNoise) {
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(380 * jitter, t);
+      bp.frequency.exponentialRampToValueAtTime(2100 * jitter, t + 0.055);
+      bp.frequency.exponentialRampToValueAtTime(360 * jitter, t + 0.19);
+      bp.Q.value = 1.8;
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.07, t);
+      gain.gain.linearRampToValueAtTime(0.36, t + 0.055);
+      gain.gain.exponentialRampToValueAtTime(0.008, t + 0.2);
+      swingNoise.connect(bp);
+      bp.connect(gain);
+      gain.connect(this.ctx.destination);
+      swingNoise.start(t);
+      swingNoise.stop(t + 0.21);
+    }
+
+    // Resonancia metálica hueca ascendente del tubo al cortar el aire
+    const pipeOsc = this.ctx.createOscillator();
+    const pipeGain = this.ctx.createGain();
+    pipeOsc.type = 'triangle';
+    pipeOsc.frequency.setValueAtTime(480 * jitter, t + 0.045);
+    pipeOsc.frequency.exponentialRampToValueAtTime(920 * jitter, t + 0.095);
+    pipeOsc.frequency.exponentialRampToValueAtTime(260 * jitter, t + 0.2);
+    pipeGain.gain.setValueAtTime(0.001, t);
+    pipeGain.gain.setValueAtTime(0.28, t + 0.045);
+    pipeGain.gain.exponentialRampToValueAtTime(0.006, t + 0.21);
+    pipeOsc.connect(pipeGain);
+    pipeGain.connect(this.ctx.destination);
+    pipeOsc.start(t + 0.04);
+    pipeOsc.stop(t + 0.215);
+  }
+
+  public playNinjaBottleSmash() {
+    if (this.isMuted) return;
+    this.initContext();
+    if (!this.ctx) return;
+
+    const t = this.ctx.currentTime;
+    const jitter = this.pitchJitter(0.05);
+
+    // Barrido descendente rápido con la botella en la mano (Frame 0 -> Frame 1)
+    const swingNoise = this.createNoiseSource(0.16);
+    if (swingNoise) {
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(520 * jitter, t);
+      bp.frequency.exponentialRampToValueAtTime(1950 * jitter, t + 0.05);
+      bp.Q.value = 1.6;
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.07, t);
+      gain.gain.linearRampToValueAtTime(0.28, t + 0.048);
+      gain.gain.exponentialRampToValueAtTime(0.008, t + 0.15);
+      swingNoise.connect(bp);
+      bp.connect(gain);
+      gain.connect(this.ctx.destination);
+      swingNoise.start(t);
+      swingNoise.stop(t + 0.16);
+    }
+
+    // Estallido cristalino agudo de vidrio verde rompiéndose en Frame 1 (~0.05s)
+    const shatterNoise = this.createNoiseSource(0.19);
+    if (shatterNoise) {
+      const hp = this.ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.setValueAtTime(3400 * jitter, t + 0.048);
+      const sGain = this.ctx.createGain();
+      sGain.gain.setValueAtTime(0.001, t);
+      sGain.gain.setValueAtTime(0.38, t + 0.05);
+      sGain.gain.exponentialRampToValueAtTime(0.006, t + 0.22);
+      shatterNoise.connect(hp);
+      hp.connect(sGain);
+      sGain.connect(this.ctx.destination);
+      shatterNoise.start(t + 0.045);
+      shatterNoise.stop(t + 0.23);
+    }
+
+    // Destellos agudos de esquirlas de vidrio cayendo
+    [0.052, 0.088].forEach((offset, idx) => {
+      if (!this.ctx) return;
+      const glintOsc = this.ctx.createOscillator();
+      const glintGain = this.ctx.createGain();
+      glintOsc.type = 'triangle';
+      glintOsc.frequency.setValueAtTime((idx === 0 ? 2250 : 2850) * jitter, t + offset);
+      glintOsc.frequency.exponentialRampToValueAtTime(1180 * jitter, t + offset + 0.08);
+      glintGain.gain.setValueAtTime(0.001, t);
+      glintGain.gain.setValueAtTime(idx === 0 ? 0.22 : 0.15, t + offset);
+      glintGain.gain.exponentialRampToValueAtTime(0.005, t + offset + 0.09);
+      glintOsc.connect(glintGain);
+      glintGain.connect(this.ctx.destination);
+      glintOsc.start(t + offset - 0.004);
+      glintOsc.stop(t + offset + 0.095);
+    });
+  }
+
+  public playNinjaTeapotSplash() {
+    if (this.isMuted) return;
+    this.initContext();
+    if (!this.ctx) return;
+
+    const t = this.ctx.currentTime;
+    const jitter = this.pitchJitter(0.05);
+
+    // Barrido con la tetera/greca pesada seguido de salpicón caliente en Frame 1 (~0.05s)
+    const splashNoise = this.createNoiseSource(0.24);
+    if (splashNoise) {
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(420 * jitter, t);
+      bp.frequency.exponentialRampToValueAtTime(1750 * jitter, t + 0.05);
+      bp.frequency.exponentialRampToValueAtTime(620 * jitter, t + 0.22);
+      bp.Q.value = 1.2;
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.07, t);
+      gain.gain.linearRampToValueAtTime(0.34, t + 0.052);
+      gain.gain.exponentialRampToValueAtTime(0.008, t + 0.23);
+      splashNoise.connect(bp);
+      bp.connect(gain);
+      gain.connect(this.ctx.destination);
+      splashNoise.start(t);
+      splashNoise.stop(t + 0.24);
+    }
+
+    // Siseo agudo de vapor hirviendo saliendo del líquido derramado (Frame 1 -> Frame 2)
+    const steamNoise = this.createNoiseSource(0.26);
+    if (steamNoise) {
+      const hp = this.ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.setValueAtTime(2800 * jitter, t + 0.048);
+      const sGain = this.ctx.createGain();
+      sGain.gain.setValueAtTime(0.001, t);
+      sGain.gain.setValueAtTime(0.26, t + 0.052);
+      sGain.gain.exponentialRampToValueAtTime(0.006, t + 0.29);
+      steamNoise.connect(hp);
+      hp.connect(sGain);
+      sGain.connect(this.ctx.destination);
+      steamNoise.start(t + 0.045);
+      steamNoise.stop(t + 0.3);
+    }
+
+    // Resonancia metálica breve de la greca de hierro fundido
+    const kettleOsc = this.ctx.createOscillator();
+    const kettleGain = this.ctx.createGain();
+    kettleOsc.type = 'triangle';
+    kettleOsc.frequency.setValueAtTime(680 * jitter, t + 0.048);
+    kettleOsc.frequency.exponentialRampToValueAtTime(210 * jitter, t + 0.17);
+    kettleGain.gain.setValueAtTime(0.001, t);
+    kettleGain.gain.setValueAtTime(0.24, t + 0.048);
+    kettleGain.gain.exponentialRampToValueAtTime(0.006, t + 0.18);
+    kettleOsc.connect(kettleGain);
+    kettleGain.connect(this.ctx.destination);
+    kettleOsc.start(t + 0.045);
+    kettleOsc.stop(t + 0.185);
+  }
+
+  public playNinjaPillowSmash() {
+    if (this.isMuted) return;
+    this.initContext();
+    if (!this.ctx) return;
+
+    const t = this.ctx.currentTime;
+    const jitter = this.pitchJitter(0.05);
+
+    // Ráfaga acolchada de plumas y tela abriéndose en el aire (Frame 0 -> Frame 1)
+    const poofNoise = this.createNoiseSource(0.24);
+    if (poofNoise) {
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(340 * jitter, t);
+      bp.frequency.exponentialRampToValueAtTime(1450 * jitter, t + 0.055);
+      bp.frequency.exponentialRampToValueAtTime(420 * jitter, t + 0.23);
+      bp.Q.value = 0.9;
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.06, t);
+      gain.gain.linearRampToValueAtTime(0.32, t + 0.052);
+      gain.gain.exponentialRampToValueAtTime(0.008, t + 0.23);
+      poofNoise.connect(bp);
+      bp.connect(gain);
+      gain.connect(this.ctx.destination);
+      poofNoise.start(t);
+      poofNoise.stop(t + 0.24);
+    }
+
+    // Impacto sordo y mullido pero con gran empuje en Frame 1 (~0.05s)
+    const thumpOsc = this.ctx.createOscillator();
+    const thumpGain = this.ctx.createGain();
+    thumpOsc.type = 'sine';
+    thumpOsc.frequency.setValueAtTime(175 * jitter, t + 0.048);
+    thumpOsc.frequency.exponentialRampToValueAtTime(46, t + 0.21);
+    thumpGain.gain.setValueAtTime(0.001, t);
+    thumpGain.gain.setValueAtTime(0.38, t + 0.05);
+    thumpGain.gain.exponentialRampToValueAtTime(0.008, t + 0.22);
+    thumpOsc.connect(thumpGain);
+    thumpGain.connect(this.ctx.destination);
+    thumpOsc.start(t + 0.045);
+    thumpOsc.stop(t + 0.225);
+  }
+
   private pitchJitter(amount: number = 0.06): number {
     return 1 + (Math.random() * 2 - 1) * amount;
   }

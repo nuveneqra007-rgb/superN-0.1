@@ -786,6 +786,33 @@ export const UNIFORM_SCALE_MAP: Record<string, UniformScaleAnchor> = {
     feetCenterXInCell: 180,
     preserveCellOffsetY: true,
   },
+  // Pipe uppercut swing (Ninja exclusivo): 3 frames sobre celda 480x360 (groundY = 344, escala uniforme 360/290 iguala 256px de ninja_walk)
+  ninja_pipe_attack: {
+    scaleFactor: 360 / 290,
+    feetYRatio: 275 / 290,
+    feetCenterXInCell: 180,
+  },
+  // Bottle smash (Ninja exclusivo): 3 frames sobre celda 520x360 (groundY = 340, preserva esquirlas inferiores con preserveCellOffsetY)
+  ninja_bottle_attack: {
+    scaleFactor: 360 / 290,
+    feetYRatio: 275 / 290,
+    feetCenterXInCell: 210,
+    preserveCellOffsetY: true,
+  },
+  // Teapot / Greca splash (Ninja exclusivo): 3 frames sobre celda 560x360 (groundY = 342, preserva salpicón inferior con preserveCellOffsetY)
+  ninja_teapot_attack: {
+    scaleFactor: 360 / 290,
+    feetYRatio: 275 / 290,
+    feetCenterXInCell: 205,
+    preserveCellOffsetY: true,
+  },
+  // Pillow smash (Ninja exclusivo): 3 frames sobre celda 540x320 (groundY = 300, escala uniforme 320/290 iguala 256px de ninja_walk)
+  ninja_pillow_attack: {
+    scaleFactor: 320 / 290,
+    feetYRatio: 275 / 290,
+    feetCenterXInCell: 200,
+    preserveCellOffsetY: true,
+  },
 };
 
 export function getUniformScaleConfig(sheetId: string): UniformScaleAnchor | null {

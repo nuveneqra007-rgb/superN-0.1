@@ -168,6 +168,50 @@ export const NINJA_CHAIR_CELL_H = 400;
 export const NINJA_CHAIR_BASE_CELL_H = 290;
 export const NINJA_CHAIR_FRAME_DURATIONS = [4, 5, 4] as const;
 
+export const NINJA_PIPE_SHEET_ID = 'ninja_pipe_attack' as const;
+export const NINJA_PIPE_SHEET_URL = '/assets/sprites/player/ninja_pipe_attack.png';
+export const NINJA_PIPE_COLS = 3;
+export const NINJA_PIPE_ROWS = 1;
+export const NINJA_PIPE_TOTAL_FRAMES = 3;
+export const NINJA_PIPE_HIT_FRAME = 1;
+export const NINJA_PIPE_CELL_W = 480;
+export const NINJA_PIPE_CELL_H = 360;
+export const NINJA_PIPE_BASE_CELL_H = 290;
+export const NINJA_PIPE_FRAME_DURATIONS = [3, 4, 4] as const;
+
+export const NINJA_BOTTLE_SHEET_ID = 'ninja_bottle_attack' as const;
+export const NINJA_BOTTLE_SHEET_URL = '/assets/sprites/player/ninja_bottle_attack.png';
+export const NINJA_BOTTLE_COLS = 3;
+export const NINJA_BOTTLE_ROWS = 1;
+export const NINJA_BOTTLE_TOTAL_FRAMES = 3;
+export const NINJA_BOTTLE_HIT_FRAME = 1;
+export const NINJA_BOTTLE_CELL_W = 520;
+export const NINJA_BOTTLE_CELL_H = 360;
+export const NINJA_BOTTLE_BASE_CELL_H = 290;
+export const NINJA_BOTTLE_FRAME_DURATIONS = [3, 4, 4] as const;
+
+export const NINJA_TEAPOT_SHEET_ID = 'ninja_teapot_attack' as const;
+export const NINJA_TEAPOT_SHEET_URL = '/assets/sprites/player/ninja_teapot_attack.png';
+export const NINJA_TEAPOT_COLS = 3;
+export const NINJA_TEAPOT_ROWS = 1;
+export const NINJA_TEAPOT_TOTAL_FRAMES = 3;
+export const NINJA_TEAPOT_HIT_FRAME = 1;
+export const NINJA_TEAPOT_CELL_W = 560;
+export const NINJA_TEAPOT_CELL_H = 360;
+export const NINJA_TEAPOT_BASE_CELL_H = 290;
+export const NINJA_TEAPOT_FRAME_DURATIONS = [3, 4, 4] as const;
+
+export const NINJA_PILLOW_SHEET_ID = 'ninja_pillow_attack' as const;
+export const NINJA_PILLOW_SHEET_URL = '/assets/sprites/player/ninja_pillow_attack.png';
+export const NINJA_PILLOW_COLS = 3;
+export const NINJA_PILLOW_ROWS = 1;
+export const NINJA_PILLOW_TOTAL_FRAMES = 3;
+export const NINJA_PILLOW_HIT_FRAME = 1;
+export const NINJA_PILLOW_CELL_W = 540;
+export const NINJA_PILLOW_CELL_H = 320;
+export const NINJA_PILLOW_BASE_CELL_H = 290;
+export const NINJA_PILLOW_FRAME_DURATIONS = [3, 4, 4] as const;
+
 export interface NinjaOneHandAnimResolution {
   isUniqueMachete: boolean;
   isUniqueKnife: boolean;
@@ -535,6 +579,10 @@ export interface NinjaTwoHandAnimResolution {
   isUniqueChain: boolean;
   isUniqueFlagpole: boolean;
   isUniqueChair: boolean;
+  isUniquePipe: boolean;
+  isUniqueBottle: boolean;
+  isUniqueTeapot: boolean;
+  isUniquePillow: boolean;
   metaKey: string;
   cols: number;
   rows: number;
@@ -558,6 +606,10 @@ export function resolveNinjaTwoHandAnimSpec(params: {
   hasChainSheetLoaded?: boolean;
   hasFlagpoleSheetLoaded?: boolean;
   hasChairSheetLoaded?: boolean;
+  hasPipeSheetLoaded?: boolean;
+  hasBottleSheetLoaded?: boolean;
+  hasTeapotSheetLoaded?: boolean;
+  hasPillowSheetLoaded?: boolean;
   fallbackTotalFrames?: number;
   fallbackCols?: number;
   fallbackRows?: number;
@@ -575,6 +627,10 @@ export function resolveNinjaTwoHandAnimSpec(params: {
       isUniqueChain: false,
       isUniqueFlagpole: false,
       isUniqueChair: false,
+      isUniquePipe: false,
+      isUniqueBottle: false,
+      isUniqueTeapot: false,
+      isUniquePillow: false,
       metaKey: NINJA_AXE_SHEET_ID,
       cols: NINJA_AXE_COLS,
       rows: NINJA_AXE_ROWS,
@@ -598,6 +654,10 @@ export function resolveNinjaTwoHandAnimSpec(params: {
       isUniqueChain: false,
       isUniqueFlagpole: false,
       isUniqueChair: false,
+      isUniquePipe: false,
+      isUniqueBottle: false,
+      isUniqueTeapot: false,
+      isUniquePillow: false,
       metaKey: NINJA_BAT_SHEET_ID,
       cols: NINJA_BAT_COLS,
       rows: NINJA_BAT_ROWS,
@@ -621,6 +681,10 @@ export function resolveNinjaTwoHandAnimSpec(params: {
       isUniqueChain: false,
       isUniqueFlagpole: false,
       isUniqueChair: false,
+      isUniquePipe: false,
+      isUniqueBottle: false,
+      isUniqueTeapot: false,
+      isUniquePillow: false,
       metaKey: NINJA_LEADPIPE_SHEET_ID,
       cols: NINJA_LEADPIPE_COLS,
       rows: NINJA_LEADPIPE_ROWS,
@@ -644,6 +708,10 @@ export function resolveNinjaTwoHandAnimSpec(params: {
       isUniqueChain: false,
       isUniqueFlagpole: false,
       isUniqueChair: false,
+      isUniquePipe: false,
+      isUniqueBottle: false,
+      isUniqueTeapot: false,
+      isUniquePillow: false,
       metaKey: NINJA_HAMMER_SHEET_ID,
       cols: NINJA_HAMMER_COLS,
       rows: NINJA_HAMMER_ROWS,
@@ -667,6 +735,10 @@ export function resolveNinjaTwoHandAnimSpec(params: {
       isUniqueChain: false,
       isUniqueFlagpole: false,
       isUniqueChair: false,
+      isUniquePipe: false,
+      isUniqueBottle: false,
+      isUniqueTeapot: false,
+      isUniquePillow: false,
       metaKey: NINJA_CHAINSAW_SHEET_ID,
       cols: NINJA_CHAINSAW_COLS,
       rows: NINJA_CHAINSAW_ROWS,
@@ -690,6 +762,10 @@ export function resolveNinjaTwoHandAnimSpec(params: {
       isUniqueChain: true,
       isUniqueFlagpole: false,
       isUniqueChair: false,
+      isUniquePipe: false,
+      isUniqueBottle: false,
+      isUniqueTeapot: false,
+      isUniquePillow: false,
       metaKey: NINJA_CHAIN_SHEET_ID,
       cols: NINJA_CHAIN_COLS,
       rows: NINJA_CHAIN_ROWS,
@@ -713,6 +789,10 @@ export function resolveNinjaTwoHandAnimSpec(params: {
       isUniqueChain: false,
       isUniqueFlagpole: true,
       isUniqueChair: false,
+      isUniquePipe: false,
+      isUniqueBottle: false,
+      isUniqueTeapot: false,
+      isUniquePillow: false,
       metaKey: NINJA_FLAGPOLE_SHEET_ID,
       cols: NINJA_FLAGPOLE_COLS,
       rows: NINJA_FLAGPOLE_ROWS,
@@ -736,6 +816,10 @@ export function resolveNinjaTwoHandAnimSpec(params: {
       isUniqueChain: false,
       isUniqueFlagpole: false,
       isUniqueChair: true,
+      isUniquePipe: false,
+      isUniqueBottle: false,
+      isUniqueTeapot: false,
+      isUniquePillow: false,
       metaKey: NINJA_CHAIR_SHEET_ID,
       cols: NINJA_CHAIR_COLS,
       rows: NINJA_CHAIR_ROWS,
@@ -744,6 +828,114 @@ export function resolveNinjaTwoHandAnimSpec(params: {
       drawWidthRatio:
         (NINJA_CHAIR_CELL_W / NINJA_MACHETE_BASE_WALK_CELL_W) *
         (NINJA_CHAIR_BASE_CELL_H / NINJA_CHAIR_CELL_H),
+      skipProceduralOverlay: true,
+      lungeVelocityX: 215,
+    };
+  }
+
+  if (isNinja && params.equippedWeapon === WeaponType.Pipe && params.hasPipeSheetLoaded) {
+    return {
+      isUniqueAxe: false,
+      isUniqueBat: false,
+      isUniqueLeadPipe: false,
+      isUniqueHammer: false,
+      isUniqueChainsaw: false,
+      isUniqueChain: false,
+      isUniqueFlagpole: false,
+      isUniqueChair: false,
+      isUniquePipe: true,
+      isUniqueBottle: false,
+      isUniqueTeapot: false,
+      isUniquePillow: false,
+      metaKey: NINJA_PIPE_SHEET_ID,
+      cols: NINJA_PIPE_COLS,
+      rows: NINJA_PIPE_ROWS,
+      totalFrames: NINJA_PIPE_TOTAL_FRAMES,
+      hitFrame: NINJA_PIPE_HIT_FRAME,
+      drawWidthRatio:
+        (NINJA_PIPE_CELL_W / NINJA_MACHETE_BASE_WALK_CELL_W) *
+        (NINJA_PIPE_BASE_CELL_H / NINJA_PIPE_CELL_H),
+      skipProceduralOverlay: true,
+      lungeVelocityX: 215,
+    };
+  }
+
+  if (isNinja && params.equippedWeapon === WeaponType.Bottle && params.hasBottleSheetLoaded) {
+    return {
+      isUniqueAxe: false,
+      isUniqueBat: false,
+      isUniqueLeadPipe: false,
+      isUniqueHammer: false,
+      isUniqueChainsaw: false,
+      isUniqueChain: false,
+      isUniqueFlagpole: false,
+      isUniqueChair: false,
+      isUniquePipe: false,
+      isUniqueBottle: true,
+      isUniqueTeapot: false,
+      isUniquePillow: false,
+      metaKey: NINJA_BOTTLE_SHEET_ID,
+      cols: NINJA_BOTTLE_COLS,
+      rows: NINJA_BOTTLE_ROWS,
+      totalFrames: NINJA_BOTTLE_TOTAL_FRAMES,
+      hitFrame: NINJA_BOTTLE_HIT_FRAME,
+      drawWidthRatio:
+        (NINJA_BOTTLE_CELL_W / NINJA_MACHETE_BASE_WALK_CELL_W) *
+        (NINJA_BOTTLE_BASE_CELL_H / NINJA_BOTTLE_CELL_H),
+      skipProceduralOverlay: true,
+      lungeVelocityX: 210,
+    };
+  }
+
+  if (isNinja && params.equippedWeapon === WeaponType.Teapot && params.hasTeapotSheetLoaded) {
+    return {
+      isUniqueAxe: false,
+      isUniqueBat: false,
+      isUniqueLeadPipe: false,
+      isUniqueHammer: false,
+      isUniqueChainsaw: false,
+      isUniqueChain: false,
+      isUniqueFlagpole: false,
+      isUniqueChair: false,
+      isUniquePipe: false,
+      isUniqueBottle: false,
+      isUniqueTeapot: true,
+      isUniquePillow: false,
+      metaKey: NINJA_TEAPOT_SHEET_ID,
+      cols: NINJA_TEAPOT_COLS,
+      rows: NINJA_TEAPOT_ROWS,
+      totalFrames: NINJA_TEAPOT_TOTAL_FRAMES,
+      hitFrame: NINJA_TEAPOT_HIT_FRAME,
+      drawWidthRatio:
+        (NINJA_TEAPOT_CELL_W / NINJA_MACHETE_BASE_WALK_CELL_W) *
+        (NINJA_TEAPOT_BASE_CELL_H / NINJA_TEAPOT_CELL_H),
+      skipProceduralOverlay: true,
+      lungeVelocityX: 205,
+    };
+  }
+
+  if (isNinja && params.equippedWeapon === WeaponType.Pillow && params.hasPillowSheetLoaded) {
+    return {
+      isUniqueAxe: false,
+      isUniqueBat: false,
+      isUniqueLeadPipe: false,
+      isUniqueHammer: false,
+      isUniqueChainsaw: false,
+      isUniqueChain: false,
+      isUniqueFlagpole: false,
+      isUniqueChair: false,
+      isUniquePipe: false,
+      isUniqueBottle: false,
+      isUniqueTeapot: false,
+      isUniquePillow: true,
+      metaKey: NINJA_PILLOW_SHEET_ID,
+      cols: NINJA_PILLOW_COLS,
+      rows: NINJA_PILLOW_ROWS,
+      totalFrames: NINJA_PILLOW_TOTAL_FRAMES,
+      hitFrame: NINJA_PILLOW_HIT_FRAME,
+      drawWidthRatio:
+        (NINJA_PILLOW_CELL_W / NINJA_MACHETE_BASE_WALK_CELL_W) *
+        (NINJA_PILLOW_BASE_CELL_H / NINJA_PILLOW_CELL_H),
       skipProceduralOverlay: true,
       lungeVelocityX: 215,
     };
@@ -758,6 +950,10 @@ export function resolveNinjaTwoHandAnimSpec(params: {
     isUniqueChain: false,
     isUniqueFlagpole: false,
     isUniqueChair: false,
+    isUniquePipe: false,
+    isUniqueBottle: false,
+    isUniqueTeapot: false,
+    isUniquePillow: false,
     metaKey: `${params.charPrefix}two_hand_attack`,
     cols: params.fallbackCols ?? 6,
     rows: params.fallbackRows ?? 1,
@@ -857,6 +1053,50 @@ export function computeNinjaChairSlamVelocity(
   return 0;
 }
 
+export function computeNinjaPipeSwingVelocity(
+  frameIndex: number,
+  facingRight: boolean
+): number {
+  const dir = facingRight ? 1 : -1;
+  if (frameIndex === 1) {
+    return dir * 215;
+  }
+  return 0;
+}
+
+export function computeNinjaBottleSmashVelocity(
+  frameIndex: number,
+  facingRight: boolean
+): number {
+  const dir = facingRight ? 1 : -1;
+  if (frameIndex === 1) {
+    return dir * 210;
+  }
+  return 0;
+}
+
+export function computeNinjaTeapotSplashVelocity(
+  frameIndex: number,
+  facingRight: boolean
+): number {
+  const dir = facingRight ? 1 : -1;
+  if (frameIndex === 1) {
+    return dir * 205;
+  }
+  return 0;
+}
+
+export function computeNinjaPillowSmashVelocity(
+  frameIndex: number,
+  facingRight: boolean
+): number {
+  const dir = facingRight ? 1 : -1;
+  if (frameIndex === 1) {
+    return dir * 215;
+  }
+  return 0;
+}
+
 export interface NinjaMacheteCombatProfile {
   reachX: number;
   reachY: number;
@@ -869,6 +1109,7 @@ export interface NinjaMacheteCombatProfile {
   causedKnockdown: boolean;
   guardBreak?: boolean;
   armorPierceRatio?: number;
+  allowZeroDamage?: boolean;
   prefix: string;
   sparkColor: string;
 }
@@ -1143,5 +1384,74 @@ export function getNinjaChairCombatProfile(baseWeaponDamage: number = 20): Ninja
     armorPierceRatio: 0.2,
     prefix: '¡SILLAZO SHINOBI! ',
     sparkColor: '#fb923c',
+  };
+}
+
+export function getNinjaPipeCombatProfile(baseWeaponDamage: number = 22): NinjaMacheteCombatProfile {
+  return {
+    reachX: 96,
+    reachY: 64,
+    baseDamage: Math.round(baseWeaponDamage * 1.25),
+    kbX: 340,
+    kbY: -185,
+    stunTicks: 30,
+    hitStop: 5,
+    screenShake: 15,
+    causedKnockdown: true,
+    guardBreak: true,
+    prefix: '¡TUBAZO ÍGNEO SHINOBI! ',
+    sparkColor: '#fb923c',
+  };
+}
+
+export function getNinjaBottleCombatProfile(baseWeaponDamage: number = 18): NinjaMacheteCombatProfile {
+  return {
+    reachX: 90,
+    reachY: 58,
+    baseDamage: Math.round(baseWeaponDamage * 1.25),
+    kbX: 290,
+    kbY: -125,
+    stunTicks: 28,
+    hitStop: 5,
+    screenShake: 16,
+    causedKnockdown: false,
+    guardBreak: true,
+    prefix: '¡BOTELLAZO SHINOBI! ',
+    sparkColor: '#4ade80',
+  };
+}
+
+export function getNinjaTeapotCombatProfile(baseWeaponDamage: number = 15): NinjaMacheteCombatProfile {
+  return {
+    reachX: 98,
+    reachY: 60,
+    baseDamage: Math.round(baseWeaponDamage * 1.25),
+    kbX: 260,
+    kbY: -95,
+    stunTicks: 28,
+    hitStop: 5,
+    screenShake: 14,
+    causedKnockdown: false,
+    guardBreak: true,
+    prefix: '¡GRECA HIRVIENDO SHINOBI! ',
+    sparkColor: '#fb923c',
+  };
+}
+
+export function getNinjaPillowCombatProfile(): NinjaMacheteCombatProfile {
+  return {
+    reachX: 98,
+    reachY: 62,
+    baseDamage: 0,
+    kbX: 540,
+    kbY: -245,
+    stunTicks: 34,
+    hitStop: 4,
+    screenShake: 14,
+    causedKnockdown: true,
+    guardBreak: true,
+    allowZeroDamage: true,
+    prefix: '¡ALMOHADAZO SHINOBI! ',
+    sparkColor: '#f8fafc',
   };
 }

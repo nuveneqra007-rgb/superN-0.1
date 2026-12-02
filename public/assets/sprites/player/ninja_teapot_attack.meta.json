@@ -1,0 +1,68 @@
+{
+  "id": "ninja_teapot_attack",
+  "image": "/assets/sprites/player/ninja_teapot_attack.png",
+  "cols": 3,
+  "rows": 1,
+  "totalFrames": 3,
+  "width": 1680,
+  "height": 360,
+  "hitFrame": 1,
+  "frames": [
+    {
+      "index": 0,
+      "x": 68,
+      "y": 43,
+      "w": 277,
+      "h": 301,
+      "anchorX": 139,
+      "anchorY": 300,
+      "cellX": 0,
+      "cellY": 0,
+      "cellW": 560,
+      "cellH": 360,
+      "groundY": 342,
+      "centerX": 280,
+      "phase": "windup",
+      "durationTicks": 3
+    },
+    {
+      "index": 1,
+      "x": 660,
+      "y": 20,
+      "w": 361,
+      "h": 325,
+      "anchorX": 181,
+      "anchorY": 324,
+      "cellX": 560,
+      "cellY": 0,
+      "cellW": 560,
+      "cellH": 360,
+      "groundY": 342,
+      "centerX": 840,
+      "phase": "active",
+      "durationTicks": 4
+    },
+    {
+      "index": 2,
+      "x": 1205,
+      "y": 87,
+      "w": 225,
+      "h": 257,
+      "anchorX": 113,
+      "anchorY": 256,
+      "cellX": 1120,
+      "cellY": 0,
+      "cellW": 560,
+      "cellH": 360,
+      "groundY": 342,
+      "centerX": 1400,
+      "phase": "recovery",
+      "durationTicks": 4
+    }
+  ],
+  "frameDurations": [
+    3,
+    4,
+    4
+  ]
+}

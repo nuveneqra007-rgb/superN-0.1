@@ -382,6 +382,44 @@ class SoundEngine {
     }
   }
 
+  public playNinjaBatonStrike() {
+    if (this.isMuted) return;
+    this.initContext();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const jitter = this.pitchJitter(0.06);
+
+    // Latigazo descendente de porra táctica + golpe sordo seco
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(520 * jitter, t);
+    osc.frequency.exponentialRampToValueAtTime(88 * jitter, t + 0.14);
+    gain.gain.setValueAtTime(0.32, t);
+    gain.gain.exponentialRampToValueAtTime(0.01, t + 0.15);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.16);
+
+    const noise = this.createNoiseSource(0.14);
+    if (noise) {
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(1400 * jitter, t);
+      filter.frequency.exponentialRampToValueAtTime(420 * jitter, t + 0.13);
+      filter.Q.value = 1.9;
+      const nGain = this.ctx.createGain();
+      nGain.gain.setValueAtTime(0.3, t);
+      nGain.gain.exponentialRampToValueAtTime(0.01, t + 0.14);
+      noise.connect(filter);
+      filter.connect(nGain);
+      nGain.connect(this.ctx.destination);
+      noise.start(t);
+      noise.stop(t + 0.14);
+    }
+  }
+
   private pitchJitter(amount: number = 0.06): number {
     return 1 + (Math.random() * 2 - 1) * amount;
   }

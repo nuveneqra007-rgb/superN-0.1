@@ -27,9 +27,20 @@ export const NINJA_KNIFE_CELL_W = 420;
 export const NINJA_KNIFE_CELL_H = 290;
 export const NINJA_KNIFE_FRAME_DURATIONS = [2, 3, 2] as const;
 
+export const NINJA_BATON_SHEET_ID = 'ninja_baton_attack' as const;
+export const NINJA_BATON_SHEET_URL = '/assets/sprites/player/ninja_baton_attack.png';
+export const NINJA_BATON_COLS = 4;
+export const NINJA_BATON_ROWS = 1;
+export const NINJA_BATON_TOTAL_FRAMES = 4;
+export const NINJA_BATON_HIT_FRAME = 2;
+export const NINJA_BATON_CELL_W = 420;
+export const NINJA_BATON_CELL_H = 290;
+export const NINJA_BATON_FRAME_DURATIONS = [2, 2, 4, 3] as const;
+
 export interface NinjaOneHandAnimResolution {
   isUniqueMachete: boolean;
   isUniqueKnife: boolean;
+  isUniqueBaton: boolean;
   isUniqueKatana: boolean;
   metaKey: string;
   cols: number;
@@ -63,6 +74,7 @@ export function resolveNinjaOneHandAnimSpec(params: {
   hasKatanaSheetLoaded: boolean;
   hasMacheteSheetLoaded: boolean;
   hasKnifeSheetLoaded?: boolean;
+  hasBatonSheetLoaded?: boolean;
   fallbackTotalFrames?: number;
   fallbackCols?: number;
   fallbackRows?: number;
@@ -74,6 +86,7 @@ export function resolveNinjaOneHandAnimSpec(params: {
     return {
       isUniqueMachete: true,
       isUniqueKnife: false,
+      isUniqueBaton: false,
       isUniqueKatana: false,
       metaKey: NINJA_MACHETE_SHEET_ID,
       cols: NINJA_MACHETE_COLS,
@@ -91,6 +104,7 @@ export function resolveNinjaOneHandAnimSpec(params: {
     return {
       isUniqueMachete: false,
       isUniqueKnife: true,
+      isUniqueBaton: false,
       isUniqueKatana: false,
       metaKey: NINJA_KNIFE_SHEET_ID,
       cols: NINJA_KNIFE_COLS,
@@ -104,10 +118,29 @@ export function resolveNinjaOneHandAnimSpec(params: {
     };
   }
 
+  if (isNinja && params.equippedWeapon === WeaponType.Baton && params.hasBatonSheetLoaded) {
+    return {
+      isUniqueMachete: false,
+      isUniqueKnife: false,
+      isUniqueBaton: true,
+      isUniqueKatana: false,
+      metaKey: NINJA_BATON_SHEET_ID,
+      cols: NINJA_BATON_COLS,
+      rows: NINJA_BATON_ROWS,
+      totalFrames: NINJA_BATON_TOTAL_FRAMES,
+      hitFrame: NINJA_BATON_HIT_FRAME,
+      drawWidthRatio: NINJA_BATON_CELL_W / NINJA_MACHETE_BASE_WALK_CELL_W,
+      skipProceduralOverlay: true,
+      lungeVelocityX: 165,
+      emberTrailEnabled: true,
+    };
+  }
+
   if (isNinja && params.equippedWeapon === WeaponType.Katana && params.hasKatanaSheetLoaded) {
     return {
       isUniqueMachete: false,
       isUniqueKnife: false,
+      isUniqueBaton: false,
       isUniqueKatana: true,
       metaKey: 'ninja_katana_attack',
       cols: 5,
@@ -124,6 +157,7 @@ export function resolveNinjaOneHandAnimSpec(params: {
   return {
     isUniqueMachete: false,
     isUniqueKnife: false,
+    isUniqueBaton: false,
     isUniqueKatana: false,
     metaKey: `${params.charPrefix}one_hand_attack`,
     cols: params.fallbackCols ?? 5,
@@ -159,12 +193,26 @@ export function computeNinjaKnifeStepVelocity(
   return 0;
 }
 
+export function computeNinjaBatonLeapVelocity(
+  frameIndex: number,
+  facingRight: boolean
+): number {
+  const dir = facingRight ? 1 : -1;
+  if (frameIndex === 1) {
+    return dir * 135;
+  }
+  if (frameIndex === 2) {
+    return dir * 165;
+  }
+  return 0;
+}
+
 export interface NinjaMacheteCombatProfile {
   reachX: number;
   reachY: number;
   baseDamage: number;
   kbX: number;
-  kbY: number;
+  kbY?: number;
   stunTicks: number;
   hitStop: number;
   screenShake: number;
@@ -201,6 +249,22 @@ export function getNinjaKnifeCombatProfile(baseWeaponDamage: number = 8): NinjaM
     screenShake: 6,
     causedKnockdown: false,
     prefix: '¡ESTOCADA SOMBRÍA! ',
+    sparkColor: '#fb923c',
+  };
+}
+
+export function getNinjaBatonCombatProfile(baseWeaponDamage: number = 12): NinjaMacheteCombatProfile {
+  return {
+    reachX: 70,
+    reachY: 44,
+    baseDamage: Math.round(baseWeaponDamage * 1.25),
+    kbX: 195,
+    kbY: -65,
+    stunTicks: 22,
+    hitStop: 4,
+    screenShake: 9,
+    causedKnockdown: false,
+    prefix: '¡PORRAZO SOMBRÍO! ',
     sparkColor: '#fb923c',
   };
 }

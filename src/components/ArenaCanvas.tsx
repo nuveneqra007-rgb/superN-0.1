@@ -66,10 +66,13 @@ import {
   saveGameSettings,
 } from '../game/GameSettings';
 import {
+  NINJA_BATON_SHEET_URL,
   NINJA_KNIFE_SHEET_URL,
   NINJA_MACHETE_SHEET_URL,
+  computeNinjaBatonLeapVelocity,
   computeNinjaKnifeStepVelocity,
   computeNinjaMacheteLungeVelocity,
+  getNinjaBatonCombatProfile,
   getNinjaKnifeCombatProfile,
   getNinjaMacheteCombatProfile,
   isNinjaFighterIdentity,
@@ -856,6 +859,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     ninjaKatanaAttackSheet: HTMLImageElement | null;
     ninjaMacheteAttackSheet: HTMLImageElement | null;
     ninjaKnifeAttackSheet: HTMLImageElement | null;
+    ninjaBatonAttackSheet: HTMLImageElement | null;
     p1Faction: BotFaction;
     botFaction: BotFaction;
   } | null>(null);
@@ -1671,6 +1675,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           sparkColor: '#fb923c',
         };
       case WeaponType.Baton:
+        if (!isSanta && !isGymrat) {
+          return getNinjaBatonCombatProfile(wpn.damage || 12);
+        }
         return {
           reachX: 64,
           reachY: 36,
@@ -2969,6 +2976,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     const ninjaKnifeAttackSheet = new Image();
     ninjaKnifeAttackSheet.src = NINJA_KNIFE_SHEET_URL;
 
+    const ninjaBatonAttackSheet = new Image();
+    ninjaBatonAttackSheet.src = NINJA_BATON_SHEET_URL;
+
     // Preload grenade sprites
     const grenadeImages = {} as Record<GrenadeType, HTMLImageElement>;
     Object.values(GRENADE_DATABASE).forEach((g) => {
@@ -3093,6 +3103,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       ninjaKatanaAttackSheet,
       ninjaMacheteAttackSheet,
       ninjaKnifeAttackSheet,
+      ninjaBatonAttackSheet,
       p1Faction: effectiveP1Faction,
       botFaction: effectiveP2Faction,
     };
@@ -4780,11 +4791,15 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
           const isP1NinjaOneHandStep =
             p1.isOneHandAttacking &&
-            (p1.oneHandAnimFrame || 0) === 1 &&
             ((p1.equippedWeapon === WeaponType.Machete &&
+              (p1.oneHandAnimFrame || 0) === 1 &&
               !!(s.ninjaMacheteAttackSheet && s.ninjaMacheteAttackSheet.complete && s.ninjaMacheteAttackSheet.naturalWidth > 0)) ||
               (p1.equippedWeapon === WeaponType.Knife &&
-                !!(s.ninjaKnifeAttackSheet && s.ninjaKnifeAttackSheet.complete && s.ninjaKnifeAttackSheet.naturalWidth > 0))) &&
+                (p1.oneHandAnimFrame || 0) === 1 &&
+                !!(s.ninjaKnifeAttackSheet && s.ninjaKnifeAttackSheet.complete && s.ninjaKnifeAttackSheet.naturalWidth > 0)) ||
+              (p1.equippedWeapon === WeaponType.Baton &&
+                ((p1.oneHandAnimFrame || 0) === 1 || (p1.oneHandAnimFrame || 0) === 2) &&
+                !!(s.ninjaBatonAttackSheet && s.ninjaBatonAttackSheet.complete && s.ninjaBatonAttackSheet.naturalWidth > 0))) &&
             isNinjaFighterIdentity(
               (playerFaction || BotFaction.Ninja) === BotFaction.Gymrat
                 ? 'gymrat_'
@@ -5141,6 +5156,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 sounds.playNinjaMacheteSlash();
               } else if (p1.equippedWeapon === WeaponType.Knife && isP1NinjaIdentity) {
                 sounds.playNinjaKnifeThrust();
+              } else if (p1.equippedWeapon === WeaponType.Baton && isP1NinjaIdentity) {
+                sounds.playNinjaBatonStrike();
               } else {
                 sounds.playWeaponSound(getWeaponSoundProfile(p1.equippedWeapon), p1.comboStep);
               }
@@ -5824,6 +5841,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             hasKatanaSheetLoaded: !!(s.ninjaKatanaAttackSheet && s.ninjaKatanaAttackSheet.complete && s.ninjaKatanaAttackSheet.naturalWidth > 0),
             hasMacheteSheetLoaded: !!(s.ninjaMacheteAttackSheet && s.ninjaMacheteAttackSheet.complete && s.ninjaMacheteAttackSheet.naturalWidth > 0),
             hasKnifeSheetLoaded: !!(s.ninjaKnifeAttackSheet && s.ninjaKnifeAttackSheet.complete && s.ninjaKnifeAttackSheet.naturalWidth > 0),
+            hasBatonSheetLoaded: !!(s.ninjaBatonAttackSheet && s.ninjaBatonAttackSheet.complete && s.ninjaBatonAttackSheet.naturalWidth > 0),
             fallbackTotalFrames: s.p1SheetConfig?.oneHandTotalFrames || 5,
             fallbackCols: s.p1SheetConfig?.oneHandCols || 5,
             fallbackRows: s.p1SheetConfig?.oneHandRows || 1,
@@ -5832,7 +5850,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           const oneHandMetaKey = animSpecP1.metaKey;
           const totalOneHandFrames = animSpecP1.totalFrames;
 
-          if (!((animSpecP1.isUniqueMachete || animSpecP1.isUniqueKnife) && (p1.oneHandAnimFrame || 0) === 1)) {
+          const p1KeepStepVx =
+            ((animSpecP1.isUniqueMachete || animSpecP1.isUniqueKnife) && (p1.oneHandAnimFrame || 0) === 1) ||
+            (animSpecP1.isUniqueBaton && ((p1.oneHandAnimFrame || 0) === 1 || (p1.oneHandAnimFrame || 0) === 2));
+          if (!p1KeepStepVx) {
             p1.velocityX = 0;
             s.p1Controller.vx = 0;
           }
@@ -5863,6 +5884,15 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 const dir = p1.facingRight ? 1 : -1;
                 addSparks(p1.x + dir * 34, p1.y - 4, '#fef3c7', 4);
                 addSparks(p1.x + dir * 36, p1.y, '#fb923c', 5);
+              }
+            } else if (animSpecP1.isUniqueBaton) {
+              const leapVx = computeNinjaBatonLeapVelocity(p1.oneHandAnimFrame || 0, p1.facingRight);
+              s.p1Controller.vx = leapVx;
+              p1.velocityX = leapVx;
+              if ((p1.oneHandAnimFrame || 0) === 2) {
+                const dir = p1.facingRight ? 1 : -1;
+                addSparks(p1.x + dir * 36, p1.y + 4, '#fff7ed', 5);
+                addSparks(p1.x + dir * 42, p1.y + 8, '#fb923c', 6);
               }
             }
 
@@ -5902,7 +5932,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               isBlade,
               floatingTextPrefix: profile.prefix,
             });
-            addSparks(p1.x + p1FacingDir * (profile.reachX * 0.55), p1.y, profile.sparkColor, (animSpecP1.isUniqueMachete || animSpecP1.isUniqueKnife) ? 14 : 10);
+            addSparks(p1.x + p1FacingDir * (profile.reachX * 0.55), p1.y, profile.sparkColor, (animSpecP1.isUniqueMachete || animSpecP1.isUniqueKnife || animSpecP1.isUniqueBaton) ? 14 : 10);
 
             // Impacto en cajas del escenario
             s.crates.forEach((c) => {
@@ -7012,11 +7042,15 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
             const isP2NinjaOneHandStep =
               bot.isOneHandAttacking &&
-              (bot.oneHandAnimFrame || 0) === 1 &&
               ((bot.equippedWeapon === WeaponType.Machete &&
+                (bot.oneHandAnimFrame || 0) === 1 &&
                 !!(s.ninjaMacheteAttackSheet && s.ninjaMacheteAttackSheet.complete && s.ninjaMacheteAttackSheet.naturalWidth > 0)) ||
                 (bot.equippedWeapon === WeaponType.Knife &&
-                  !!(s.ninjaKnifeAttackSheet && s.ninjaKnifeAttackSheet.complete && s.ninjaKnifeAttackSheet.naturalWidth > 0))) &&
+                  (bot.oneHandAnimFrame || 0) === 1 &&
+                  !!(s.ninjaKnifeAttackSheet && s.ninjaKnifeAttackSheet.complete && s.ninjaKnifeAttackSheet.naturalWidth > 0)) ||
+                (bot.equippedWeapon === WeaponType.Baton &&
+                  ((bot.oneHandAnimFrame || 0) === 1 || (bot.oneHandAnimFrame || 0) === 2) &&
+                  !!(s.ninjaBatonAttackSheet && s.ninjaBatonAttackSheet.complete && s.ninjaBatonAttackSheet.naturalWidth > 0))) &&
               isNinjaFighterIdentity(
                 (s.botFaction === BotFaction.Santa || bot.name.toUpperCase().includes('SANTA'))
                   ? 'santaclo_'
@@ -7398,6 +7432,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   sounds.playNinjaMacheteSlash();
                 } else if (bot.equippedWeapon === WeaponType.Knife && isP2NinjaIdentity) {
                   sounds.playNinjaKnifeThrust();
+                } else if (bot.equippedWeapon === WeaponType.Baton && isP2NinjaIdentity) {
+                  sounds.playNinjaBatonStrike();
                 } else if (isBladeWeapon(bot.equippedWeapon)) {
                   sounds.playSwordSwing();
                 } else {
@@ -7873,6 +7909,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               hasKatanaSheetLoaded: !!(s.ninjaKatanaAttackSheet && s.ninjaKatanaAttackSheet.complete && s.ninjaKatanaAttackSheet.naturalWidth > 0),
               hasMacheteSheetLoaded: !!(s.ninjaMacheteAttackSheet && s.ninjaMacheteAttackSheet.complete && s.ninjaMacheteAttackSheet.naturalWidth > 0),
               hasKnifeSheetLoaded: !!(s.ninjaKnifeAttackSheet && s.ninjaKnifeAttackSheet.complete && s.ninjaKnifeAttackSheet.naturalWidth > 0),
+              hasBatonSheetLoaded: !!(s.ninjaBatonAttackSheet && s.ninjaBatonAttackSheet.complete && s.ninjaBatonAttackSheet.naturalWidth > 0),
               fallbackTotalFrames: s.botSheetConfig?.oneHandTotalFrames || 5,
               fallbackCols: s.botSheetConfig?.oneHandCols || 5,
               fallbackRows: s.botSheetConfig?.oneHandRows || 1,
@@ -7881,7 +7918,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             const botOneHandMetaKey = animSpecBot.metaKey;
             const totalBotOneHandFrames = animSpecBot.totalFrames;
 
-            if (!((animSpecBot.isUniqueMachete || animSpecBot.isUniqueKnife) && (bot.oneHandAnimFrame || 0) === 1)) {
+            const botKeepStepVx =
+              ((animSpecBot.isUniqueMachete || animSpecBot.isUniqueKnife) && (bot.oneHandAnimFrame || 0) === 1) ||
+              (animSpecBot.isUniqueBaton && ((bot.oneHandAnimFrame || 0) === 1 || (bot.oneHandAnimFrame || 0) === 2));
+            if (!botKeepStepVx) {
               bot.velocityX = 0;
               s.p2Controller.vx = 0;
             }
@@ -7909,6 +7949,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 if ((bot.oneHandAnimFrame || 0) === 1) {
                   addSparks(bot.x + p2FacingDir * 34, bot.y - 4, '#fef3c7', 4);
                   addSparks(bot.x + p2FacingDir * 36, bot.y, '#fb923c', 5);
+                }
+              } else if (animSpecBot.isUniqueBaton) {
+                const leapVx = computeNinjaBatonLeapVelocity(bot.oneHandAnimFrame || 0, bot.facingRight);
+                s.p2Controller.vx = leapVx;
+                bot.velocityX = leapVx;
+                if ((bot.oneHandAnimFrame || 0) === 2) {
+                  addSparks(bot.x + p2FacingDir * 36, bot.y + 4, '#fff7ed', 5);
+                  addSparks(bot.x + p2FacingDir * 42, bot.y + 8, '#fb923c', 6);
                 }
               }
 
@@ -7942,7 +7990,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 isBlade,
                 floatingTextPrefix: profile.prefix,
               });
-              addSparks(bot.x + p2FacingDir * (profile.reachX * 0.55), bot.y, profile.sparkColor, (animSpecBot.isUniqueMachete || animSpecBot.isUniqueKnife) ? 14 : 10);
+              addSparks(bot.x + p2FacingDir * (profile.reachX * 0.55), bot.y, profile.sparkColor, (animSpecBot.isUniqueMachete || animSpecBot.isUniqueKnife || animSpecBot.isUniqueBaton) ? 14 : 10);
 
               s.crates.forEach((c) => {
                 if (Math.hypot(bot.x + p2FacingDir * 30 - (c.x + c.w / 2), bot.y - (c.y + c.h / 2)) < Math.max(48, profile.reachX * 0.65)) {
@@ -12294,6 +12342,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             hasKatanaSheetLoaded: !!(s.ninjaKatanaAttackSheet && s.ninjaKatanaAttackSheet.complete && s.ninjaKatanaAttackSheet.naturalWidth > 0),
             hasMacheteSheetLoaded: !!(s.ninjaMacheteAttackSheet && s.ninjaMacheteAttackSheet.complete && s.ninjaMacheteAttackSheet.naturalWidth > 0),
             hasKnifeSheetLoaded: !!(s.ninjaKnifeAttackSheet && s.ninjaKnifeAttackSheet.complete && s.ninjaKnifeAttackSheet.naturalWidth > 0),
+            hasBatonSheetLoaded: !!(s.ninjaBatonAttackSheet && s.ninjaBatonAttackSheet.complete && s.ninjaBatonAttackSheet.naturalWidth > 0),
             fallbackTotalFrames: cfg?.oneHandTotalFrames || 5,
             fallbackCols: cfg?.oneHandCols || 5,
             fallbackRows: cfg?.oneHandRows || 1,
@@ -12303,6 +12352,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             ? s.ninjaMacheteAttackSheet
             : animSpecRender.isUniqueKnife
             ? s.ninjaKnifeAttackSheet
+            : animSpecRender.isUniqueBaton
+            ? s.ninjaBatonAttackSheet
             : animSpecRender.isUniqueKatana
             ? s.ninjaKatanaAttackSheet
             : (activeOneHandSheet && activeOneHandSheet.complete && activeOneHandSheet.naturalWidth > 0)
@@ -12310,7 +12361,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             : ((activeMeleeSheet && activeMeleeSheet.complete && activeMeleeSheet.naturalWidth > 0) ? activeMeleeSheet : null);
 
           if (sheetToUse) {
-            const isUsingCustomNinjaSheet = animSpecRender.isUniqueMachete || animSpecRender.isUniqueKnife || animSpecRender.isUniqueKatana;
+            const isUsingCustomNinjaSheet = animSpecRender.isUniqueMachete || animSpecRender.isUniqueKnife || animSpecRender.isUniqueBaton || animSpecRender.isUniqueKatana;
             const isUsingOneHandSheet = !isUsingCustomNinjaSheet && sheetToUse === activeOneHandSheet;
             const oneHandCols = isUsingCustomNinjaSheet
               ? animSpecRender.cols
@@ -12331,11 +12382,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             const targetDrawW = charW * animSpecRender.drawWidthRatio;
             const targetDrawX = -targetDrawW / 2;
 
-            // Estela fantasma exclusiva del Ninja durante el tajo ígneo del Machete o estocada sombría del Cuchillo (frame activo 1)
-            if ((animSpecRender.isUniqueMachete || animSpecRender.isUniqueKnife) && safeCol === 1) {
+            // Estela fantasma exclusiva del Ninja durante el tajo ígneo del Machete, estocada sombría del Cuchillo o porrazo sombrío del Baton
+            if (
+              ((animSpecRender.isUniqueMachete || animSpecRender.isUniqueKnife) && safeCol === 1) ||
+              (animSpecRender.isUniqueBaton && safeCol === 2)
+            ) {
               ctx.save();
-              ctx.translate(animSpecRender.isUniqueMachete ? -12 : -8, 0);
-              ctx.globalAlpha = animSpecRender.isUniqueMachete ? 0.28 : 0.24;
+              ctx.translate(animSpecRender.isUniqueMachete ? -12 : animSpecRender.isUniqueBaton ? -10 : -8, 0);
+              ctx.globalAlpha = animSpecRender.isUniqueMachete ? 0.28 : animSpecRender.isUniqueBaton ? 0.25 : 0.24;
               drawSheetFrame(ctx, sheetToUse, sheetKey, safeCol, oneHandCols, oneHandRows, targetDrawX, drawY, targetDrawW, charH);
               ctx.restore();
             }

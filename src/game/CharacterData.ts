@@ -702,6 +702,12 @@ export const UNIFORM_SCALE_MAP: Record<string, UniformScaleAnchor> = {
     feetYRatio: 275 / 290,
     feetCenterXInCell: 165,
   },
+  // Baton attack (Ninja exclusivo): 4 frames sobre celda 420x290 (groundY = 275, feetCenterXInCell = 170)
+  ninja_baton_attack: {
+    scaleFactor: 1,
+    feetYRatio: 275 / 290,
+    feetCenterXInCell: 170,
+  },
 };
 
 export function getUniformScaleConfig(sheetId: string): UniformScaleAnchor | null {

@@ -80,6 +80,28 @@ export const NINJA_UNARMED_CELL_H = 340;
 export const NINJA_UNARMED_BASE_CELL_H = 290;
 export const NINJA_UNARMED_FRAME_DURATIONS = [2, 3, 4, 3, 4] as const;
 
+export const NINJA_AXE_SHEET_ID = 'ninja_axe_attack' as const;
+export const NINJA_AXE_SHEET_URL = '/assets/sprites/player/ninja_axe_attack.png';
+export const NINJA_AXE_COLS = 3;
+export const NINJA_AXE_ROWS = 1;
+export const NINJA_AXE_TOTAL_FRAMES = 3;
+export const NINJA_AXE_HIT_FRAME = 1;
+export const NINJA_AXE_CELL_W = 500;
+export const NINJA_AXE_CELL_H = 360;
+export const NINJA_AXE_BASE_CELL_H = 290;
+export const NINJA_AXE_FRAME_DURATIONS = [4, 5, 4] as const;
+
+export const NINJA_BAT_SHEET_ID = 'ninja_bat_attack' as const;
+export const NINJA_BAT_SHEET_URL = '/assets/sprites/player/ninja_bat_attack.png';
+export const NINJA_BAT_COLS = 3;
+export const NINJA_BAT_ROWS = 1;
+export const NINJA_BAT_TOTAL_FRAMES = 3;
+export const NINJA_BAT_HIT_FRAME = 1;
+export const NINJA_BAT_CELL_W = 460;
+export const NINJA_BAT_CELL_H = 340;
+export const NINJA_BAT_BASE_CELL_H = 290;
+export const NINJA_BAT_FRAME_DURATIONS = [3, 4, 3] as const;
+
 export interface NinjaOneHandAnimResolution {
   isUniqueMachete: boolean;
   isUniqueKnife: boolean;
@@ -438,6 +460,103 @@ export function computeNinjaUnarmedDashVelocity(
   return 0;
 }
 
+export interface NinjaTwoHandAnimResolution {
+  isUniqueAxe: boolean;
+  isUniqueBat: boolean;
+  metaKey: string;
+  cols: number;
+  rows: number;
+  totalFrames: number;
+  hitFrame: number;
+  drawWidthRatio: number;
+  skipProceduralOverlay: boolean;
+  lungeVelocityX: number;
+}
+
+export function resolveNinjaTwoHandAnimSpec(params: {
+  charPrefix: string;
+  equippedWeapon: WeaponType;
+  faction?: BotFaction | string;
+  fighterName?: string;
+  hasAxeSheetLoaded?: boolean;
+  hasBatSheetLoaded?: boolean;
+  fallbackTotalFrames?: number;
+  fallbackCols?: number;
+  fallbackRows?: number;
+  defaultHitFrame?: number;
+}): NinjaTwoHandAnimResolution {
+  const isNinja = isNinjaFighterIdentity(params.charPrefix, params.faction, params.fighterName);
+
+  if (isNinja && params.equippedWeapon === WeaponType.Axe && params.hasAxeSheetLoaded) {
+    return {
+      isUniqueAxe: true,
+      isUniqueBat: false,
+      metaKey: NINJA_AXE_SHEET_ID,
+      cols: NINJA_AXE_COLS,
+      rows: NINJA_AXE_ROWS,
+      totalFrames: NINJA_AXE_TOTAL_FRAMES,
+      hitFrame: NINJA_AXE_HIT_FRAME,
+      drawWidthRatio:
+        (NINJA_AXE_CELL_W / NINJA_MACHETE_BASE_WALK_CELL_W) *
+        (NINJA_AXE_BASE_CELL_H / NINJA_AXE_CELL_H),
+      skipProceduralOverlay: true,
+      lungeVelocityX: 225,
+    };
+  }
+
+  if (isNinja && params.equippedWeapon === WeaponType.Bat && params.hasBatSheetLoaded) {
+    return {
+      isUniqueAxe: false,
+      isUniqueBat: true,
+      metaKey: NINJA_BAT_SHEET_ID,
+      cols: NINJA_BAT_COLS,
+      rows: NINJA_BAT_ROWS,
+      totalFrames: NINJA_BAT_TOTAL_FRAMES,
+      hitFrame: NINJA_BAT_HIT_FRAME,
+      drawWidthRatio:
+        (NINJA_BAT_CELL_W / NINJA_MACHETE_BASE_WALK_CELL_W) *
+        (NINJA_BAT_BASE_CELL_H / NINJA_BAT_CELL_H),
+      skipProceduralOverlay: true,
+      lungeVelocityX: 205,
+    };
+  }
+
+  return {
+    isUniqueAxe: false,
+    isUniqueBat: false,
+    metaKey: `${params.charPrefix}two_hand_attack`,
+    cols: params.fallbackCols ?? 6,
+    rows: params.fallbackRows ?? 1,
+    totalFrames: params.fallbackTotalFrames ?? 6,
+    hitFrame: params.defaultHitFrame ?? 3,
+    drawWidthRatio: 1,
+    skipProceduralOverlay: false,
+    lungeVelocityX: 0,
+  };
+}
+
+export function computeNinjaAxeCleaveVelocity(
+  frameIndex: number,
+  facingRight: boolean
+): number {
+  const dir = facingRight ? 1 : -1;
+  if (frameIndex === 1) {
+    return dir * 225;
+  }
+  return 0;
+}
+
+export function computeNinjaBatSwingVelocity(
+  frameIndex: number,
+  facingRight: boolean
+): number {
+  const dir = facingRight ? 1 : -1;
+  if (frameIndex === 1) {
+    return dir * 205;
+  }
+  return 0;
+}
+
 export interface NinjaMacheteCombatProfile {
   reachX: number;
   reachY: number;
@@ -581,5 +700,40 @@ export function getNinjaUnarmedHitProfile(frameIndex: number): NinjaMacheteComba
     causedKnockdown: true,
     prefix: '¡PUÑO RELÁMPAGO SHINOBI! ',
     sparkColor: '#fff7ed',
+  };
+}
+
+export function getNinjaAxeCombatProfile(baseWeaponDamage: number = 28): NinjaMacheteCombatProfile {
+  return {
+    reachX: 112,
+    reachY: 74,
+    baseDamage: Math.round(baseWeaponDamage * 1.25),
+    kbX: 390,
+    kbY: -190,
+    stunTicks: 38,
+    hitStop: 7,
+    screenShake: 20,
+    causedKnockdown: true,
+    guardBreak: true,
+    armorPierceRatio: 0.3,
+    prefix: '¡HACHAZO ÍGNEO SHINOBI! ',
+    sparkColor: '#fb923c',
+  };
+}
+
+export function getNinjaBatCombatProfile(baseWeaponDamage: number = 25): NinjaMacheteCombatProfile {
+  return {
+    reachX: 98,
+    reachY: 56,
+    baseDamage: Math.round(baseWeaponDamage * 1.2),
+    kbX: 460,
+    kbY: -245,
+    stunTicks: 34,
+    hitStop: 6,
+    screenShake: 17,
+    causedKnockdown: true,
+    guardBreak: true,
+    prefix: '¡HOME RUN SHINOBI! ',
+    sparkColor: '#fb923c',
   };
 }

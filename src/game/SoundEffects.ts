@@ -657,6 +657,106 @@ class SoundEngine {
     }
   }
 
+  public playNinjaAxeCleave() {
+    if (this.isMuted) return;
+    this.initContext();
+    if (!this.ctx) return;
+
+    const t = this.ctx.currentTime;
+    const jitter = this.pitchJitter(0.04);
+
+    // Elevación pesada del hacha (windup Frame 0) + rugido de arco ígneo (Frame 1)
+    const whooshNoise = this.createNoiseSource(0.28);
+    if (whooshNoise) {
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(320 * jitter, t);
+      bp.frequency.exponentialRampToValueAtTime(1650 * jitter, t + 0.09);
+      bp.frequency.exponentialRampToValueAtTime(220 * jitter, t + 0.27);
+      bp.Q.value = 1.6;
+      const nGain = this.ctx.createGain();
+      nGain.gain.setValueAtTime(0.08, t);
+      nGain.gain.linearRampToValueAtTime(0.42, t + 0.085);
+      nGain.gain.exponentialRampToValueAtTime(0.008, t + 0.27);
+      whooshNoise.connect(bp);
+      bp.connect(nGain);
+      nGain.connect(this.ctx.destination);
+      whooshNoise.start(t);
+      whooshNoise.stop(t + 0.28);
+    }
+
+    // Filo metálico pesado cortando el aire en Frame 1 (~0.065s)
+    const edgeOsc = this.ctx.createOscillator();
+    const edgeGain = this.ctx.createGain();
+    edgeOsc.type = 'sawtooth';
+    edgeOsc.frequency.setValueAtTime(760 * jitter, t + 0.065);
+    edgeOsc.frequency.exponentialRampToValueAtTime(145 * jitter, t + 0.21);
+    edgeGain.gain.setValueAtTime(0.001, t);
+    edgeGain.gain.setValueAtTime(0.26, t + 0.065);
+    edgeGain.gain.exponentialRampToValueAtTime(0.006, t + 0.22);
+    edgeOsc.connect(edgeGain);
+    edgeGain.connect(this.ctx.destination);
+    edgeOsc.start(t + 0.06);
+    edgeOsc.stop(t + 0.225);
+
+    // Impacto sordo de caída en cuclillas en Frame 2 (~0.145s)
+    const slamOsc = this.ctx.createOscillator();
+    const slamGain = this.ctx.createGain();
+    slamOsc.type = 'triangle';
+    slamOsc.frequency.setValueAtTime(160 * jitter, t + 0.145);
+    slamOsc.frequency.exponentialRampToValueAtTime(42, t + 0.27);
+    slamGain.gain.setValueAtTime(0.001, t);
+    slamGain.gain.setValueAtTime(0.34, t + 0.145);
+    slamGain.gain.exponentialRampToValueAtTime(0.008, t + 0.275);
+    slamOsc.connect(slamGain);
+    slamGain.connect(this.ctx.destination);
+    slamOsc.start(t + 0.14);
+    slamOsc.stop(t + 0.28);
+  }
+
+  public playNinjaBatHomeRun() {
+    if (this.isMuted) return;
+    this.initContext();
+    if (!this.ctx) return;
+
+    const t = this.ctx.currentTime;
+    const jitter = this.pitchJitter(0.04);
+
+    // Zumbido rápido de swing horizontal (Frame 0 -> Frame 1)
+    const swingNoise = this.createNoiseSource(0.2);
+    if (swingNoise) {
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(420 * jitter, t);
+      bp.frequency.exponentialRampToValueAtTime(1950 * jitter, t + 0.065);
+      bp.frequency.exponentialRampToValueAtTime(340 * jitter, t + 0.19);
+      bp.Q.value = 1.9;
+      const nGain = this.ctx.createGain();
+      nGain.gain.setValueAtTime(0.08, t);
+      nGain.gain.linearRampToValueAtTime(0.36, t + 0.06);
+      nGain.gain.exponentialRampToValueAtTime(0.008, t + 0.19);
+      swingNoise.connect(bp);
+      bp.connect(nGain);
+      nGain.connect(this.ctx.destination);
+      swingNoise.start(t);
+      swingNoise.stop(t + 0.2);
+    }
+
+    // Estallido seco de madera Home Run en Frame 1 (~0.055s)
+    const crackOsc = this.ctx.createOscillator();
+    const crackGain = this.ctx.createGain();
+    crackOsc.type = 'triangle';
+    crackOsc.frequency.setValueAtTime(520 * jitter, t + 0.055);
+    crackOsc.frequency.exponentialRampToValueAtTime(95 * jitter, t + 0.17);
+    crackGain.gain.setValueAtTime(0.001, t);
+    crackGain.gain.setValueAtTime(0.38, t + 0.055);
+    crackGain.gain.exponentialRampToValueAtTime(0.008, t + 0.18);
+    crackOsc.connect(crackGain);
+    crackGain.connect(this.ctx.destination);
+    crackOsc.start(t + 0.05);
+    crackOsc.stop(t + 0.185);
+  }
+
   private pitchJitter(amount: number = 0.06): number {
     return 1 + (Math.random() * 2 - 1) * amount;
   }

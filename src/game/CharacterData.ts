@@ -734,6 +734,18 @@ export const UNIFORM_SCALE_MAP: Record<string, UniformScaleAnchor> = {
     feetCenterXInCell: 210,
     preserveCellOffsetY: true,
   },
+  // Axe cleave (Ninja exclusivo): 3 frames sobre celda 500x360 (groundY = 344, escala uniforme 360/290 iguala 256px de ninja_walk)
+  ninja_axe_attack: {
+    scaleFactor: 360 / 290,
+    feetYRatio: 275 / 290,
+    feetCenterXInCell: 180,
+  },
+  // Bat home-run swing (Ninja exclusivo): 3 frames sobre celda 460x340 (groundY = 324, escala uniforme 340/290 iguala 256px de ninja_walk)
+  ninja_bat_attack: {
+    scaleFactor: 340 / 290,
+    feetYRatio: 275 / 290,
+    feetCenterXInCell: 170,
+  },
 };
 
 export function getUniformScaleConfig(sheetId: string): UniformScaleAnchor | null {

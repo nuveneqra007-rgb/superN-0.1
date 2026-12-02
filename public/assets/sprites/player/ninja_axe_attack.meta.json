@@ -1,0 +1,68 @@
+{
+  "id": "ninja_axe_attack",
+  "image": "/assets/sprites/player/ninja_axe_attack.png",
+  "cols": 3,
+  "rows": 1,
+  "totalFrames": 3,
+  "width": 1500,
+  "height": 360,
+  "hitFrame": 1,
+  "frames": [
+    {
+      "index": 0,
+      "x": 65,
+      "y": 22,
+      "w": 219,
+      "h": 323,
+      "anchorX": 110,
+      "anchorY": 322,
+      "cellX": 0,
+      "cellY": 0,
+      "cellW": 500,
+      "cellH": 360,
+      "groundY": 344,
+      "centerX": 250,
+      "phase": "windup",
+      "durationTicks": 4
+    },
+    {
+      "index": 1,
+      "x": 573,
+      "y": 12,
+      "w": 310,
+      "h": 333,
+      "anchorX": 155,
+      "anchorY": 332,
+      "cellX": 500,
+      "cellY": 0,
+      "cellW": 500,
+      "cellH": 360,
+      "groundY": 344,
+      "centerX": 750,
+      "phase": "active",
+      "durationTicks": 5
+    },
+    {
+      "index": 2,
+      "x": 1085,
+      "y": 145,
+      "w": 192,
+      "h": 200,
+      "anchorX": 96,
+      "anchorY": 199,
+      "cellX": 1000,
+      "cellY": 0,
+      "cellW": 500,
+      "cellH": 360,
+      "groundY": 344,
+      "centerX": 1250,
+      "phase": "recovery",
+      "durationTicks": 4
+    }
+  ],
+  "frameDurations": [
+    4,
+    5,
+    4
+  ]
+}

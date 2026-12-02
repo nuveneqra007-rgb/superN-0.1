@@ -46,6 +46,22 @@ import {
   NINJA_UNARMED_HIT_FRAMES,
   NINJA_UNARMED_SHEET_ID,
   NINJA_UNARMED_TOTAL_FRAMES,
+  NINJA_AXE_BASE_CELL_H,
+  NINJA_AXE_CELL_H,
+  NINJA_AXE_CELL_W,
+  NINJA_AXE_FRAME_DURATIONS,
+  NINJA_AXE_HIT_FRAME,
+  NINJA_AXE_SHEET_ID,
+  NINJA_AXE_TOTAL_FRAMES,
+  NINJA_BAT_BASE_CELL_H,
+  NINJA_BAT_CELL_H,
+  NINJA_BAT_CELL_W,
+  NINJA_BAT_FRAME_DURATIONS,
+  NINJA_BAT_HIT_FRAME,
+  NINJA_BAT_SHEET_ID,
+  NINJA_BAT_TOTAL_FRAMES,
+  computeNinjaAxeCleaveVelocity,
+  computeNinjaBatSwingVelocity,
   computeNinjaBatonLeapVelocity,
   computeNinjaCueStickThrustVelocity,
   computeNinjaKnifeStepVelocity,
@@ -53,6 +69,8 @@ import {
   computeNinjaShockBatonLeapVelocity,
   computeNinjaUnarmedDashVelocity,
   computeNinjaWhipSnapVelocity,
+  getNinjaAxeCombatProfile,
+  getNinjaBatCombatProfile,
   getNinjaBatonCombatProfile,
   getNinjaCueStickCombatProfile,
   getNinjaKnifeCombatProfile,
@@ -61,6 +79,7 @@ import {
   getNinjaUnarmedHitProfile,
   getNinjaWhipCombatProfile,
   resolveNinjaOneHandAnimSpec,
+  resolveNinjaTwoHandAnimSpec,
   resolveNinjaUnarmedAnimSpec,
 } from './NinjaMacheteAnim';
 
@@ -606,4 +625,182 @@ test('Ninja desarmado resuelve ninja_unarmed_attack (5 frames, doble impacto aé
   assert.equal(fistProfile.causedKnockdown, true);
   assert.ok(fistProfile.baseDamage > kickProfile.baseDamage);
   assert.equal(fistProfile.prefix, '¡PUÑO RELÁMPAGO SHINOBI! ');
+});
+
+test('Ninja con Axe resuelve ninja_axe_attack (3 frames, hachazo ígneo) sin alterar Gymrat, Santa, bots ni otras armas de 2 manos', () => {
+  const ninjaAxe = resolveNinjaTwoHandAnimSpec({
+    charPrefix: 'ninja_',
+    equippedWeapon: WeaponType.Axe,
+    faction: BotFaction.Ninja,
+    hasAxeSheetLoaded: true,
+  });
+  assert.equal(ninjaAxe.isUniqueAxe, true);
+  assert.equal(ninjaAxe.metaKey, NINJA_AXE_SHEET_ID);
+  assert.equal(ninjaAxe.totalFrames, NINJA_AXE_TOTAL_FRAMES);
+  assert.equal(ninjaAxe.cols, 3);
+  assert.equal(ninjaAxe.rows, 1);
+  assert.equal(ninjaAxe.hitFrame, NINJA_AXE_HIT_FRAME);
+  assert.equal(ninjaAxe.skipProceduralOverlay, true);
+  const expectedRatio =
+    (NINJA_AXE_CELL_W / 210) * (NINJA_AXE_BASE_CELL_H / NINJA_AXE_CELL_H);
+  assert.ok(Math.abs(ninjaAxe.drawWidthRatio - expectedRatio) < 0.0001);
+
+  const ninjaHammer = resolveNinjaTwoHandAnimSpec({
+    charPrefix: 'ninja_',
+    equippedWeapon: WeaponType.Hammer,
+    faction: BotFaction.Ninja,
+    hasAxeSheetLoaded: true,
+  });
+  assert.equal(ninjaHammer.isUniqueAxe, false);
+  assert.equal(ninjaHammer.metaKey, 'ninja_two_hand_attack');
+  assert.equal(ninjaHammer.skipProceduralOverlay, false);
+
+  const gymratAxe = resolveNinjaTwoHandAnimSpec({
+    charPrefix: 'gymrat_',
+    equippedWeapon: WeaponType.Axe,
+    faction: BotFaction.Gymrat,
+    hasAxeSheetLoaded: true,
+  });
+  assert.equal(gymratAxe.isUniqueAxe, false);
+  assert.equal(gymratAxe.metaKey, 'gymrat_two_hand_attack');
+  assert.equal(gymratAxe.skipProceduralOverlay, false);
+
+  const santaAxe = resolveNinjaTwoHandAnimSpec({
+    charPrefix: 'santaclo_',
+    equippedWeapon: WeaponType.Axe,
+    faction: BotFaction.Santa,
+    hasAxeSheetLoaded: true,
+    fallbackTotalFrames: 5,
+  });
+  assert.equal(santaAxe.isUniqueAxe, false);
+  assert.equal(santaAxe.metaKey, 'santaclo_two_hand_attack');
+  assert.equal(santaAxe.totalFrames, 5);
+
+  const thugAxe = resolveNinjaTwoHandAnimSpec({
+    charPrefix: 'ninja_',
+    equippedWeapon: WeaponType.Axe,
+    faction: BotFaction.Thug,
+    fighterName: 'MATÓN',
+    hasAxeSheetLoaded: true,
+  });
+  assert.equal(thugAxe.isUniqueAxe, false);
+
+  assert.equal(computeNinjaAxeCleaveVelocity(0, true), 0);
+  assert.ok(computeNinjaAxeCleaveVelocity(1, true) > 180);
+  assert.ok(computeNinjaAxeCleaveVelocity(1, false) < -180);
+  assert.equal(computeNinjaAxeCleaveVelocity(2, true), 0);
+
+  const axeProfile = getNinjaAxeCombatProfile(28);
+  assert.ok(axeProfile.reachX >= 105);
+  assert.ok(axeProfile.baseDamage >= 35);
+  assert.equal(axeProfile.causedKnockdown, true);
+  assert.equal(axeProfile.guardBreak, true);
+  assert.equal(axeProfile.armorPierceRatio, 0.3);
+  assert.equal(axeProfile.prefix, '¡HACHAZO ÍGNEO SHINOBI! ');
+  assert.equal(axeProfile.sparkColor, '#fb923c');
+
+  const metaPath = path.resolve(process.cwd(), 'src/data/frameMeta.json');
+  const frameMeta = JSON.parse(fs.readFileSync(metaPath, 'utf8')) as Record<
+    string,
+    { totalFrames: number; hitFrame: number; frameDurations: number[]; width: number; height: number }
+  >;
+  const axeEntry = frameMeta[NINJA_AXE_SHEET_ID];
+  assert.ok(axeEntry);
+  assert.equal(axeEntry.totalFrames, 3);
+  assert.equal(axeEntry.hitFrame, 1);
+  assert.deepEqual(axeEntry.frameDurations, [...NINJA_AXE_FRAME_DURATIONS]);
+  assert.equal(axeEntry.width, 1500);
+  assert.equal(axeEntry.height, 360);
+});
+
+test('Ninja con Bat resuelve ninja_bat_attack (3 frames, batazo Home Run) sin alterar Gymrat, Santa, bots ni otras armas de 2 manos', () => {
+  const ninjaBat = resolveNinjaTwoHandAnimSpec({
+    charPrefix: 'ninja_',
+    equippedWeapon: WeaponType.Bat,
+    faction: BotFaction.Ninja,
+    hasAxeSheetLoaded: true,
+    hasBatSheetLoaded: true,
+  });
+  assert.equal(ninjaBat.isUniqueBat, true);
+  assert.equal(ninjaBat.isUniqueAxe, false);
+  assert.equal(ninjaBat.metaKey, NINJA_BAT_SHEET_ID);
+  assert.equal(ninjaBat.totalFrames, NINJA_BAT_TOTAL_FRAMES);
+  assert.equal(ninjaBat.cols, 3);
+  assert.equal(ninjaBat.rows, 1);
+  assert.equal(ninjaBat.hitFrame, NINJA_BAT_HIT_FRAME);
+  assert.equal(ninjaBat.skipProceduralOverlay, true);
+  const expectedRatio =
+    (NINJA_BAT_CELL_W / 210) * (NINJA_BAT_BASE_CELL_H / NINJA_BAT_CELL_H);
+  assert.ok(Math.abs(ninjaBat.drawWidthRatio - expectedRatio) < 0.0001);
+
+  const ninjaPipe = resolveNinjaTwoHandAnimSpec({
+    charPrefix: 'ninja_',
+    equippedWeapon: WeaponType.LeadPipe,
+    faction: BotFaction.Ninja,
+    hasAxeSheetLoaded: true,
+    hasBatSheetLoaded: true,
+  });
+  assert.equal(ninjaPipe.isUniqueBat, false);
+  assert.equal(ninjaPipe.metaKey, 'ninja_two_hand_attack');
+  assert.equal(ninjaPipe.skipProceduralOverlay, false);
+
+  const gymratBat = resolveNinjaTwoHandAnimSpec({
+    charPrefix: 'gymrat_',
+    equippedWeapon: WeaponType.Bat,
+    faction: BotFaction.Gymrat,
+    hasAxeSheetLoaded: true,
+    hasBatSheetLoaded: true,
+  });
+  assert.equal(gymratBat.isUniqueBat, false);
+  assert.equal(gymratBat.metaKey, 'gymrat_two_hand_attack');
+  assert.equal(gymratBat.skipProceduralOverlay, false);
+
+  const santaBat = resolveNinjaTwoHandAnimSpec({
+    charPrefix: 'santaclo_',
+    equippedWeapon: WeaponType.Bat,
+    faction: BotFaction.Santa,
+    hasAxeSheetLoaded: true,
+    hasBatSheetLoaded: true,
+    fallbackTotalFrames: 5,
+  });
+  assert.equal(santaBat.isUniqueBat, false);
+  assert.equal(santaBat.metaKey, 'santaclo_two_hand_attack');
+  assert.equal(santaBat.totalFrames, 5);
+
+  const thugBat = resolveNinjaTwoHandAnimSpec({
+    charPrefix: 'ninja_',
+    equippedWeapon: WeaponType.Bat,
+    faction: BotFaction.Thug,
+    fighterName: 'MATÓN',
+    hasAxeSheetLoaded: true,
+    hasBatSheetLoaded: true,
+  });
+  assert.equal(thugBat.isUniqueBat, false);
+
+  assert.equal(computeNinjaBatSwingVelocity(0, true), 0);
+  assert.ok(computeNinjaBatSwingVelocity(1, true) > 180);
+  assert.ok(computeNinjaBatSwingVelocity(1, false) < -180);
+  assert.equal(computeNinjaBatSwingVelocity(2, true), 0);
+
+  const batProfile = getNinjaBatCombatProfile(25);
+  assert.ok(batProfile.reachX >= 95);
+  assert.ok(batProfile.baseDamage >= 30);
+  assert.ok(batProfile.kbX >= 450);
+  assert.equal(batProfile.causedKnockdown, true);
+  assert.equal(batProfile.guardBreak, true);
+  assert.equal(batProfile.prefix, '¡HOME RUN SHINOBI! ');
+  assert.equal(batProfile.sparkColor, '#fb923c');
+
+  const metaPath = path.resolve(process.cwd(), 'src/data/frameMeta.json');
+  const frameMeta = JSON.parse(fs.readFileSync(metaPath, 'utf8')) as Record<
+    string,
+    { totalFrames: number; hitFrame: number; frameDurations: number[]; width: number; height: number }
+  >;
+  const batEntry = frameMeta[NINJA_BAT_SHEET_ID];
+  assert.ok(batEntry);
+  assert.equal(batEntry.totalFrames, 3);
+  assert.equal(batEntry.hitFrame, 1);
+  assert.deepEqual(batEntry.frameDurations, [...NINJA_BAT_FRAME_DURATIONS]);
+  assert.equal(batEntry.width, 1380);
+  assert.equal(batEntry.height, 340);
 });

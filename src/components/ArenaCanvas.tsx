@@ -66,13 +66,17 @@ import {
   saveGameSettings,
 } from '../game/GameSettings';
 import {
+  NINJA_AXE_SHEET_URL,
   NINJA_BATON_SHEET_URL,
+  NINJA_BAT_SHEET_URL,
   NINJA_CUESTICK_SHEET_URL,
   NINJA_KNIFE_SHEET_URL,
   NINJA_MACHETE_SHEET_URL,
   NINJA_SHOCKBATON_SHEET_URL,
   NINJA_UNARMED_SHEET_URL,
   NINJA_WHIP_SHEET_URL,
+  computeNinjaAxeCleaveVelocity,
+  computeNinjaBatSwingVelocity,
   computeNinjaBatonLeapVelocity,
   computeNinjaCueStickThrustVelocity,
   computeNinjaKnifeStepVelocity,
@@ -80,6 +84,8 @@ import {
   computeNinjaShockBatonLeapVelocity,
   computeNinjaUnarmedDashVelocity,
   computeNinjaWhipSnapVelocity,
+  getNinjaAxeCombatProfile,
+  getNinjaBatCombatProfile,
   getNinjaBatonCombatProfile,
   getNinjaCueStickCombatProfile,
   getNinjaKnifeCombatProfile,
@@ -89,6 +95,7 @@ import {
   getNinjaWhipCombatProfile,
   isNinjaFighterIdentity,
   resolveNinjaOneHandAnimSpec,
+  resolveNinjaTwoHandAnimSpec,
   resolveNinjaUnarmedAnimSpec,
 } from '../game/NinjaMacheteAnim';
 import { SettingsModal } from './SettingsModal';
@@ -885,6 +892,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     ninjaWhipAttackSheet: HTMLImageElement | null;
     ninjaCueStickAttackSheet: HTMLImageElement | null;
     ninjaUnarmedAttackSheet: HTMLImageElement | null;
+    ninjaAxeAttackSheet: HTMLImageElement | null;
+    ninjaBatAttackSheet: HTMLImageElement | null;
     p1Faction: BotFaction;
     botFaction: BotFaction;
   } | null>(null);
@@ -3041,6 +3050,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     const ninjaUnarmedAttackSheet = new Image();
     ninjaUnarmedAttackSheet.src = NINJA_UNARMED_SHEET_URL;
 
+    const ninjaAxeAttackSheet = new Image();
+    ninjaAxeAttackSheet.src = NINJA_AXE_SHEET_URL;
+
+    const ninjaBatAttackSheet = new Image();
+    ninjaBatAttackSheet.src = NINJA_BAT_SHEET_URL;
+
     // Preload grenade sprites
     const grenadeImages = {} as Record<GrenadeType, HTMLImageElement>;
     Object.values(GRENADE_DATABASE).forEach((g) => {
@@ -3170,6 +3185,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       ninjaWhipAttackSheet,
       ninjaCueStickAttackSheet,
       ninjaUnarmedAttackSheet,
+      ninjaAxeAttackSheet,
+      ninjaBatAttackSheet,
       p1Faction: effectiveP1Faction,
       botFaction: effectiveP2Faction,
     };
@@ -4893,8 +4910,18 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             (p1.meleeAnimFrame >= 1 && p1.meleeAnimFrame <= 3) &&
             !!(s.ninjaUnarmedAttackSheet && s.ninjaUnarmedAttackSheet.complete && s.ninjaUnarmedAttackSheet.naturalWidth > 0);
 
+          const isP1NinjaTwoHandStep =
+            p1.isTwoHandAttacking &&
+            isP1NinjaIdentityNow &&
+            ((p1.equippedWeapon === WeaponType.Axe &&
+              (p1.twoHandAnimFrame || 0) === 1 &&
+              !!(s.ninjaAxeAttackSheet && s.ninjaAxeAttackSheet.complete && s.ninjaAxeAttackSheet.naturalWidth > 0)) ||
+              (p1.equippedWeapon === WeaponType.Bat &&
+                (p1.twoHandAnimFrame || 0) === 1 &&
+                !!(s.ninjaBatAttackSheet && s.ninjaBatAttackSheet.complete && s.ninjaBatAttackSheet.naturalWidth > 0)));
+
           if (p1.isMeleeComboAttacking || p1.isOneHandAttacking || p1.isTwoHandAttacking || p1.isSwordAttacking || p1.isThrowing) {
-            if (!isP1NinjaOneHandStep && !isP1NinjaUnarmedStep) {
+            if (!isP1NinjaOneHandStep && !isP1NinjaUnarmedStep && !isP1NinjaTwoHandStep) {
               s.p1Controller.vx = 0;
               p1.velocityX = 0;
             }
@@ -4905,7 +4932,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           p1.x = s.p1Controller.x;
           p1.y = s.p1Controller.y;
           p1.velocityX =
-            isP1NinjaOneHandStep || isP1NinjaUnarmedStep
+            isP1NinjaOneHandStep || isP1NinjaUnarmedStep || isP1NinjaTwoHandStep
               ? s.p1Controller.vx
               : (p1.isMeleeComboAttacking || p1.isOneHandAttacking || p1.isTwoHandAttacking || p1.isSwordAttacking || p1.isThrowing)
               ? 0
@@ -5195,7 +5222,22 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           // 1 Mano: Katana, Machete, Knife, Baton, ShockBaton, Whip, CueStick.
           // 2 Manos: Axe, Bat, LeadPipe, Hammer, Chair, Pipe, Bottle, Teapot, Pillow.
           // FALLBACK: Si el personaje no posee el spritesheet para ese agarre, usa animación Melee de puños sin crashear.
-          const hasTwoHandSheet = !!(s.p1TwoHandSheet && s.p1TwoHandSheet.complete && s.p1TwoHandSheet.naturalWidth > 0) || !!s.p1SheetConfig?.hasTwoHandAttackSheet;
+          const hasP1NinjaAxeSheet = !!(s.ninjaAxeAttackSheet && s.ninjaAxeAttackSheet.complete && s.ninjaAxeAttackSheet.naturalWidth > 0);
+          const hasP1NinjaBatSheet = !!(s.ninjaBatAttackSheet && s.ninjaBatAttackSheet.complete && s.ninjaBatAttackSheet.naturalWidth > 0);
+          const isP1NinjaForTwoHand = isNinjaFighterIdentity(
+            (playerFaction || BotFaction.Ninja) === BotFaction.Gymrat
+              ? 'gymrat_'
+              : (playerFaction || BotFaction.Ninja) === BotFaction.Santa
+              ? 'santaclo_'
+              : 'ninja_',
+            p1.faction ?? playerFaction,
+            p1.name
+          );
+          const hasTwoHandSheet =
+            !!(s.p1TwoHandSheet && s.p1TwoHandSheet.complete && s.p1TwoHandSheet.naturalWidth > 0) ||
+            !!s.p1SheetConfig?.hasTwoHandAttackSheet ||
+            (isP1NinjaForTwoHand && p1.equippedWeapon === WeaponType.Axe && hasP1NinjaAxeSheet) ||
+            (isP1NinjaForTwoHand && p1.equippedWeapon === WeaponType.Bat && hasP1NinjaBatSheet);
           const hasOneHandSheet = !!(s.p1OneHandSheet && s.p1OneHandSheet.complete && s.p1OneHandSheet.naturalWidth > 0) || !!s.p1SheetConfig?.hasOneHandAttackSheet;
 
           if (isTwoHandWeapon(p1.equippedWeapon) && hasTwoHandSheet) {
@@ -5211,7 +5253,13 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               s.p1Controller.state = ControllerState.Idle;
               PlayerFSM.tryTransition(p1, PlayerFSMState.MeleeAttack);
 
-              sounds.playWeaponSound(getWeaponSoundProfile(p1.equippedWeapon), p1.comboStep);
+              if (p1.equippedWeapon === WeaponType.Axe && isP1NinjaForTwoHand && hasP1NinjaAxeSheet) {
+                sounds.playNinjaAxeCleave();
+              } else if (p1.equippedWeapon === WeaponType.Bat && isP1NinjaForTwoHand && hasP1NinjaBatSheet) {
+                sounds.playNinjaBatHomeRun();
+              } else {
+                sounds.playWeaponSound(getWeaponSoundProfile(p1.equippedWeapon), p1.comboStep);
+              }
             }
           } else if (isOneHandWeapon(p1.equippedWeapon) && p1.equippedWeapon !== WeaponType.Fists && hasOneHandSheet) {
             // Agarre a una mano (Corte/Impacto rápido): Katana, Machete, Knife, Baton, ShockBaton, Whip, CueStick (+ Sword)
@@ -5656,12 +5704,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         // 6 Fotogramas, One Shot, más lenta (4 ticks/frame = ~66ms/frame) y con mayor hitbox por ser golpe pesado
         // ─────────────────────────────────────────────────────────
         if (p1.isTwoHandAttacking) {
-          // Bloqueo estricto de movimiento: el personaje no puede caminar, correr ni saltar
-          p1.velocityX = 0;
-          s.p1Controller.vx = 0;
-          s.p1Controller.state = ControllerState.Idle;
-          p1.fsm = PlayerFSMState.MeleeAttack;
-
           const p1IsSanta =
             (playerFaction || BotFaction.Ninja) === BotFaction.Santa ||
             p1.name.toUpperCase().includes('SANTA');
@@ -5669,8 +5711,30 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             (playerFaction || BotFaction.Ninja) === BotFaction.Gymrat ||
             p1.name.toUpperCase().includes('GYMRAT');
           const charPrefix = p1IsSanta ? 'santaclo_' : (p1IsGymrat ? 'gymrat_' : 'ninja_');
-          const totalTwoHandFrames = p1IsSanta ? 5 : (s.p1SheetConfig?.twoHandTotalFrames || 6);
+          const twoHandSpecP1 = resolveNinjaTwoHandAnimSpec({
+            charPrefix,
+            equippedWeapon: p1.equippedWeapon,
+            faction: p1.faction ?? playerFaction,
+            fighterName: p1.name,
+            hasAxeSheetLoaded: !!(s.ninjaAxeAttackSheet && s.ninjaAxeAttackSheet.complete && s.ninjaAxeAttackSheet.naturalWidth > 0),
+            hasBatSheetLoaded: !!(s.ninjaBatAttackSheet && s.ninjaBatAttackSheet.complete && s.ninjaBatAttackSheet.naturalWidth > 0),
+            fallbackTotalFrames: p1IsSanta ? 5 : (s.p1SheetConfig?.twoHandTotalFrames || 6),
+            fallbackCols: s.p1SheetConfig?.twoHandCols || 6,
+            fallbackRows: s.p1SheetConfig?.twoHandRows || 1,
+            defaultHitFrame: getWeaponHitFrame(p1.equippedWeapon, p1IsSanta ? 3 : 3),
+          });
+          const twoHandMetaKey = twoHandSpecP1.metaKey;
+          const totalTwoHandFrames = twoHandSpecP1.totalFrames;
           const isChainsaw = p1.equippedWeapon === WeaponType.Chainsaw;
+
+          const p1KeepTwoHandVx = (twoHandSpecP1.isUniqueAxe || twoHandSpecP1.isUniqueBat) && (p1.twoHandAnimFrame || 0) === 1;
+          if (!p1KeepTwoHandVx) {
+            // Bloqueo estricto de movimiento salvo en la arremetida del hachazo ígneo o batazo Home Run del Ninja
+            p1.velocityX = 0;
+            s.p1Controller.vx = 0;
+          }
+          s.p1Controller.state = ControllerState.Idle;
+          p1.fsm = PlayerFSMState.MeleeAttack;
 
           p1.twoHandAnimTimer = (p1.twoHandAnimTimer || 0) + 1;
 
@@ -5686,16 +5750,42 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             }
           } else {
             // Duración dinámica ponderada (windup lento, impacto veloz, recuperación pesada)
-            const ticksPerFrame = getFrameDuration(`${charPrefix}two_hand_attack`, p1.twoHandAnimFrame || 0, p1IsSanta ? 5 : 4);
+            const ticksPerFrame = getFrameDuration(twoHandMetaKey, p1.twoHandAnimFrame || 0, p1IsSanta ? 5 : 4);
             if (p1.twoHandAnimTimer >= ticksPerFrame) {
               p1.twoHandAnimTimer = 0;
               p1.twoHandAnimFrame = (p1.twoHandAnimFrame || 0) + 1;
+
+              if (twoHandSpecP1.isUniqueAxe) {
+                const axeVx = computeNinjaAxeCleaveVelocity(p1.twoHandAnimFrame || 0, p1.facingRight);
+                s.p1Controller.vx = axeVx;
+                p1.velocityX = axeVx;
+                if ((p1.twoHandAnimFrame || 0) === 1) {
+                  addSparks(p1.x + p1FacingDir * 52, p1.y - 14, '#fff7ed', 7);
+                  addSparks(p1.x + p1FacingDir * 58, p1.y + 4, '#fb923c', 10);
+                } else if ((p1.twoHandAnimFrame || 0) === 2) {
+                  addSparks(p1.x + p1FacingDir * 24, p1.y + 20, '#fb923c', 4);
+                  addSparks(p1.x + p1FacingDir * 20, p1.y + 22, '#94a3b8', 4);
+                }
+              } else if (twoHandSpecP1.isUniqueBat) {
+                const batVx = computeNinjaBatSwingVelocity(p1.twoHandAnimFrame || 0, p1.facingRight);
+                s.p1Controller.vx = batVx;
+                p1.velocityX = batVx;
+                if ((p1.twoHandAnimFrame || 0) === 1) {
+                  addSparks(p1.x + p1FacingDir * 48, p1.y - 8, '#fff7ed', 7);
+                  addSparks(p1.x + p1FacingDir * 56, p1.y - 2, '#fb923c', 10);
+                } else if ((p1.twoHandAnimFrame || 0) === 2) {
+                  addSparks(p1.x + p1FacingDir * 16, p1.y + 20, '#fb923c', 4);
+                  addSparks(p1.x + p1FacingDir * 14, p1.y + 22, '#94a3b8', 4);
+                }
+              }
 
               if (p1.twoHandAnimFrame >= totalTwoHandFrames) {
                 p1.isTwoHandAttacking = false;
                 p1.twoHandAnimFrame = 0;
                 p1.twoHandAnimTimer = 0;
                 p1.twoHandHasHit = false;
+                p1.velocityX = 0;
+                s.p1Controller.vx = 0;
                 p1.weaponGuardTicks = 90;
                 p1.equipState = p1.isAiming ? 'aiming' : 'drawing';
                 p1.fsm = PlayerFSMState.Idle;
@@ -5703,14 +5793,20 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             }
           }
 
-          const targetHitFrame = getWeaponHitFrame(p1.equippedWeapon, p1IsSanta ? 3 : 3);
+          const targetHitFrame = (twoHandSpecP1.isUniqueAxe || twoHandSpecP1.isUniqueBat)
+            ? twoHandSpecP1.hitFrame
+            : getWeaponHitFrame(p1.equippedWeapon, p1IsSanta ? 3 : 3);
           const shouldHitThisFrame = isChainsaw
             ? !p1.twoHandHasHit && ((p1.twoHandAnimFrame || 0) === 2 || (p1.twoHandAnimFrame || 0) === 3)
             : !p1.twoHandHasHit && (p1.twoHandAnimFrame || 0) === targetHitFrame;
 
           if (shouldHitThisFrame) {
             p1.twoHandHasHit = true;
-            const profile = getMeleeWeaponCombatProfile(p1.equippedWeapon, p1IsSanta, p1IsGymrat, true);
+            const profile = twoHandSpecP1.isUniqueAxe
+              ? getNinjaAxeCombatProfile(getWeapon(WeaponType.Axe).damage || 28)
+              : twoHandSpecP1.isUniqueBat
+              ? getNinjaBatCombatProfile(getWeapon(WeaponType.Bat).damage || 25)
+              : getMeleeWeaponCombatProfile(p1.equippedWeapon, p1IsSanta, p1IsGymrat, true);
             const isBlade = isBladeWeapon(p1.equippedWeapon) || isChainsaw;
 
             resolveMeleeHits(s, p1, {
@@ -5725,8 +5821,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               screenShake: profile.screenShake,
               isBlade,
               floatingTextPrefix: profile.prefix,
+              armorPierceRatio: profile.armorPierceRatio,
+              guardBreak: profile.guardBreak,
             });
-            if (!isChainsaw) {
+            if (!isChainsaw && !twoHandSpecP1.isUniqueAxe && !twoHandSpecP1.isUniqueBat) {
               sounds.playWeaponSound(getWeaponSoundProfile(p1.equippedWeapon));
             }
             addSparks(
@@ -7338,8 +7436,18 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               (bot.meleeAnimFrame >= 1 && bot.meleeAnimFrame <= 3) &&
               !!(s.ninjaUnarmedAttackSheet && s.ninjaUnarmedAttackSheet.complete && s.ninjaUnarmedAttackSheet.naturalWidth > 0);
 
+            const isP2NinjaTwoHandStep =
+              bot.isTwoHandAttacking &&
+              isP2NinjaIdentityNow &&
+              ((bot.equippedWeapon === WeaponType.Axe &&
+                (bot.twoHandAnimFrame || 0) === 1 &&
+                !!(s.ninjaAxeAttackSheet && s.ninjaAxeAttackSheet.complete && s.ninjaAxeAttackSheet.naturalWidth > 0)) ||
+                (bot.equippedWeapon === WeaponType.Bat &&
+                  (bot.twoHandAnimFrame || 0) === 1 &&
+                  !!(s.ninjaBatAttackSheet && s.ninjaBatAttackSheet.complete && s.ninjaBatAttackSheet.naturalWidth > 0)));
+
             if (bot.isMeleeComboAttacking || bot.isOneHandAttacking || bot.isTwoHandAttacking || bot.isSwordAttacking || bot.isThrowing) {
-              if (!isP2NinjaOneHandStep && !isP2NinjaUnarmedStep) {
+              if (!isP2NinjaOneHandStep && !isP2NinjaUnarmedStep && !isP2NinjaTwoHandStep) {
                 s.p2Controller.vx = 0;
                 bot.velocityX = 0;
               }
@@ -7350,7 +7458,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             bot.x = s.p2Controller.x;
             bot.y = s.p2Controller.y;
             bot.velocityX =
-              isP2NinjaOneHandStep || isP2NinjaUnarmedStep
+              isP2NinjaOneHandStep || isP2NinjaUnarmedStep || isP2NinjaTwoHandStep
                 ? s.p2Controller.vx
                 : (bot.isMeleeComboAttacking || bot.isOneHandAttacking || bot.isTwoHandAttacking || bot.isSwordAttacking || bot.isThrowing)
                 ? 0
@@ -7663,7 +7771,22 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           ) {
             ensureSlotActiveForAction(bot, 'melee', s.p2Controller);
             // ── FASE 4: SISTEMA DE AGARRE DE ARMAS (P2) ──
-            const hasTwoHandBot = !!(s.botTwoHandSheet && s.botTwoHandSheet.complete && s.botTwoHandSheet.naturalWidth > 0) || !!s.botSheetConfig?.hasTwoHandAttackSheet;
+            const hasP2NinjaAxeSheet = !!(s.ninjaAxeAttackSheet && s.ninjaAxeAttackSheet.complete && s.ninjaAxeAttackSheet.naturalWidth > 0);
+            const hasP2NinjaBatSheet = !!(s.ninjaBatAttackSheet && s.ninjaBatAttackSheet.complete && s.ninjaBatAttackSheet.naturalWidth > 0);
+            const isP2NinjaForTwoHand = isNinjaFighterIdentity(
+              (s.botFaction === BotFaction.Santa || bot.name.toUpperCase().includes('SANTA'))
+                ? 'santaclo_'
+                : (s.botFaction === BotFaction.Gymrat || bot.name.toUpperCase().includes('GYMRAT'))
+                ? 'gymrat_'
+                : 'ninja_',
+              bot.faction ?? s.botFaction,
+              bot.name
+            );
+            const hasTwoHandBot =
+              !!(s.botTwoHandSheet && s.botTwoHandSheet.complete && s.botTwoHandSheet.naturalWidth > 0) ||
+              !!s.botSheetConfig?.hasTwoHandAttackSheet ||
+              (isP2NinjaForTwoHand && bot.equippedWeapon === WeaponType.Axe && hasP2NinjaAxeSheet) ||
+              (isP2NinjaForTwoHand && bot.equippedWeapon === WeaponType.Bat && hasP2NinjaBatSheet);
             const hasOneHandBot = !!(s.botOneHandSheet && s.botOneHandSheet.complete && s.botOneHandSheet.naturalWidth > 0) || !!s.botSheetConfig?.hasOneHandAttackSheet;
 
             if (isTwoHandWeapon(bot.equippedWeapon) && hasTwoHandBot) {
@@ -7678,7 +7801,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 s.p2Controller.state = ControllerState.Idle;
                 PlayerFSM.tryTransition(bot, PlayerFSMState.MeleeAttack);
 
-                if (isBladeWeapon(bot.equippedWeapon)) {
+                if (bot.equippedWeapon === WeaponType.Axe && isP2NinjaForTwoHand && hasP2NinjaAxeSheet) {
+                  sounds.playNinjaAxeCleave();
+                } else if (bot.equippedWeapon === WeaponType.Bat && isP2NinjaForTwoHand && hasP2NinjaBatSheet) {
+                  sounds.playNinjaBatHomeRun();
+                } else if (isBladeWeapon(bot.equippedWeapon)) {
                   sounds.playSwordSwing();
                 } else {
                   sounds.playPunch();
@@ -8034,37 +8161,85 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           // ── BUCLES DE ANIMACIÓN Y FOTOGRAMAS JUGADOR 2 ──
           // Ataque a Dos Manos (two_hand_attack - 6 frames)
           if (bot.isTwoHandAttacking) {
-            bot.velocityX = 0;
-            s.p2Controller.vx = 0;
-            s.p2Controller.state = ControllerState.Idle;
-            bot.fsm = PlayerFSMState.MeleeAttack;
-
             const botIsSanta =
               (s.botFaction === BotFaction.Santa) ||
               bot.name.toUpperCase().includes('SANTA');
-            const botCharPrefix = botIsSanta ? 'santaclo_' : (s.botFaction === BotFaction.Gymrat ? 'gymrat_' : 'ninja_');
-            const totalBotTwoHandFrames = botIsSanta ? 5 : (s.botSheetConfig?.twoHandTotalFrames || 6);
+            const botIsGymrat = s.botFaction === BotFaction.Gymrat || bot.name.toUpperCase().includes('GYMRAT');
+            const botCharPrefix = botIsSanta ? 'santaclo_' : (botIsGymrat ? 'gymrat_' : 'ninja_');
+            const twoHandSpecBot = resolveNinjaTwoHandAnimSpec({
+              charPrefix: botCharPrefix,
+              equippedWeapon: bot.equippedWeapon,
+              faction: bot.faction ?? s.botFaction,
+              fighterName: bot.name,
+              hasAxeSheetLoaded: !!(s.ninjaAxeAttackSheet && s.ninjaAxeAttackSheet.complete && s.ninjaAxeAttackSheet.naturalWidth > 0),
+              hasBatSheetLoaded: !!(s.ninjaBatAttackSheet && s.ninjaBatAttackSheet.complete && s.ninjaBatAttackSheet.naturalWidth > 0),
+              fallbackTotalFrames: botIsSanta ? 5 : (s.botSheetConfig?.twoHandTotalFrames || 6),
+              fallbackCols: s.botSheetConfig?.twoHandCols || 6,
+              fallbackRows: s.botSheetConfig?.twoHandRows || 1,
+              defaultHitFrame: getWeaponHitFrame(bot.equippedWeapon, botIsSanta ? 3 : 3),
+            });
+            const botTwoHandMetaKey = twoHandSpecBot.metaKey;
+            const totalBotTwoHandFrames = twoHandSpecBot.totalFrames;
+
+            const p2KeepTwoHandVx = (twoHandSpecBot.isUniqueAxe || twoHandSpecBot.isUniqueBat) && (bot.twoHandAnimFrame || 0) === 1;
+            if (!p2KeepTwoHandVx) {
+              bot.velocityX = 0;
+              s.p2Controller.vx = 0;
+            }
+            s.p2Controller.state = ControllerState.Idle;
+            bot.fsm = PlayerFSMState.MeleeAttack;
 
             bot.twoHandAnimTimer = (bot.twoHandAnimTimer || 0) + 1;
-            const botTicksPerFrame = getFrameDuration(`${botCharPrefix}two_hand_attack`, bot.twoHandAnimFrame || 0, botIsSanta ? 5 : 4);
+            const botTicksPerFrame = getFrameDuration(botTwoHandMetaKey, bot.twoHandAnimFrame || 0, botIsSanta ? 5 : 4);
             if (bot.twoHandAnimTimer >= botTicksPerFrame) {
               bot.twoHandAnimTimer = 0;
               bot.twoHandAnimFrame = (bot.twoHandAnimFrame || 0) + 1;
+
+              if (twoHandSpecBot.isUniqueAxe) {
+                const axeVx = computeNinjaAxeCleaveVelocity(bot.twoHandAnimFrame || 0, bot.facingRight);
+                s.p2Controller.vx = axeVx;
+                bot.velocityX = axeVx;
+                if ((bot.twoHandAnimFrame || 0) === 1) {
+                  addSparks(bot.x + p2FacingDir * 52, bot.y - 14, '#fff7ed', 7);
+                  addSparks(bot.x + p2FacingDir * 58, bot.y + 4, '#fb923c', 10);
+                } else if ((bot.twoHandAnimFrame || 0) === 2) {
+                  addSparks(bot.x + p2FacingDir * 24, bot.y + 20, '#fb923c', 4);
+                  addSparks(bot.x + p2FacingDir * 20, bot.y + 22, '#94a3b8', 4);
+                }
+              } else if (twoHandSpecBot.isUniqueBat) {
+                const batVx = computeNinjaBatSwingVelocity(bot.twoHandAnimFrame || 0, bot.facingRight);
+                s.p2Controller.vx = batVx;
+                bot.velocityX = batVx;
+                if ((bot.twoHandAnimFrame || 0) === 1) {
+                  addSparks(bot.x + p2FacingDir * 48, bot.y - 8, '#fff7ed', 7);
+                  addSparks(bot.x + p2FacingDir * 56, bot.y - 2, '#fb923c', 10);
+                } else if ((bot.twoHandAnimFrame || 0) === 2) {
+                  addSparks(bot.x + p2FacingDir * 16, bot.y + 20, '#fb923c', 4);
+                  addSparks(bot.x + p2FacingDir * 14, bot.y + 22, '#94a3b8', 4);
+                }
+              }
 
               if (bot.twoHandAnimFrame >= totalBotTwoHandFrames) {
                 bot.isTwoHandAttacking = false;
                 bot.twoHandAnimFrame = 0;
                 bot.twoHandAnimTimer = 0;
                 bot.twoHandHasHit = false;
+                bot.velocityX = 0;
+                s.p2Controller.vx = 0;
                 bot.fsm = PlayerFSMState.Idle;
               }
             }
 
-            const targetBotHitFrame = getWeaponHitFrame(bot.equippedWeapon, botIsSanta ? 3 : 3);
+            const targetBotHitFrame = (twoHandSpecBot.isUniqueAxe || twoHandSpecBot.isUniqueBat)
+              ? twoHandSpecBot.hitFrame
+              : getWeaponHitFrame(bot.equippedWeapon, botIsSanta ? 3 : 3);
             if (!bot.twoHandHasHit && (bot.twoHandAnimFrame || 0) === targetBotHitFrame) {
               bot.twoHandHasHit = true;
-              const botIsGymrat = s.botFaction === BotFaction.Gymrat || bot.name.toUpperCase().includes('GYMRAT');
-              const profile = getMeleeWeaponCombatProfile(bot.equippedWeapon, botIsSanta, botIsGymrat, true);
+              const profile = twoHandSpecBot.isUniqueAxe
+                ? getNinjaAxeCombatProfile(getWeapon(WeaponType.Axe).damage || 28)
+                : twoHandSpecBot.isUniqueBat
+                ? getNinjaBatCombatProfile(getWeapon(WeaponType.Bat).damage || 25)
+                : getMeleeWeaponCombatProfile(bot.equippedWeapon, botIsSanta, botIsGymrat, true);
               const baseDmg = profile.baseDamage;
               const isBlade = isBladeWeapon(bot.equippedWeapon) || bot.equippedWeapon === WeaponType.Chainsaw;
 
@@ -8080,8 +8255,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 screenShake: profile.screenShake,
                 isBlade,
                 floatingTextPrefix: profile.prefix,
+                armorPierceRatio: profile.armorPierceRatio,
+                guardBreak: profile.guardBreak,
               });
-              sounds.playWeaponSound(getWeaponSoundProfile(bot.equippedWeapon));
+              if (!twoHandSpecBot.isUniqueAxe && !twoHandSpecBot.isUniqueBat) {
+                sounds.playWeaponSound(getWeaponSoundProfile(bot.equippedWeapon));
+              }
               addSparks(
                 bot.x + (bot.facingRight ? 45 : -45),
                 bot.y + 14,
@@ -12698,99 +12877,153 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             ctx.restore();
           }
         } else if (p.isTwoHandAttacking) {
-          const sheetToUse = (activeTwoHandSheet && activeTwoHandSheet.complete && activeTwoHandSheet.naturalWidth > 0)
+          const twoHandSpecRender = resolveNinjaTwoHandAnimSpec({
+            charPrefix,
+            equippedWeapon: p.equippedWeapon,
+            faction: p.faction ?? (isP1 ? playerFaction : isP2Human ? botFaction : p.faction),
+            fighterName: p.name,
+            hasAxeSheetLoaded: !!(s.ninjaAxeAttackSheet && s.ninjaAxeAttackSheet.complete && s.ninjaAxeAttackSheet.naturalWidth > 0),
+            hasBatSheetLoaded: !!(s.ninjaBatAttackSheet && s.ninjaBatAttackSheet.complete && s.ninjaBatAttackSheet.naturalWidth > 0),
+            fallbackTotalFrames: isSantaFighter ? 5 : (cfg?.twoHandTotalFrames || 6),
+            fallbackCols: cfg?.twoHandCols || 6,
+            fallbackRows: cfg?.twoHandRows || 1,
+          });
+
+          const isCustomNinjaTwoHand = twoHandSpecRender.isUniqueAxe || twoHandSpecRender.isUniqueBat;
+          const sheetToUse = twoHandSpecRender.isUniqueAxe
+            ? s.ninjaAxeAttackSheet
+            : twoHandSpecRender.isUniqueBat
+            ? s.ninjaBatAttackSheet
+            : (activeTwoHandSheet && activeTwoHandSheet.complete && activeTwoHandSheet.naturalWidth > 0)
             ? activeTwoHandSheet
             : ((activeMeleeSheet && activeMeleeSheet.complete && activeMeleeSheet.naturalWidth > 0) ? activeMeleeSheet : null);
 
           if (sheetToUse) {
-            const isUsingTwoHandSheet = sheetToUse === activeTwoHandSheet;
-            const twoHandCols = isUsingTwoHandSheet ? (cfg?.twoHandCols || 6) : (cfg?.meleeCols || 6);
-            const twoHandRows = isUsingTwoHandSheet ? (cfg?.twoHandRows || 1) : (cfg?.meleeRows || 1);
-            const sheetKey = isUsingTwoHandSheet ? `${charPrefix}two_hand_attack` : `${charPrefix}melee`;
+            const isUsingTwoHandSheet = !isCustomNinjaTwoHand && sheetToUse === activeTwoHandSheet;
+            const twoHandCols = isCustomNinjaTwoHand
+              ? twoHandSpecRender.cols
+              : isUsingTwoHandSheet
+              ? (cfg?.twoHandCols || 6)
+              : (cfg?.meleeCols || 6);
+            const twoHandRows = isCustomNinjaTwoHand
+              ? twoHandSpecRender.rows
+              : isUsingTwoHandSheet
+              ? (cfg?.twoHandRows || 1)
+              : (cfg?.meleeRows || 1);
+            const sheetKey = isCustomNinjaTwoHand
+              ? twoHandSpecRender.metaKey
+              : isUsingTwoHandSheet
+              ? `${charPrefix}two_hand_attack`
+              : `${charPrefix}melee`;
             const safeCol = Math.max(0, Math.min(twoHandCols - 1, p.twoHandAnimFrame || 0));
-            drawSheetFrame(ctx, sheetToUse, sheetKey, safeCol, twoHandCols, twoHandRows, drawX, drawY, charW, charH);
+            const targetDrawW = charW * twoHandSpecRender.drawWidthRatio;
+            const targetDrawX = -targetDrawW / 2;
+
+            // Estela fantasma y resplandor ígneo exclusivos del Ninja durante el golpe en arco (Frame 1)
+            if (isCustomNinjaTwoHand && safeCol === 1) {
+              ctx.save();
+              ctx.translate(twoHandSpecRender.isUniqueBat ? -13 : -14, twoHandSpecRender.isUniqueBat ? -1 : -2);
+              ctx.globalAlpha = 0.28;
+              ctx.shadowColor = '#f97316';
+              ctx.shadowBlur = 14;
+              drawSheetFrame(ctx, sheetToUse, sheetKey, safeCol, twoHandCols, twoHandRows, targetDrawX, drawY, targetDrawW, charH);
+              ctx.restore();
+
+              ctx.save();
+              ctx.shadowColor = '#fb923c';
+              ctx.shadowBlur = 16;
+              drawSheetFrame(ctx, sheetToUse, sheetKey, safeCol, twoHandCols, twoHandRows, targetDrawX, drawY, targetDrawW, charH);
+              ctx.restore();
+            } else {
+              drawSheetFrame(ctx, sheetToUse, sheetKey, safeCol, twoHandCols, twoHandRows, targetDrawX, drawY, targetDrawW, charH);
+            }
           } else if (idleImg && idleImg.complete && idleImg.naturalWidth > 0) {
             ctx.drawImage(idleImg, drawX, drawY, charW, charH);
           }
 
           const currentF = p.twoHandAnimFrame || 0;
-          const totalTwoHandFrames = isSantaFighter ? 5 : (cfg?.twoHandTotalFrames || 6);
+          const totalTwoHandFrames = isCustomNinjaTwoHand
+            ? twoHandSpecRender.totalFrames
+            : (isSantaFighter ? 5 : (cfg?.twoHandTotalFrames || 6));
           const attackProgress = Math.min(1, Math.max(0, currentF / Math.max(1, totalTwoHandFrames - 1)));
 
-          // Estela pesada de impacto / onda expansiva / latigazo / sierra encendida
-          if (p.equippedWeapon === WeaponType.Chainsaw) {
-            ctx.save();
-            ctx.strokeStyle = '#fbbf24';
-            ctx.lineWidth = 2.2;
-            for (let sp = 0; sp < 3; sp++) {
-              const sy = -6 + Math.sin((s.worldTick + sp) * 1.9) * 8;
-              ctx.beginPath();
-              ctx.moveTo(28, sy);
-              ctx.lineTo(38 + Math.random() * 10, sy - 4 + Math.random() * 8);
-              ctx.stroke();
-            }
-            ctx.restore();
-          } else if (p.equippedWeapon === WeaponType.Chain || p.equippedWeapon === WeaponType.Flagpole) {
-            if (currentF >= 2 && currentF <= 4) {
+          // Si el sprite ya incluye el arma y el arco de tajo dibujados, omitir la estela procedural y el overlay IK
+          if (!twoHandSpecRender.skipProceduralOverlay) {
+            // Estela pesada de impacto / onda expansiva / latigazo / sierra encendida
+            if (p.equippedWeapon === WeaponType.Chainsaw) {
               ctx.save();
-              ctx.lineWidth = p.equippedWeapon === WeaponType.Chain ? 4 : 3.5;
-              ctx.strokeStyle = p.equippedWeapon === WeaponType.Chain ? '#cbd5e1' : '#38bdf8';
-              ctx.shadowColor = ctx.strokeStyle;
-              ctx.shadowBlur = 12;
+              ctx.strokeStyle = '#fbbf24';
+              ctx.lineWidth = 2.2;
+              for (let sp = 0; sp < 3; sp++) {
+                const sy = -6 + Math.sin((s.worldTick + sp) * 1.9) * 8;
+                ctx.beginPath();
+                ctx.moveTo(28, sy);
+                ctx.lineTo(38 + Math.random() * 10, sy - 4 + Math.random() * 8);
+                ctx.stroke();
+              }
+              ctx.restore();
+            } else if (p.equippedWeapon === WeaponType.Chain || p.equippedWeapon === WeaponType.Flagpole) {
+              if (currentF >= 2 && currentF <= 4) {
+                ctx.save();
+                ctx.lineWidth = p.equippedWeapon === WeaponType.Chain ? 4 : 3.5;
+                ctx.strokeStyle = p.equippedWeapon === WeaponType.Chain ? '#cbd5e1' : '#38bdf8';
+                ctx.shadowColor = ctx.strokeStyle;
+                ctx.shadowBlur = 12;
+                ctx.beginPath();
+                ctx.moveTo(14, -4);
+                ctx.quadraticCurveTo(58, currentF === 3 ? 6 : -14, 108, currentF === 3 ? 12 : -4);
+                ctx.stroke();
+                ctx.restore();
+              }
+            } else if (currentF >= 2 && currentF <= 4) {
+              ctx.save();
+              ctx.lineWidth = isSantaFighter ? 5.2 : 4.5;
+              ctx.strokeStyle = p.equippedWeapon === WeaponType.Pillow ? '#f8fafc' : (isSantaFighter ? '#ef4444' : '#f97316');
+              ctx.shadowColor = p.equippedWeapon === WeaponType.Pillow ? '#e2e8f0' : (isSantaFighter ? '#dc2626' : '#f97316');
+              ctx.shadowBlur = isSantaFighter ? 20 : 16;
               ctx.beginPath();
-              ctx.moveTo(14, -4);
-              ctx.quadraticCurveTo(58, currentF === 3 ? 6 : -14, 108, currentF === 3 ? 12 : -4);
+              if (currentF === 3) {
+                // Impacto contra el suelo / arco grande hacia abajo y hacia adelante
+                ctx.arc(22, 14, isSantaFighter ? 52 : 46, -Math.PI * 0.4, Math.PI * 0.45, false);
+              } else {
+                ctx.arc(14, -10, 42, -Math.PI * 0.6, Math.PI * 0.1, false);
+              }
               ctx.stroke();
               ctx.restore();
             }
-          } else if (currentF >= 2 && currentF <= 4) {
-            ctx.save();
-            ctx.lineWidth = isSantaFighter ? 5.2 : 4.5;
-            ctx.strokeStyle = p.equippedWeapon === WeaponType.Pillow ? '#f8fafc' : (isSantaFighter ? '#ef4444' : '#f97316');
-            ctx.shadowColor = p.equippedWeapon === WeaponType.Pillow ? '#e2e8f0' : (isSantaFighter ? '#dc2626' : '#f97316');
-            ctx.shadowBlur = isSantaFighter ? 20 : 16;
-            ctx.beginPath();
-            if (currentF === 3) {
-              // Impacto contra el suelo / arco grande hacia abajo y hacia adelante
-              ctx.arc(22, 14, isSantaFighter ? 52 : 46, -Math.PI * 0.4, Math.PI * 0.45, false);
-            } else {
-              ctx.arc(14, -10, 42, -Math.PI * 0.6, Math.PI * 0.1, false);
-            }
-            ctx.stroke();
-            ctx.restore();
-          }
 
-          // Arma pesada equipada con cinemática IK 2-Bone sincronizada al fotograma
-          const wImg = s.weaponImages[p.equippedWeapon] || null;
-          if (wImg && wImg.complete && wImg.naturalWidth > 0) {
-            renderWeaponWithKinematics(
-              ctx,
-              wImg,
-              p.equippedWeapon,
-              fighterHandProfile,
-              {
-                fsm: p.fsm,
-                animFrame: s.worldTick,
-                velocityY: p.velocityY,
-                onGround: p.onGround,
-                isWalking: false,
-                isRunning: false,
-                isRolling: false,
-                isCrouching: p.fsm === PlayerFSMState.Crouch,
-                isUsingWeapon: true,
-                isAiming: false,
-                aimAngle: p.aimAngle || 0,
-                characterId: charId,
-                characterName: p.name,
-                attackProgress,
-              },
-              {
-                isAttacking: true,
-                hideReticle: true,
-                overrideWeaponAngle:
-                  p.equippedWeapon === WeaponType.Chainsaw && currentF >= 2 ? 0.08 : undefined,
-              }
-            );
+            // Arma pesada equipada con cinemática IK 2-Bone sincronizada al fotograma
+            const wImg = s.weaponImages[p.equippedWeapon] || null;
+            if (wImg && wImg.complete && wImg.naturalWidth > 0) {
+              renderWeaponWithKinematics(
+                ctx,
+                wImg,
+                p.equippedWeapon,
+                fighterHandProfile,
+                {
+                  fsm: p.fsm,
+                  animFrame: s.worldTick,
+                  velocityY: p.velocityY,
+                  onGround: p.onGround,
+                  isWalking: false,
+                  isRunning: false,
+                  isRolling: false,
+                  isCrouching: p.fsm === PlayerFSMState.Crouch,
+                  isUsingWeapon: true,
+                  isAiming: false,
+                  aimAngle: p.aimAngle || 0,
+                  characterId: charId,
+                  characterName: p.name,
+                  attackProgress,
+                },
+                {
+                  isAttacking: true,
+                  hideReticle: true,
+                  overrideWeaponAngle:
+                    p.equippedWeapon === WeaponType.Chainsaw && currentF >= 2 ? 0.08 : undefined,
+                }
+              );
+            }
           }
         } else if (p.isOneHandAttacking) {
           const animSpecRender = resolveNinjaOneHandAnimSpec({

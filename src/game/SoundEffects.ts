@@ -308,6 +308,80 @@ class SoundEngine {
     osc2.stop(t + 0.23);
   }
 
+  public playNinjaMacheteSlash() {
+    if (this.isMuted) return;
+    this.initContext();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const jitter = this.pitchJitter(0.06);
+
+    // Filo metálico rápido con estela ígnea
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(680 * jitter, t);
+    osc.frequency.exponentialRampToValueAtTime(140 * jitter, t + 0.16);
+    gain.gain.setValueAtTime(0.32, t);
+    gain.gain.exponentialRampToValueAtTime(0.01, t + 0.16);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.17);
+
+    const noise = this.createNoiseSource(0.18);
+    if (noise) {
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(2400 * jitter, t);
+      filter.frequency.exponentialRampToValueAtTime(700 * jitter, t + 0.16);
+      filter.Q.value = 1.6;
+      const nGain = this.ctx.createGain();
+      nGain.gain.setValueAtTime(0.35, t);
+      nGain.gain.exponentialRampToValueAtTime(0.01, t + 0.17);
+      noise.connect(filter);
+      filter.connect(nGain);
+      nGain.connect(this.ctx.destination);
+      noise.start(t);
+      noise.stop(t + 0.18);
+    }
+  }
+
+  public playNinjaKnifeThrust() {
+    if (this.isMuted) return;
+    this.initContext();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const jitter = this.pitchJitter(0.06);
+
+    // Estocada quirúrgica ultrarrápida con chasquido metálico agudo
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(1250 * jitter, t);
+    osc.frequency.exponentialRampToValueAtTime(290 * jitter, t + 0.09);
+    gain.gain.setValueAtTime(0.24, t);
+    gain.gain.exponentialRampToValueAtTime(0.01, t + 0.09);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.1);
+
+    const noise = this.createNoiseSource(0.11);
+    if (noise) {
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'highpass';
+      filter.frequency.setValueAtTime(1800 * jitter, t);
+      const nGain = this.ctx.createGain();
+      nGain.gain.setValueAtTime(0.28, t);
+      nGain.gain.exponentialRampToValueAtTime(0.01, t + 0.1);
+      noise.connect(filter);
+      filter.connect(nGain);
+      nGain.connect(this.ctx.destination);
+      noise.start(t);
+      noise.stop(t + 0.11);
+    }
+  }
+
   private pitchJitter(amount: number = 0.06): number {
     return 1 + (Math.random() * 2 - 1) * amount;
   }

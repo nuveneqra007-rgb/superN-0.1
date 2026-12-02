@@ -1,0 +1,68 @@
+{
+  "id": "ninja_knife_attack",
+  "image": "/assets/sprites/player/ninja_knife_attack.png",
+  "cols": 3,
+  "rows": 1,
+  "totalFrames": 3,
+  "width": 1260,
+  "height": 290,
+  "hitFrame": 1,
+  "frames": [
+    {
+      "index": 0,
+      "x": 73,
+      "y": 20,
+      "w": 225,
+      "h": 256,
+      "anchorX": 92,
+      "anchorY": 255,
+      "cellX": 0,
+      "cellY": 0,
+      "cellW": 420,
+      "cellH": 290,
+      "groundY": 275,
+      "centerX": 210,
+      "phase": "windup",
+      "durationTicks": 2
+    },
+    {
+      "index": 1,
+      "x": 495,
+      "y": 20,
+      "w": 303,
+      "h": 256,
+      "anchorX": 90,
+      "anchorY": 255,
+      "cellX": 420,
+      "cellY": 0,
+      "cellW": 420,
+      "cellH": 290,
+      "groundY": 275,
+      "centerX": 630,
+      "phase": "active",
+      "durationTicks": 3
+    },
+    {
+      "index": 2,
+      "x": 880,
+      "y": 32,
+      "w": 242,
+      "h": 244,
+      "anchorX": 125,
+      "anchorY": 243,
+      "cellX": 840,
+      "cellY": 0,
+      "cellW": 420,
+      "cellH": 290,
+      "groundY": 275,
+      "centerX": 1050,
+      "phase": "recovery",
+      "durationTicks": 2
+    }
+  ],
+  "frameDurations": [
+    2,
+    3,
+    2
+  ]
+}

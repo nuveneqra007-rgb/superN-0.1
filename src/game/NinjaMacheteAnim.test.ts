@@ -1,0 +1,179 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { BotFaction } from './BotData';
+import { WeaponType } from './WeaponData';
+import {
+  NINJA_KNIFE_CELL_W,
+  NINJA_KNIFE_FRAME_DURATIONS,
+  NINJA_KNIFE_HIT_FRAME,
+  NINJA_KNIFE_SHEET_ID,
+  NINJA_KNIFE_TOTAL_FRAMES,
+  NINJA_MACHETE_CELL_W,
+  NINJA_MACHETE_FRAME_DURATIONS,
+  NINJA_MACHETE_HIT_FRAME,
+  NINJA_MACHETE_SHEET_ID,
+  NINJA_MACHETE_TOTAL_FRAMES,
+  computeNinjaKnifeStepVelocity,
+  computeNinjaMacheteLungeVelocity,
+  getNinjaKnifeCombatProfile,
+  getNinjaMacheteCombatProfile,
+  resolveNinjaOneHandAnimSpec,
+} from './NinjaMacheteAnim';
+
+test('Ninja con Machete resuelve el set exclusivo ninja_machete_attack de 3 frames con impacto en frame 1', () => {
+  const spec = resolveNinjaOneHandAnimSpec({
+    charPrefix: 'ninja_',
+    equippedWeapon: WeaponType.Machete,
+    faction: BotFaction.Ninja,
+    hasKatanaSheetLoaded: true,
+    hasMacheteSheetLoaded: true,
+    hasKnifeSheetLoaded: true,
+  });
+
+  assert.equal(spec.isUniqueMachete, true);
+  assert.equal(spec.isUniqueKnife, false);
+  assert.equal(spec.isUniqueKatana, false);
+  assert.equal(spec.metaKey, NINJA_MACHETE_SHEET_ID);
+  assert.equal(spec.totalFrames, NINJA_MACHETE_TOTAL_FRAMES);
+  assert.equal(spec.cols, 3);
+  assert.equal(spec.rows, 1);
+  assert.equal(spec.hitFrame, NINJA_MACHETE_HIT_FRAME);
+  assert.equal(spec.skipProceduralOverlay, true);
+  assert.equal(spec.emberTrailEnabled, true);
+  assert.ok(Math.abs(spec.drawWidthRatio - NINJA_MACHETE_CELL_W / 210) < 0.0001);
+});
+
+test('Ninja con Knife resuelve el set exclusivo ninja_knife_attack de 3 frames ultrarrápidos con impacto en frame 1', () => {
+  const spec = resolveNinjaOneHandAnimSpec({
+    charPrefix: 'ninja_',
+    equippedWeapon: WeaponType.Knife,
+    faction: BotFaction.Ninja,
+    hasKatanaSheetLoaded: true,
+    hasMacheteSheetLoaded: true,
+    hasKnifeSheetLoaded: true,
+  });
+
+  assert.equal(spec.isUniqueKnife, true);
+  assert.equal(spec.isUniqueMachete, false);
+  assert.equal(spec.isUniqueKatana, false);
+  assert.equal(spec.metaKey, NINJA_KNIFE_SHEET_ID);
+  assert.equal(spec.totalFrames, NINJA_KNIFE_TOTAL_FRAMES);
+  assert.equal(spec.cols, 3);
+  assert.equal(spec.rows, 1);
+  assert.equal(spec.hitFrame, NINJA_KNIFE_HIT_FRAME);
+  assert.equal(spec.skipProceduralOverlay, true);
+  assert.equal(spec.emberTrailEnabled, true);
+  assert.ok(Math.abs(spec.drawWidthRatio - NINJA_KNIFE_CELL_W / 210) < 0.0001);
+});
+
+test('Gymrat, Santa Claus y otros bots NO usan los sets exclusivos del Ninja (Machete o Knife)', () => {
+  const gymratMachete = resolveNinjaOneHandAnimSpec({
+    charPrefix: 'gymrat_',
+    equippedWeapon: WeaponType.Machete,
+    faction: BotFaction.Gymrat,
+    hasKatanaSheetLoaded: true,
+    hasMacheteSheetLoaded: true,
+    hasKnifeSheetLoaded: true,
+  });
+  assert.equal(gymratMachete.isUniqueMachete, false);
+  assert.equal(gymratMachete.metaKey, 'gymrat_one_hand_attack');
+  assert.equal(gymratMachete.skipProceduralOverlay, false);
+
+  const gymratKnife = resolveNinjaOneHandAnimSpec({
+    charPrefix: 'gymrat_',
+    equippedWeapon: WeaponType.Knife,
+    faction: BotFaction.Gymrat,
+    hasKatanaSheetLoaded: true,
+    hasMacheteSheetLoaded: true,
+    hasKnifeSheetLoaded: true,
+  });
+  assert.equal(gymratKnife.isUniqueKnife, false);
+  assert.equal(gymratKnife.metaKey, 'gymrat_one_hand_attack');
+
+  const santaKnife = resolveNinjaOneHandAnimSpec({
+    charPrefix: 'santaclo_',
+    equippedWeapon: WeaponType.Knife,
+    faction: BotFaction.Santa,
+    hasKatanaSheetLoaded: true,
+    hasMacheteSheetLoaded: true,
+    hasKnifeSheetLoaded: true,
+  });
+  assert.equal(santaKnife.isUniqueKnife, false);
+  assert.equal(santaKnife.metaKey, 'santaclo_one_hand_attack');
+
+  const thugKnife = resolveNinjaOneHandAnimSpec({
+    charPrefix: 'ninja_',
+    equippedWeapon: WeaponType.Knife,
+    faction: BotFaction.Thug,
+    fighterName: 'MATÓN',
+    hasKatanaSheetLoaded: true,
+    hasMacheteSheetLoaded: true,
+    hasKnifeSheetLoaded: true,
+  });
+  assert.equal(thugKnife.isUniqueKnife, false);
+});
+
+test('Ninja con Katana conserva su animacion exclusiva ninja_katana_attack de 5 frames', () => {
+  const katanaSpec = resolveNinjaOneHandAnimSpec({
+    charPrefix: 'ninja_',
+    equippedWeapon: WeaponType.Katana,
+    faction: BotFaction.Ninja,
+    hasKatanaSheetLoaded: true,
+    hasMacheteSheetLoaded: true,
+    hasKnifeSheetLoaded: true,
+    defaultHitFrame: 2,
+  });
+  assert.equal(katanaSpec.isUniqueKatana, true);
+  assert.equal(katanaSpec.isUniqueMachete, false);
+  assert.equal(katanaSpec.isUniqueKnife, false);
+  assert.equal(katanaSpec.metaKey, 'ninja_katana_attack');
+  assert.equal(katanaSpec.totalFrames, 5);
+  assert.equal(katanaSpec.hitFrame, 2);
+});
+
+test('Impulsos hacia adelante de Machete y Knife solo ocurren en el frame activo (frame 1)', () => {
+  assert.equal(computeNinjaMacheteLungeVelocity(0, true), 0);
+  assert.ok(computeNinjaMacheteLungeVelocity(1, true) > 150);
+  assert.ok(computeNinjaMacheteLungeVelocity(1, false) < -150);
+  assert.equal(computeNinjaMacheteLungeVelocity(2, true), 0);
+
+  assert.equal(computeNinjaKnifeStepVelocity(0, true), 0);
+  assert.ok(computeNinjaKnifeStepVelocity(1, true) > 120);
+  assert.ok(computeNinjaKnifeStepVelocity(1, false) < -120);
+  assert.equal(computeNinjaKnifeStepVelocity(2, true), 0);
+});
+
+test('Perfiles de combate y duraciones de ninja_machete_attack y ninja_knife_attack coinciden con frameMeta.json', () => {
+  const macheteProfile = getNinjaMacheteCombatProfile(18);
+  assert.ok(macheteProfile.reachX >= 75);
+  assert.ok(macheteProfile.baseDamage >= 20);
+  assert.equal(macheteProfile.sparkColor, '#fb923c');
+
+  const knifeProfile = getNinjaKnifeCombatProfile(8);
+  assert.ok(knifeProfile.reachX >= 58);
+  assert.ok(knifeProfile.baseDamage >= 10);
+  assert.equal(knifeProfile.prefix, '¡ESTOCADA SOMBRÍA! ');
+
+  const metaPath = path.resolve(process.cwd(), 'src/data/frameMeta.json');
+  const frameMeta = JSON.parse(fs.readFileSync(metaPath, 'utf8')) as Record<
+    string,
+    { totalFrames: number; hitFrame: number; frameDurations: number[]; width: number; height: number }
+  >;
+  const macheteEntry = frameMeta[NINJA_MACHETE_SHEET_ID];
+  assert.ok(macheteEntry);
+  assert.equal(macheteEntry.totalFrames, 3);
+  assert.equal(macheteEntry.hitFrame, 1);
+  assert.deepEqual(macheteEntry.frameDurations, [...NINJA_MACHETE_FRAME_DURATIONS]);
+  assert.equal(macheteEntry.width, 1620);
+  assert.equal(macheteEntry.height, 290);
+
+  const knifeEntry = frameMeta[NINJA_KNIFE_SHEET_ID];
+  assert.ok(knifeEntry);
+  assert.equal(knifeEntry.totalFrames, 3);
+  assert.equal(knifeEntry.hitFrame, 1);
+  assert.deepEqual(knifeEntry.frameDurations, [...NINJA_KNIFE_FRAME_DURATIONS]);
+  assert.equal(knifeEntry.width, 1260);
+  assert.equal(knifeEntry.height, 290);
+});

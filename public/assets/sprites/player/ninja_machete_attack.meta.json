@@ -1,0 +1,68 @@
+{
+  "id": "ninja_machete_attack",
+  "image": "/assets/sprites/player/ninja_machete_attack.png",
+  "cols": 3,
+  "rows": 1,
+  "totalFrames": 3,
+  "width": 1620,
+  "height": 290,
+  "hitFrame": 1,
+  "frames": [
+    {
+      "index": 0,
+      "x": 86,
+      "y": 20,
+      "w": 223,
+      "h": 256,
+      "anchorX": 94,
+      "anchorY": 255,
+      "cellX": 0,
+      "cellY": 0,
+      "cellW": 540,
+      "cellH": 290,
+      "groundY": 275,
+      "centerX": 270,
+      "phase": "windup",
+      "durationTicks": 3
+    },
+    {
+      "index": 1,
+      "x": 623,
+      "y": 20,
+      "w": 404,
+      "h": 256,
+      "anchorX": 97,
+      "anchorY": 255,
+      "cellX": 540,
+      "cellY": 0,
+      "cellW": 540,
+      "cellH": 290,
+      "groundY": 275,
+      "centerX": 810,
+      "phase": "active",
+      "durationTicks": 4
+    },
+    {
+      "index": 2,
+      "x": 1157,
+      "y": 17,
+      "w": 211,
+      "h": 259,
+      "anchorX": 103,
+      "anchorY": 258,
+      "cellX": 1080,
+      "cellY": 0,
+      "cellW": 540,
+      "cellH": 290,
+      "groundY": 275,
+      "centerX": 1350,
+      "phase": "recovery",
+      "durationTicks": 4
+    }
+  ],
+  "frameDurations": [
+    3,
+    4,
+    4
+  ]
+}

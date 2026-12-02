@@ -690,6 +690,18 @@ export const UNIFORM_SCALE_MAP: Record<string, UniformScaleAnchor> = {
     feetYRatio: 276 / 290,
     feetCenterXInCell: 160,
   },
+  // Machete attack (Ninja exclusivo): 3 frames sobre celda 540x290 (groundY = 275, altura cuerpo = 256px)
+  ninja_machete_attack: {
+    scaleFactor: 1,
+    feetYRatio: 275 / 290,
+    feetCenterXInCell: 180,
+  },
+  // Knife attack (Ninja exclusivo): 3 frames ultrarrápidos sobre celda 420x290 (groundY = 275, altura cuerpo = 256px)
+  ninja_knife_attack: {
+    scaleFactor: 1,
+    feetYRatio: 275 / 290,
+    feetCenterXInCell: 165,
+  },
 };
 
 export function getUniformScaleConfig(sheetId: string): UniformScaleAnchor | null {

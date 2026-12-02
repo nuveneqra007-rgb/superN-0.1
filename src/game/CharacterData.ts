@@ -746,6 +746,20 @@ export const UNIFORM_SCALE_MAP: Record<string, UniformScaleAnchor> = {
     feetYRatio: 275 / 290,
     feetCenterXInCell: 170,
   },
+  // LeadPipe slam (Ninja exclusivo): 3 frames sobre celda 480x360 (groundY = 344, escala uniforme 360/290 iguala 256px de ninja_walk)
+  ninja_leadpipe_attack: {
+    scaleFactor: 360 / 290,
+    feetYRatio: 275 / 290,
+    feetCenterXInCell: 175,
+    preserveCellOffsetY: true,
+  },
+  // Hammer slam (Ninja exclusivo): 3 frames sobre celda 480x380 (groundY = 364, escala uniforme 380/290 iguala 256px de ninja_walk)
+  ninja_hammer_attack: {
+    scaleFactor: 380 / 290,
+    feetYRatio: 275 / 290,
+    feetCenterXInCell: 180,
+    preserveCellOffsetY: true,
+  },
 };
 
 export function getUniformScaleConfig(sheetId: string): UniformScaleAnchor | null {

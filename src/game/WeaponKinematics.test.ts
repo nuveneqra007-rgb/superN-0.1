@@ -345,6 +345,8 @@ test('Sprites refinados (6 cuadros) existen como PNG válidos y frameMeta.json c
     'ninja_unarmed_attack',
     'ninja_axe_attack',
     'ninja_bat_attack',
+    'ninja_leadpipe_attack',
+    'ninja_hammer_attack',
     'gymrat_walk',
     'gymrat_run',
     'gymrat_jump',

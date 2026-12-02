@@ -60,11 +60,27 @@ import {
   NINJA_BAT_HIT_FRAME,
   NINJA_BAT_SHEET_ID,
   NINJA_BAT_TOTAL_FRAMES,
+  NINJA_LEADPIPE_BASE_CELL_H,
+  NINJA_LEADPIPE_CELL_H,
+  NINJA_LEADPIPE_CELL_W,
+  NINJA_LEADPIPE_FRAME_DURATIONS,
+  NINJA_LEADPIPE_HIT_FRAME,
+  NINJA_LEADPIPE_SHEET_ID,
+  NINJA_LEADPIPE_TOTAL_FRAMES,
+  NINJA_HAMMER_BASE_CELL_H,
+  NINJA_HAMMER_CELL_H,
+  NINJA_HAMMER_CELL_W,
+  NINJA_HAMMER_FRAME_DURATIONS,
+  NINJA_HAMMER_HIT_FRAME,
+  NINJA_HAMMER_SHEET_ID,
+  NINJA_HAMMER_TOTAL_FRAMES,
   computeNinjaAxeCleaveVelocity,
   computeNinjaBatSwingVelocity,
   computeNinjaBatonLeapVelocity,
   computeNinjaCueStickThrustVelocity,
+  computeNinjaHammerSlamVelocity,
   computeNinjaKnifeStepVelocity,
+  computeNinjaLeadPipeSlamVelocity,
   computeNinjaMacheteLungeVelocity,
   computeNinjaShockBatonLeapVelocity,
   computeNinjaUnarmedDashVelocity,
@@ -73,7 +89,9 @@ import {
   getNinjaBatCombatProfile,
   getNinjaBatonCombatProfile,
   getNinjaCueStickCombatProfile,
+  getNinjaHammerCombatProfile,
   getNinjaKnifeCombatProfile,
+  getNinjaLeadPipeCombatProfile,
   getNinjaMacheteCombatProfile,
   getNinjaShockBatonCombatProfile,
   getNinjaUnarmedHitProfile,
@@ -645,15 +663,15 @@ test('Ninja con Axe resuelve ninja_axe_attack (3 frames, hachazo ígneo) sin alt
     (NINJA_AXE_CELL_W / 210) * (NINJA_AXE_BASE_CELL_H / NINJA_AXE_CELL_H);
   assert.ok(Math.abs(ninjaAxe.drawWidthRatio - expectedRatio) < 0.0001);
 
-  const ninjaHammer = resolveNinjaTwoHandAnimSpec({
+  const ninjaPipe = resolveNinjaTwoHandAnimSpec({
     charPrefix: 'ninja_',
-    equippedWeapon: WeaponType.Hammer,
+    equippedWeapon: WeaponType.Pipe,
     faction: BotFaction.Ninja,
     hasAxeSheetLoaded: true,
   });
-  assert.equal(ninjaHammer.isUniqueAxe, false);
-  assert.equal(ninjaHammer.metaKey, 'ninja_two_hand_attack');
-  assert.equal(ninjaHammer.skipProceduralOverlay, false);
+  assert.equal(ninjaPipe.isUniqueAxe, false);
+  assert.equal(ninjaPipe.metaKey, 'ninja_two_hand_attack');
+  assert.equal(ninjaPipe.skipProceduralOverlay, false);
 
   const gymratAxe = resolveNinjaTwoHandAnimSpec({
     charPrefix: 'gymrat_',
@@ -735,12 +753,14 @@ test('Ninja con Bat resuelve ninja_bat_attack (3 frames, batazo Home Run) sin al
 
   const ninjaPipe = resolveNinjaTwoHandAnimSpec({
     charPrefix: 'ninja_',
-    equippedWeapon: WeaponType.LeadPipe,
+    equippedWeapon: WeaponType.Pipe,
     faction: BotFaction.Ninja,
     hasAxeSheetLoaded: true,
     hasBatSheetLoaded: true,
+    hasLeadPipeSheetLoaded: true,
   });
   assert.equal(ninjaPipe.isUniqueBat, false);
+  assert.equal(ninjaPipe.isUniqueLeadPipe, false);
   assert.equal(ninjaPipe.metaKey, 'ninja_two_hand_attack');
   assert.equal(ninjaPipe.skipProceduralOverlay, false);
 
@@ -803,4 +823,194 @@ test('Ninja con Bat resuelve ninja_bat_attack (3 frames, batazo Home Run) sin al
   assert.deepEqual(batEntry.frameDurations, [...NINJA_BAT_FRAME_DURATIONS]);
   assert.equal(batEntry.width, 1380);
   assert.equal(batEntry.height, 340);
+});
+
+test('Ninja con LeadPipe resuelve ninja_leadpipe_attack (3 frames, slam sísmico) sin alterar Gymrat, Santa, bots ni otras armas de 2 manos', () => {
+  const ninjaLeadPipe = resolveNinjaTwoHandAnimSpec({
+    charPrefix: 'ninja_',
+    equippedWeapon: WeaponType.LeadPipe,
+    faction: BotFaction.Ninja,
+    hasAxeSheetLoaded: true,
+    hasBatSheetLoaded: true,
+    hasLeadPipeSheetLoaded: true,
+  });
+  assert.equal(ninjaLeadPipe.isUniqueLeadPipe, true);
+  assert.equal(ninjaLeadPipe.isUniqueAxe, false);
+  assert.equal(ninjaLeadPipe.isUniqueBat, false);
+  assert.equal(ninjaLeadPipe.metaKey, NINJA_LEADPIPE_SHEET_ID);
+  assert.equal(ninjaLeadPipe.totalFrames, NINJA_LEADPIPE_TOTAL_FRAMES);
+  assert.equal(ninjaLeadPipe.cols, 3);
+  assert.equal(ninjaLeadPipe.rows, 1);
+  assert.equal(ninjaLeadPipe.hitFrame, NINJA_LEADPIPE_HIT_FRAME);
+  assert.equal(ninjaLeadPipe.skipProceduralOverlay, true);
+  const expectedRatio =
+    (NINJA_LEADPIPE_CELL_W / 210) * (NINJA_LEADPIPE_BASE_CELL_H / NINJA_LEADPIPE_CELL_H);
+  assert.ok(Math.abs(ninjaLeadPipe.drawWidthRatio - expectedRatio) < 0.0001);
+
+  const ninjaPipeFallback = resolveNinjaTwoHandAnimSpec({
+    charPrefix: 'ninja_',
+    equippedWeapon: WeaponType.Pipe,
+    faction: BotFaction.Ninja,
+    hasAxeSheetLoaded: true,
+    hasBatSheetLoaded: true,
+    hasLeadPipeSheetLoaded: true,
+  });
+  assert.equal(ninjaPipeFallback.isUniqueLeadPipe, false);
+  assert.equal(ninjaPipeFallback.metaKey, 'ninja_two_hand_attack');
+  assert.equal(ninjaPipeFallback.skipProceduralOverlay, false);
+
+  const gymratLeadPipe = resolveNinjaTwoHandAnimSpec({
+    charPrefix: 'gymrat_',
+    equippedWeapon: WeaponType.LeadPipe,
+    faction: BotFaction.Gymrat,
+    hasLeadPipeSheetLoaded: true,
+  });
+  assert.equal(gymratLeadPipe.isUniqueLeadPipe, false);
+  assert.equal(gymratLeadPipe.metaKey, 'gymrat_two_hand_attack');
+  assert.equal(gymratLeadPipe.skipProceduralOverlay, false);
+
+  const santaLeadPipe = resolveNinjaTwoHandAnimSpec({
+    charPrefix: 'santaclo_',
+    equippedWeapon: WeaponType.LeadPipe,
+    faction: BotFaction.Santa,
+    hasLeadPipeSheetLoaded: true,
+    fallbackTotalFrames: 5,
+  });
+  assert.equal(santaLeadPipe.isUniqueLeadPipe, false);
+  assert.equal(santaLeadPipe.metaKey, 'santaclo_two_hand_attack');
+  assert.equal(santaLeadPipe.totalFrames, 5);
+
+  const thugLeadPipe = resolveNinjaTwoHandAnimSpec({
+    charPrefix: 'ninja_',
+    equippedWeapon: WeaponType.LeadPipe,
+    faction: BotFaction.Thug,
+    fighterName: 'MATÓN',
+    hasLeadPipeSheetLoaded: true,
+  });
+  assert.equal(thugLeadPipe.isUniqueLeadPipe, false);
+
+  assert.equal(computeNinjaLeadPipeSlamVelocity(0, true), 0);
+  assert.ok(computeNinjaLeadPipeSlamVelocity(1, true) > 180);
+  assert.ok(computeNinjaLeadPipeSlamVelocity(1, false) < -180);
+  assert.equal(computeNinjaLeadPipeSlamVelocity(2, true), 0);
+
+  const pipeProfile = getNinjaLeadPipeCombatProfile(28);
+  assert.ok(pipeProfile.reachX >= 95);
+  assert.ok(pipeProfile.baseDamage >= 35);
+  assert.ok(pipeProfile.kbX >= 340);
+  assert.equal(pipeProfile.causedKnockdown, true);
+  assert.equal(pipeProfile.guardBreak, true);
+  assert.equal(pipeProfile.armorPierceRatio, 0.25);
+  assert.equal(pipeProfile.prefix, '¡TUBO SÍSMICO SHINOBI! ');
+  assert.equal(pipeProfile.sparkColor, '#fb923c');
+
+  const metaPath = path.resolve(process.cwd(), 'src/data/frameMeta.json');
+  const frameMeta = JSON.parse(fs.readFileSync(metaPath, 'utf8')) as Record<
+    string,
+    { totalFrames: number; hitFrame: number; frameDurations: number[]; width: number; height: number }
+  >;
+  const pipeEntry = frameMeta[NINJA_LEADPIPE_SHEET_ID];
+  assert.ok(pipeEntry);
+  assert.equal(pipeEntry.totalFrames, 3);
+  assert.equal(pipeEntry.hitFrame, 1);
+  assert.deepEqual(pipeEntry.frameDurations, [...NINJA_LEADPIPE_FRAME_DURATIONS]);
+  assert.equal(pipeEntry.width, 1440);
+  assert.equal(pipeEntry.height, 360);
+});
+
+test('Ninja con Hammer resuelve ninja_hammer_attack (3 frames, martillazo sísmico) sin alterar Gymrat, Santa, bots ni otras armas de 2 manos', () => {
+  const ninjaHammer = resolveNinjaTwoHandAnimSpec({
+    charPrefix: 'ninja_',
+    equippedWeapon: WeaponType.Hammer,
+    faction: BotFaction.Ninja,
+    hasAxeSheetLoaded: true,
+    hasBatSheetLoaded: true,
+    hasLeadPipeSheetLoaded: true,
+    hasHammerSheetLoaded: true,
+  });
+  assert.equal(ninjaHammer.isUniqueHammer, true);
+  assert.equal(ninjaHammer.isUniqueAxe, false);
+  assert.equal(ninjaHammer.isUniqueBat, false);
+  assert.equal(ninjaHammer.isUniqueLeadPipe, false);
+  assert.equal(ninjaHammer.metaKey, NINJA_HAMMER_SHEET_ID);
+  assert.equal(ninjaHammer.totalFrames, NINJA_HAMMER_TOTAL_FRAMES);
+  assert.equal(ninjaHammer.cols, 3);
+  assert.equal(ninjaHammer.rows, 1);
+  assert.equal(ninjaHammer.hitFrame, NINJA_HAMMER_HIT_FRAME);
+  assert.equal(ninjaHammer.skipProceduralOverlay, true);
+  const expectedRatio =
+    (NINJA_HAMMER_CELL_W / 210) * (NINJA_HAMMER_BASE_CELL_H / NINJA_HAMMER_CELL_H);
+  assert.ok(Math.abs(ninjaHammer.drawWidthRatio - expectedRatio) < 0.0001);
+
+  const ninjaChair = resolveNinjaTwoHandAnimSpec({
+    charPrefix: 'ninja_',
+    equippedWeapon: WeaponType.Chair,
+    faction: BotFaction.Ninja,
+    hasAxeSheetLoaded: true,
+    hasBatSheetLoaded: true,
+    hasLeadPipeSheetLoaded: true,
+    hasHammerSheetLoaded: true,
+  });
+  assert.equal(ninjaChair.isUniqueHammer, false);
+  assert.equal(ninjaChair.metaKey, 'ninja_two_hand_attack');
+  assert.equal(ninjaChair.skipProceduralOverlay, false);
+
+  const gymratHammer = resolveNinjaTwoHandAnimSpec({
+    charPrefix: 'gymrat_',
+    equippedWeapon: WeaponType.Hammer,
+    faction: BotFaction.Gymrat,
+    hasHammerSheetLoaded: true,
+  });
+  assert.equal(gymratHammer.isUniqueHammer, false);
+  assert.equal(gymratHammer.metaKey, 'gymrat_two_hand_attack');
+  assert.equal(gymratHammer.skipProceduralOverlay, false);
+
+  const santaHammer = resolveNinjaTwoHandAnimSpec({
+    charPrefix: 'santaclo_',
+    equippedWeapon: WeaponType.Hammer,
+    faction: BotFaction.Santa,
+    hasHammerSheetLoaded: true,
+    fallbackTotalFrames: 5,
+  });
+  assert.equal(santaHammer.isUniqueHammer, false);
+  assert.equal(santaHammer.metaKey, 'santaclo_two_hand_attack');
+  assert.equal(santaHammer.totalFrames, 5);
+
+  const thugHammer = resolveNinjaTwoHandAnimSpec({
+    charPrefix: 'ninja_',
+    equippedWeapon: WeaponType.Hammer,
+    faction: BotFaction.Thug,
+    fighterName: 'MATÓN',
+    hasHammerSheetLoaded: true,
+  });
+  assert.equal(thugHammer.isUniqueHammer, false);
+
+  assert.equal(computeNinjaHammerSlamVelocity(0, true), 0);
+  assert.ok(computeNinjaHammerSlamVelocity(1, true) > 180);
+  assert.ok(computeNinjaHammerSlamVelocity(1, false) < -180);
+  assert.equal(computeNinjaHammerSlamVelocity(2, true), 0);
+
+  const hammerProfile = getNinjaHammerCombatProfile(40);
+  assert.ok(hammerProfile.reachX >= 100);
+  assert.ok(hammerProfile.baseDamage >= 44);
+  assert.ok(hammerProfile.kbX >= 380);
+  assert.equal(hammerProfile.stunTicks, 45);
+  assert.equal(hammerProfile.causedKnockdown, true);
+  assert.equal(hammerProfile.guardBreak, true);
+  assert.equal(hammerProfile.armorPierceRatio, 0.25);
+  assert.equal(hammerProfile.prefix, '¡MARTILLAZO SÍSMICO SHINOBI! ');
+  assert.equal(hammerProfile.sparkColor, '#fb923c');
+
+  const metaPath = path.resolve(process.cwd(), 'src/data/frameMeta.json');
+  const frameMeta = JSON.parse(fs.readFileSync(metaPath, 'utf8')) as Record<
+    string,
+    { totalFrames: number; hitFrame: number; frameDurations: number[]; width: number; height: number }
+  >;
+  const hammerEntry = frameMeta[NINJA_HAMMER_SHEET_ID];
+  assert.ok(hammerEntry);
+  assert.equal(hammerEntry.totalFrames, 3);
+  assert.equal(hammerEntry.hitFrame, 1);
+  assert.deepEqual(hammerEntry.frameDurations, [...NINJA_HAMMER_FRAME_DURATIONS]);
+  assert.equal(hammerEntry.width, 1440);
+  assert.equal(hammerEntry.height, 380);
 });

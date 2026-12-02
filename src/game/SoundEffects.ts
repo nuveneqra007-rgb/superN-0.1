@@ -757,6 +757,120 @@ class SoundEngine {
     crackOsc.stop(t + 0.185);
   }
 
+  public playNinjaLeadPipeSlam() {
+    if (this.isMuted) return;
+    this.initContext();
+    if (!this.ctx) return;
+
+    const t = this.ctx.currentTime;
+    const jitter = this.pitchJitter(0.04);
+
+    // Descenso pesado del tubo de plomo (Frame 0 -> Frame 1)
+    const swingNoise = this.createNoiseSource(0.24);
+    if (swingNoise) {
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(340 * jitter, t);
+      bp.frequency.exponentialRampToValueAtTime(1450 * jitter, t + 0.065);
+      bp.frequency.exponentialRampToValueAtTime(220 * jitter, t + 0.23);
+      bp.Q.value = 1.7;
+      const nGain = this.ctx.createGain();
+      nGain.gain.setValueAtTime(0.08, t);
+      nGain.gain.linearRampToValueAtTime(0.38, t + 0.065);
+      nGain.gain.exponentialRampToValueAtTime(0.008, t + 0.23);
+      swingNoise.connect(bp);
+      bp.connect(nGain);
+      nGain.connect(this.ctx.destination);
+      swingNoise.start(t);
+      swingNoise.stop(t + 0.24);
+    }
+
+    // Impacto metálico hueco del tubo contra el suelo en Frame 1 (~0.065s)
+    const pipeClangOsc = this.ctx.createOscillator();
+    const pipeClangGain = this.ctx.createGain();
+    pipeClangOsc.type = 'triangle';
+    pipeClangOsc.frequency.setValueAtTime(640 * jitter, t + 0.065);
+    pipeClangOsc.frequency.exponentialRampToValueAtTime(215 * jitter, t + 0.21);
+    pipeClangGain.gain.setValueAtTime(0.001, t);
+    pipeClangGain.gain.setValueAtTime(0.32, t + 0.065);
+    pipeClangGain.gain.exponentialRampToValueAtTime(0.006, t + 0.22);
+    pipeClangOsc.connect(pipeClangGain);
+    pipeClangGain.connect(this.ctx.destination);
+    pipeClangOsc.start(t + 0.06);
+    pipeClangOsc.stop(t + 0.225);
+
+    // Golpe sísmico grave de choque contra el piso
+    const subOsc = this.ctx.createOscillator();
+    const subGain = this.ctx.createGain();
+    subOsc.type = 'sine';
+    subOsc.frequency.setValueAtTime(145 * jitter, t + 0.065);
+    subOsc.frequency.exponentialRampToValueAtTime(42, t + 0.25);
+    subGain.gain.setValueAtTime(0.001, t);
+    subGain.gain.setValueAtTime(0.38, t + 0.065);
+    subGain.gain.exponentialRampToValueAtTime(0.008, t + 0.26);
+    subOsc.connect(subGain);
+    subGain.connect(this.ctx.destination);
+    subOsc.start(t + 0.06);
+    subOsc.stop(t + 0.265);
+  }
+
+  public playNinjaHammerSlam() {
+    if (this.isMuted) return;
+    this.initContext();
+    if (!this.ctx) return;
+
+    const t = this.ctx.currentTime;
+    const jitter = this.pitchJitter(0.04);
+
+    // Arco descendente pesado del mazo de obra (Frame 0 -> Frame 1)
+    const swingNoise = this.createNoiseSource(0.28);
+    if (swingNoise) {
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(280 * jitter, t);
+      bp.frequency.exponentialRampToValueAtTime(1280 * jitter, t + 0.075);
+      bp.frequency.exponentialRampToValueAtTime(180 * jitter, t + 0.27);
+      bp.Q.value = 1.5;
+      const nGain = this.ctx.createGain();
+      nGain.gain.setValueAtTime(0.08, t);
+      nGain.gain.linearRampToValueAtTime(0.42, t + 0.07);
+      nGain.gain.exponentialRampToValueAtTime(0.008, t + 0.27);
+      swingNoise.connect(bp);
+      bp.connect(nGain);
+      nGain.connect(this.ctx.destination);
+      swingNoise.start(t);
+      swingNoise.stop(t + 0.28);
+    }
+
+    // Impacto macizo de acero de mazo contra concreto en Frame 1 (~0.07s)
+    const anvilOsc = this.ctx.createOscillator();
+    const anvilGain = this.ctx.createGain();
+    anvilOsc.type = 'triangle';
+    anvilOsc.frequency.setValueAtTime(420 * jitter, t + 0.07);
+    anvilOsc.frequency.exponentialRampToValueAtTime(135 * jitter, t + 0.25);
+    anvilGain.gain.setValueAtTime(0.001, t);
+    anvilGain.gain.setValueAtTime(0.36, t + 0.07);
+    anvilGain.gain.exponentialRampToValueAtTime(0.006, t + 0.26);
+    anvilOsc.connect(anvilGain);
+    anvilGain.connect(this.ctx.destination);
+    anvilOsc.start(t + 0.065);
+    anvilOsc.stop(t + 0.265);
+
+    // Retumbo sísmico profundo del golpe contra el suelo
+    const subOsc = this.ctx.createOscillator();
+    const subGain = this.ctx.createGain();
+    subOsc.type = 'sine';
+    subOsc.frequency.setValueAtTime(125 * jitter, t + 0.07);
+    subOsc.frequency.exponentialRampToValueAtTime(34, t + 0.3);
+    subGain.gain.setValueAtTime(0.001, t);
+    subGain.gain.setValueAtTime(0.44, t + 0.07);
+    subGain.gain.exponentialRampToValueAtTime(0.008, t + 0.31);
+    subOsc.connect(subGain);
+    subGain.connect(this.ctx.destination);
+    subOsc.start(t + 0.065);
+    subOsc.stop(t + 0.315);
+  }
+
   private pitchJitter(amount: number = 0.06): number {
     return 1 + (Math.random() * 2 - 1) * amount;
   }

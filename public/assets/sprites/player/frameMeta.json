@@ -3665,5 +3665,141 @@
       3,
       3
     ]
+  },
+  "ninja_leadpipe_attack": {
+    "id": "ninja_leadpipe_attack",
+    "image": "/assets/sprites/player/ninja_leadpipe_attack.png",
+    "cols": 3,
+    "rows": 1,
+    "totalFrames": 3,
+    "width": 1440,
+    "height": 360,
+    "hitFrame": 1,
+    "frames": [
+      {
+        "index": 0,
+        "x": 78,
+        "y": 18,
+        "w": 185,
+        "h": 328,
+        "anchorX": 93,
+        "anchorY": 327,
+        "cellX": 0,
+        "cellY": 0,
+        "cellW": 480,
+        "cellH": 360,
+        "groundY": 344,
+        "centerX": 240,
+        "phase": "windup",
+        "durationTicks": 4
+      },
+      {
+        "index": 1,
+        "x": 539,
+        "y": 86,
+        "w": 239,
+        "h": 266,
+        "anchorX": 120,
+        "anchorY": 265,
+        "cellX": 480,
+        "cellY": 0,
+        "cellW": 480,
+        "cellH": 360,
+        "groundY": 344,
+        "centerX": 720,
+        "phase": "active",
+        "durationTicks": 5
+      },
+      {
+        "index": 2,
+        "x": 1037,
+        "y": 140,
+        "w": 164,
+        "h": 205,
+        "anchorX": 82,
+        "anchorY": 204,
+        "cellX": 960,
+        "cellY": 0,
+        "cellW": 480,
+        "cellH": 360,
+        "groundY": 344,
+        "centerX": 1200,
+        "phase": "recovery",
+        "durationTicks": 4
+      }
+    ],
+    "frameDurations": [
+      4,
+      5,
+      4
+    ]
+  },
+  "ninja_hammer_attack": {
+    "id": "ninja_hammer_attack",
+    "image": "/assets/sprites/player/ninja_hammer_attack.png",
+    "cols": 3,
+    "rows": 1,
+    "totalFrames": 3,
+    "width": 1440,
+    "height": 380,
+    "hitFrame": 1,
+    "frames": [
+      {
+        "index": 0,
+        "x": 53,
+        "y": 17,
+        "w": 206,
+        "h": 348,
+        "anchorX": 103,
+        "anchorY": 347,
+        "cellX": 0,
+        "cellY": 0,
+        "cellW": 480,
+        "cellH": 380,
+        "groundY": 364,
+        "centerX": 240,
+        "phase": "windup",
+        "durationTicks": 4
+      },
+      {
+        "index": 1,
+        "x": 554,
+        "y": 66,
+        "w": 246,
+        "h": 299,
+        "anchorX": 123,
+        "anchorY": 298,
+        "cellX": 480,
+        "cellY": 0,
+        "cellW": 480,
+        "cellH": 380,
+        "groundY": 364,
+        "centerX": 720,
+        "phase": "active",
+        "durationTicks": 5
+      },
+      {
+        "index": 2,
+        "x": 1059,
+        "y": 159,
+        "w": 210,
+        "h": 206,
+        "anchorX": 105,
+        "anchorY": 205,
+        "cellX": 960,
+        "cellY": 0,
+        "cellW": 480,
+        "cellH": 380,
+        "groundY": 364,
+        "centerX": 1200,
+        "phase": "recovery",
+        "durationTicks": 4
+      }
+    ],
+    "frameDurations": [
+      4,
+      5,
+      4
+    ]
   }
 }

@@ -934,6 +934,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     ninjaAimBodySheet: HTMLImageElement | null;
     ninjaAimBody2hSheet: HTMLImageElement | null;
     ninjaLayeredArmSheets: Record<string, HTMLImageElement>;
+    ninjaThrowSheets: Record<string, HTMLImageElement>;
     ninjaMacheteAttackSheet: HTMLImageElement | null;
     ninjaKnifeAttackSheet: HTMLImageElement | null;
     ninjaBatonAttackSheet: HTMLImageElement | null;
@@ -3121,6 +3122,19 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       ninjaLayeredArmSheets[wKey] = img;
     }
 
+    const ninjaThrowSheets: Record<string, HTMLImageElement> = {};
+    for (const [wType, slug] of [
+      [WeaponType.Grenade, 'grenade'],
+      [WeaponType.Molotov, 'molotov'],
+      [WeaponType.C4, 'c4'],
+      [WeaponType.Baseball, 'baseball'],
+      [WeaponType.Mine, 'mine'],
+    ] as const) {
+      const img = new Image();
+      img.src = `/assets/sprites/player/ninja_throw_${slug}.png`;
+      ninjaThrowSheets[wType] = img;
+    }
+
     const ninjaMacheteAttackSheet = new Image();
     ninjaMacheteAttackSheet.src = NINJA_MACHETE_SHEET_URL;
 
@@ -3303,6 +3317,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       ninjaAimBodySheet,
       ninjaAimBody2hSheet,
       ninjaLayeredArmSheets,
+      ninjaThrowSheets,
       ninjaMacheteAttackSheet,
       ninjaKnifeAttackSheet,
       ninjaBatonAttackSheet,
@@ -13299,20 +13314,41 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           const throwCols = cfg?.throwUpCols || 5;
           const throwRows = cfg?.throwUpRows || 1;
           const safeCol = Math.max(0, Math.min(throwCols - 1, p.throwAnimFrame || 0));
-          drawSheetFrame(ctx, activeThrowSheet, `${charPrefix}throw_up`, safeCol, throwCols, throwRows, drawX, drawY, charW, charH);
+
+          const activeInvGType = isP1
+            ? s.p1Grenades?.activeType
+            : s.bots.find((b) => b.id === playerId)?.grenades?.activeType;
+          const throwDisplayWeapon = isThrowableWeapon(p.equippedWeapon)
+            ? p.equippedWeapon
+            : activeInvGType === GrenadeType.Molotov
+            ? WeaponType.Molotov
+            : WeaponType.Grenade;
+
+          const dedicatedNinjaThrowSheet =
+            charId === 'ninja' ? s.ninjaThrowSheets[throwDisplayWeapon] : null;
+          const useDedicatedNinjaThrow = Boolean(
+            dedicatedNinjaThrowSheet &&
+              dedicatedNinjaThrowSheet.complete &&
+              dedicatedNinjaThrowSheet.naturalWidth > 0
+          );
+
+          drawSheetFrame(
+            ctx,
+            useDedicatedNinjaThrow && dedicatedNinjaThrowSheet ? dedicatedNinjaThrowSheet : activeThrowSheet,
+            `${charPrefix}throw_up`,
+            safeCol,
+            throwCols,
+            throwRows,
+            drawX,
+            drawY,
+            charW,
+            charH
+          );
 
           const currentF = p.throwAnimFrame || 0;
           const releaseF = isSantaFighter ? 3 : 2;
 
-          if (currentF < releaseF && !p.throwHasReleased) {
-            const activeInvGType = isP1
-              ? s.p1Grenades?.activeType
-              : s.bots.find((b) => b.id === playerId)?.grenades?.activeType;
-            const throwDisplayWeapon = isThrowableWeapon(p.equippedWeapon)
-              ? p.equippedWeapon
-              : activeInvGType === GrenadeType.Molotov
-              ? WeaponType.Molotov
-              : WeaponType.Grenade;
+          if (!useDedicatedNinjaThrow && currentF < releaseF && !p.throwHasReleased) {
             const wImg = s.weaponImages[throwDisplayWeapon] || s.weaponImages[WeaponType.Grenade];
             if (wImg && wImg.complete && wImg.naturalWidth > 0) {
               const poseHand = getThrowUpHandPose(currentF);

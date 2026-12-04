@@ -84,6 +84,7 @@ export function renderFighterDebugOverlay({
 
   const layeredAnchors = useLayeredFirearm
     ? computeLayeredNinjaFirearmAnchorsWorld({
+        charId,
         x: fighter.x,
         y: fighter.y,
         facingRight,

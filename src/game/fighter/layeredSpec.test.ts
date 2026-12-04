@@ -9,6 +9,7 @@ import {
 } from './layeredSpec';
 import {
   computeLayeredNinjaFirearmAnchorsWorld,
+  GYMRAT_LAYERED_ARMS_META,
   NINJA_LAYERED_ARMS_META,
 } from './layeredRenderer';
 
@@ -120,6 +121,56 @@ test('F3-F4 Todas las armas de fuego del Ninja por capas (25 entradas): PNGs exi
         });
         const r = Math.hypot(a.muzzle.x - a.shoulder.x, a.muzzle.y - a.shoulder.y);
         assert.ok(Math.abs(r - rBase) < 0.01, `Radio shoulder->muzzle debe ser constante en ${weaponKey} a ${deg}°`);
+      }
+    }
+  }
+});
+
+test('F6 Todas las armas de fuego del Gymrat por capas (25 entradas): PNGs existen, coinciden con meta y muzzle rota con precisión < 1px', () => {
+  const bodyPng = path.resolve(process.cwd(), 'public/assets/sprites/player/gymrat_aim_body.png');
+  const body2hPng = path.resolve(process.cwd(), 'public/assets/sprites/player/gymrat_aim_body_2h.png');
+  assert.ok(fs.existsSync(bodyPng) && fs.existsSync(body2hPng), 'Falta gymrat_aim_body / 2h');
+
+  const entries = Object.entries(GYMRAT_LAYERED_ARMS_META);
+  assert.ok(entries.length >= 25, `Se esperan al menos 25 entradas de armas de fuego para Gymrat, hay ${entries.length}`);
+
+  for (const [weaponKey, meta] of entries) {
+    const pngRel = meta.image.replace(/^\//, '');
+    const pngPath = path.resolve(process.cwd(), 'public', pngRel);
+    assert.ok(fs.existsSync(pngPath), `Falta PNG Gymrat para ${weaponKey}: ${pngPath}`);
+    const buf = fs.readFileSync(pngPath);
+    assert.equal(buf.readUInt32BE(16), meta.width, `width PNG != meta en Gymrat ${weaponKey}`);
+    assert.equal(buf.readUInt32BE(20), meta.height, `height PNG != meta en Gymrat ${weaponKey}`);
+
+    const base = computeLayeredNinjaFirearmAnchorsWorld({
+      charId: 'gymrat',
+      x: 400,
+      y: 460,
+      facingRight: true,
+      weaponType: weaponKey,
+      aimAngle: 0,
+      charH: 74,
+      bodyFrame: 0,
+      armFrame: 0,
+    });
+    assert.ok(base.shoulder.x < base.muzzle.x, `muzzle Gymrat debe estar delante del hombro en ${weaponKey}`);
+
+    const rBase = Math.hypot(base.muzzle.x - base.shoulder.x, base.muzzle.y - base.shoulder.y);
+    for (const deg of [-85, -45, 0, 45, 85]) {
+      for (const facingRight of [true, false]) {
+        const a = computeLayeredNinjaFirearmAnchorsWorld({
+          charId: 'gymrat',
+          x: 400,
+          y: 460,
+          facingRight,
+          weaponType: weaponKey,
+          aimAngle: (deg * Math.PI) / 180,
+          charH: 74,
+          bodyFrame: 0,
+          armFrame: 0,
+        });
+        const r = Math.hypot(a.muzzle.x - a.shoulder.x, a.muzzle.y - a.shoulder.y);
+        assert.ok(Math.abs(r - rBase) < 0.01, `Radio shoulder->muzzle debe ser constante en Gymrat ${weaponKey} a ${deg}°`);
       }
     }
   }

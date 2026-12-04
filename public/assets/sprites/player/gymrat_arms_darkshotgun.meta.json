@@ -1,0 +1,100 @@
+{
+  "id": "gymrat_arms_darkshotgun",
+  "weaponType": "DarkShotgun",
+  "gripKind": "rifle",
+  "bodyVariant": "2h",
+  "image": "/assets/sprites/player/gymrat_arms_darkshotgun.png",
+  "cols": 4,
+  "rows": 1,
+  "totalFrames": 4,
+  "cellWidth": 360,
+  "cellHeight": 240,
+  "width": 1440,
+  "height": 240,
+  "groundY": 240,
+  "anchorX": 92,
+  "frameDurations": [
+    2,
+    2,
+    2,
+    3
+  ],
+  "anchors": [
+    {
+      "frame": 0,
+      "shoulder": {
+        "x": 92,
+        "y": 134
+      },
+      "grip": {
+        "x": 126.0,
+        "y": 136.0
+      },
+      "muzzle": {
+        "x": 216.0,
+        "y": 124.0
+      },
+      "eject": {
+        "x": 147.0,
+        "y": 120.0
+      }
+    },
+    {
+      "frame": 1,
+      "shoulder": {
+        "x": 92,
+        "y": 134
+      },
+      "grip": {
+        "x": 121.0,
+        "y": 136.0
+      },
+      "muzzle": {
+        "x": 211.0,
+        "y": 124.0
+      },
+      "eject": {
+        "x": 142.0,
+        "y": 120.0
+      }
+    },
+    {
+      "frame": 2,
+      "shoulder": {
+        "x": 92,
+        "y": 134
+      },
+      "grip": {
+        "x": 116.2,
+        "y": 127.3
+      },
+      "muzzle": {
+        "x": 196.6,
+        "y": 85.3
+      },
+      "eject": {
+        "x": 130.4,
+        "y": 105.1
+      }
+    },
+    {
+      "frame": 3,
+      "shoulder": {
+        "x": 92,
+        "y": 134
+      },
+      "grip": {
+        "x": 123.0,
+        "y": 132.7
+      },
+      "muzzle": {
+        "x": 211.3,
+        "y": 111.4
+      },
+      "eject": {
+        "x": 142.3,
+        "y": 114.6
+      }
+    }
+  ]
+}

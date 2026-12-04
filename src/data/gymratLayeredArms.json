@@ -1,0 +1,2502 @@
+{
+  "Pistol": {
+    "id": "gymrat_arms_pistol",
+    "weaponType": "Pistol",
+    "gripKind": "pistol",
+    "bodyVariant": "1h",
+    "image": "/assets/sprites/player/gymrat_arms_pistol.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 320,
+    "cellHeight": 200,
+    "width": 1280,
+    "height": 200,
+    "groundY": 200,
+    "anchorX": 48,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      3
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 126.0,
+          "y": 118.0
+        },
+        "muzzle": {
+          "x": 183.0,
+          "y": 98.0
+        },
+        "eject": {
+          "x": 144.0,
+          "y": 94.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 123.0,
+          "y": 118.0
+        },
+        "muzzle": {
+          "x": 180.0,
+          "y": 98.0
+        },
+        "eject": {
+          "x": 141.0,
+          "y": 94.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 115.7,
+          "y": 90.7
+        },
+        "muzzle": {
+          "x": 161.0,
+          "y": 50.8
+        },
+        "eject": {
+          "x": 123.4,
+          "y": 61.7
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 123.6,
+          "y": 110.1
+        },
+        "muzzle": {
+          "x": 178.2,
+          "y": 84.2
+        },
+        "eject": {
+          "x": 139.0,
+          "y": 84.3
+        }
+      }
+    ]
+  },
+  "Pistol45": {
+    "id": "gymrat_arms_pistol45",
+    "weaponType": "Pistol45",
+    "gripKind": "pistol",
+    "bodyVariant": "1h",
+    "image": "/assets/sprites/player/gymrat_arms_pistol45.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 320,
+    "cellHeight": 200,
+    "width": 1280,
+    "height": 200,
+    "groundY": 200,
+    "anchorX": 48,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      3
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 126.0,
+          "y": 118.0
+        },
+        "muzzle": {
+          "x": 192.0,
+          "y": 98.0
+        },
+        "eject": {
+          "x": 144.0,
+          "y": 94.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 123.0,
+          "y": 118.0
+        },
+        "muzzle": {
+          "x": 189.0,
+          "y": 98.0
+        },
+        "eject": {
+          "x": 141.0,
+          "y": 94.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 114.7,
+          "y": 88.3
+        },
+        "muzzle": {
+          "x": 166.8,
+          "y": 43.2
+        },
+        "eject": {
+          "x": 121.4,
+          "y": 59.1
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 123.4,
+          "y": 108.7
+        },
+        "muzzle": {
+          "x": 186.5,
+          "y": 80.8
+        },
+        "eject": {
+          "x": 138.4,
+          "y": 82.7
+        }
+      }
+    ]
+  },
+  "Revolver": {
+    "id": "gymrat_arms_revolver",
+    "weaponType": "Revolver",
+    "gripKind": "pistol",
+    "bodyVariant": "1h",
+    "image": "/assets/sprites/player/gymrat_arms_revolver.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 320,
+    "cellHeight": 200,
+    "width": 1280,
+    "height": 200,
+    "groundY": 200,
+    "anchorX": 48,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      3
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 126.0,
+          "y": 118.0
+        },
+        "muzzle": {
+          "x": 206.0,
+          "y": 96.0
+        },
+        "eject": {
+          "x": 142.0,
+          "y": 92.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 123.0,
+          "y": 118.0
+        },
+        "muzzle": {
+          "x": 203.0,
+          "y": 96.0
+        },
+        "eject": {
+          "x": 139.0,
+          "y": 92.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 113.6,
+          "y": 86.0
+        },
+        "muzzle": {
+          "x": 175.9,
+          "y": 31.2
+        },
+        "eject": {
+          "x": 116.6,
+          "y": 55.6
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 123.4,
+          "y": 108.7
+        },
+        "muzzle": {
+          "x": 200.2,
+          "y": 77.2
+        },
+        "eject": {
+          "x": 136.1,
+          "y": 81.0
+        }
+      }
+    ]
+  },
+  "Magnum": {
+    "id": "gymrat_arms_magnum",
+    "weaponType": "Magnum",
+    "gripKind": "pistol",
+    "bodyVariant": "1h",
+    "image": "/assets/sprites/player/gymrat_arms_magnum.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 320,
+    "cellHeight": 200,
+    "width": 1280,
+    "height": 200,
+    "groundY": 200,
+    "anchorX": 48,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      3
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 126.0,
+          "y": 118.0
+        },
+        "muzzle": {
+          "x": 208.0,
+          "y": 96.0
+        },
+        "eject": {
+          "x": 142.0,
+          "y": 90.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 123.0,
+          "y": 118.0
+        },
+        "muzzle": {
+          "x": 205.0,
+          "y": 96.0
+        },
+        "eject": {
+          "x": 139.0,
+          "y": 90.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 112.5,
+          "y": 83.7
+        },
+        "muzzle": {
+          "x": 174.5,
+          "y": 25.8
+        },
+        "eject": {
+          "x": 113.4,
+          "y": 51.5
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 123.3,
+          "y": 107.4
+        },
+        "muzzle": {
+          "x": 201.4,
+          "y": 74.2
+        },
+        "eject": {
+          "x": 135.2,
+          "y": 77.5
+        }
+      }
+    ]
+  },
+  "SilencedPistol": {
+    "id": "gymrat_arms_silencedpistol",
+    "weaponType": "SilencedPistol",
+    "gripKind": "pistol",
+    "bodyVariant": "1h",
+    "image": "/assets/sprites/player/gymrat_arms_silencedpistol.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 320,
+    "cellHeight": 200,
+    "width": 1280,
+    "height": 200,
+    "groundY": 200,
+    "anchorX": 48,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      3
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 126.0,
+          "y": 118.0
+        },
+        "muzzle": {
+          "x": 241.0,
+          "y": 98.0
+        },
+        "eject": {
+          "x": 142.0,
+          "y": 94.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 123.0,
+          "y": 118.0
+        },
+        "muzzle": {
+          "x": 238.0,
+          "y": 98.0
+        },
+        "eject": {
+          "x": 139.0,
+          "y": 94.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 119.9,
+          "y": 105.3
+        },
+        "muzzle": {
+          "x": 229.7,
+          "y": 65.7
+        },
+        "eject": {
+          "x": 131.5,
+          "y": 78.9
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 123.9,
+          "y": 114.0
+        },
+        "muzzle": {
+          "x": 237.7,
+          "y": 88.0
+        },
+        "eject": {
+          "x": 138.6,
+          "y": 89.2
+        }
+      }
+    ]
+  },
+  "MachinePistol": {
+    "id": "gymrat_arms_machinepistol",
+    "weaponType": "MachinePistol",
+    "gripKind": "pistol",
+    "bodyVariant": "1h",
+    "image": "/assets/sprites/player/gymrat_arms_machinepistol.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 320,
+    "cellHeight": 200,
+    "width": 1280,
+    "height": 200,
+    "groundY": 200,
+    "anchorX": 48,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      3
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 126.0,
+          "y": 118.0
+        },
+        "muzzle": {
+          "x": 213.0,
+          "y": 98.0
+        },
+        "eject": {
+          "x": 136.0,
+          "y": 92.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 123.0,
+          "y": 118.0
+        },
+        "muzzle": {
+          "x": 210.0,
+          "y": 98.0
+        },
+        "eject": {
+          "x": 133.0,
+          "y": 92.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 118.8,
+          "y": 100.3
+        },
+        "muzzle": {
+          "x": 198.4,
+          "y": 59.9
+        },
+        "eject": {
+          "x": 122.2,
+          "y": 72.7
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 123.8,
+          "y": 112.7
+        },
+        "muzzle": {
+          "x": 209.2,
+          "y": 86.7
+        },
+        "eject": {
+          "x": 132.0,
+          "y": 86.1
+        }
+      }
+    ]
+  },
+  "Uzi": {
+    "id": "gymrat_arms_uzi",
+    "weaponType": "Uzi",
+    "gripKind": "pistol",
+    "bodyVariant": "1h",
+    "image": "/assets/sprites/player/gymrat_arms_uzi.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 320,
+    "cellHeight": 200,
+    "width": 1280,
+    "height": 200,
+    "groundY": 200,
+    "anchorX": 48,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      3
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 126.0,
+          "y": 118.0
+        },
+        "muzzle": {
+          "x": 193.0,
+          "y": 96.0
+        },
+        "eject": {
+          "x": 138.0,
+          "y": 90.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 123.0,
+          "y": 118.0
+        },
+        "muzzle": {
+          "x": 190.0,
+          "y": 96.0
+        },
+        "eject": {
+          "x": 135.0,
+          "y": 90.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 118.8,
+          "y": 100.3
+        },
+        "muzzle": {
+          "x": 178.5,
+          "y": 62.8
+        },
+        "eject": {
+          "x": 123.7,
+          "y": 70.3
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 123.8,
+          "y": 112.7
+        },
+        "muzzle": {
+          "x": 189.1,
+          "y": 86.1
+        },
+        "eject": {
+          "x": 133.8,
+          "y": 83.9
+        }
+      }
+    ]
+  },
+  "SilencedUzi": {
+    "id": "gymrat_arms_silenceduzi",
+    "weaponType": "SilencedUzi",
+    "gripKind": "pistol",
+    "bodyVariant": "1h",
+    "image": "/assets/sprites/player/gymrat_arms_silenceduzi.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 320,
+    "cellHeight": 200,
+    "width": 1280,
+    "height": 200,
+    "groundY": 200,
+    "anchorX": 48,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      3
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 126.0,
+          "y": 118.0
+        },
+        "muzzle": {
+          "x": 238.0,
+          "y": 96.0
+        },
+        "eject": {
+          "x": 136.0,
+          "y": 90.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 123.0,
+          "y": 118.0
+        },
+        "muzzle": {
+          "x": 235.0,
+          "y": 96.0
+        },
+        "eject": {
+          "x": 133.0,
+          "y": 90.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 119.9,
+          "y": 105.3
+        },
+        "muzzle": {
+          "x": 226.4,
+          "y": 64.2
+        },
+        "eject": {
+          "x": 124.9,
+          "y": 76.0
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 123.9,
+          "y": 114.0
+        },
+        "muzzle": {
+          "x": 234.6,
+          "y": 86.2
+        },
+        "eject": {
+          "x": 132.4,
+          "y": 85.5
+        }
+      }
+    ]
+  },
+  "FlareGun": {
+    "id": "gymrat_arms_flaregun",
+    "weaponType": "FlareGun",
+    "gripKind": "pistol",
+    "bodyVariant": "1h",
+    "image": "/assets/sprites/player/gymrat_arms_flaregun.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 320,
+    "cellHeight": 200,
+    "width": 1280,
+    "height": 200,
+    "groundY": 200,
+    "anchorX": 48,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      3
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 126.0,
+          "y": 118.0
+        },
+        "muzzle": {
+          "x": 190.0,
+          "y": 98.0
+        },
+        "eject": {
+          "x": 144.0,
+          "y": 92.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 123.0,
+          "y": 118.0
+        },
+        "muzzle": {
+          "x": 187.0,
+          "y": 98.0
+        },
+        "eject": {
+          "x": 141.0,
+          "y": 92.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 115.7,
+          "y": 90.7
+        },
+        "muzzle": {
+          "x": 167.5,
+          "y": 48.1
+        },
+        "eject": {
+          "x": 122.6,
+          "y": 59.8
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 123.6,
+          "y": 110.1
+        },
+        "muzzle": {
+          "x": 185.1,
+          "y": 83.5
+        },
+        "eject": {
+          "x": 138.8,
+          "y": 82.3
+        }
+      }
+    ]
+  },
+  "Assault": {
+    "id": "gymrat_arms_assault",
+    "weaponType": "Assault",
+    "gripKind": "rifle",
+    "bodyVariant": "2h",
+    "image": "/assets/sprites/player/gymrat_arms_assault.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 360,
+    "cellHeight": 240,
+    "width": 1440,
+    "height": 240,
+    "groundY": 240,
+    "anchorX": 92,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      3
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 126.0,
+          "y": 136.0
+        },
+        "muzzle": {
+          "x": 247.0,
+          "y": 124.0
+        },
+        "eject": {
+          "x": 158.0,
+          "y": 118.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 121.0,
+          "y": 136.0
+        },
+        "muzzle": {
+          "x": 242.0,
+          "y": 124.0
+        },
+        "eject": {
+          "x": 153.0,
+          "y": 118.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 116.7,
+          "y": 129.9
+        },
+        "muzzle": {
+          "x": 231.2,
+          "y": 89.0
+        },
+        "eject": {
+          "x": 143.4,
+          "y": 104.7
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 123.1,
+          "y": 133.8
+        },
+        "muzzle": {
+          "x": 242.9,
+          "y": 113.4
+        },
+        "eject": {
+          "x": 153.7,
+          "y": 113.6
+        }
+      }
+    ]
+  },
+  "Carbine": {
+    "id": "gymrat_arms_carbine",
+    "weaponType": "Carbine",
+    "gripKind": "rifle",
+    "bodyVariant": "2h",
+    "image": "/assets/sprites/player/gymrat_arms_carbine.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 360,
+    "cellHeight": 240,
+    "width": 1440,
+    "height": 240,
+    "groundY": 240,
+    "anchorX": 92,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      3
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 126.0,
+          "y": 136.0
+        },
+        "muzzle": {
+          "x": 247.0,
+          "y": 124.0
+        },
+        "eject": {
+          "x": 158.0,
+          "y": 120.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 121.0,
+          "y": 136.0
+        },
+        "muzzle": {
+          "x": 242.0,
+          "y": 124.0
+        },
+        "eject": {
+          "x": 153.0,
+          "y": 120.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 116.7,
+          "y": 129.9
+        },
+        "muzzle": {
+          "x": 231.2,
+          "y": 89.0
+        },
+        "eject": {
+          "x": 143.9,
+          "y": 106.6
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 123.1,
+          "y": 133.8
+        },
+        "muzzle": {
+          "x": 242.9,
+          "y": 113.4
+        },
+        "eject": {
+          "x": 153.9,
+          "y": 115.6
+        }
+      }
+    ]
+  },
+  "Sniper": {
+    "id": "gymrat_arms_sniper",
+    "weaponType": "Sniper",
+    "gripKind": "rifle",
+    "bodyVariant": "2h",
+    "image": "/assets/sprites/player/gymrat_arms_sniper.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 360,
+    "cellHeight": 240,
+    "width": 1440,
+    "height": 240,
+    "groundY": 240,
+    "anchorX": 92,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      3
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 126.0,
+          "y": 136.0
+        },
+        "muzzle": {
+          "x": 248.0,
+          "y": 122.0
+        },
+        "eject": {
+          "x": 157.0,
+          "y": 116.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 121.0,
+          "y": 136.0
+        },
+        "muzzle": {
+          "x": 243.0,
+          "y": 122.0
+        },
+        "eject": {
+          "x": 152.0,
+          "y": 116.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 116.2,
+          "y": 127.3
+        },
+        "muzzle": {
+          "x": 226.0,
+          "y": 72.4
+        },
+        "eject": {
+          "x": 138.5,
+          "y": 97.9
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 123.0,
+          "y": 132.7
+        },
+        "muzzle": {
+          "x": 242.9,
+          "y": 106.1
+        },
+        "eject": {
+          "x": 151.8,
+          "y": 109.6
+        }
+      }
+    ]
+  },
+  "Shotgun": {
+    "id": "gymrat_arms_shotgun",
+    "weaponType": "Shotgun",
+    "gripKind": "rifle",
+    "bodyVariant": "2h",
+    "image": "/assets/sprites/player/gymrat_arms_shotgun.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 360,
+    "cellHeight": 240,
+    "width": 1440,
+    "height": 240,
+    "groundY": 240,
+    "anchorX": 92,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      3
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 126.0,
+          "y": 136.0
+        },
+        "muzzle": {
+          "x": 234.0,
+          "y": 124.0
+        },
+        "eject": {
+          "x": 153.0,
+          "y": 120.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 121.0,
+          "y": 136.0
+        },
+        "muzzle": {
+          "x": 229.0,
+          "y": 124.0
+        },
+        "eject": {
+          "x": 148.0,
+          "y": 120.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 116.4,
+          "y": 128.2
+        },
+        "muzzle": {
+          "x": 215.4,
+          "y": 83.4
+        },
+        "eject": {
+          "x": 137.1,
+          "y": 104.6
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 123.1,
+          "y": 133.3
+        },
+        "muzzle": {
+          "x": 229.6,
+          "y": 111.9
+        },
+        "eject": {
+          "x": 148.6,
+          "y": 115.0
+        }
+      }
+    ]
+  },
+  "SawedOff": {
+    "id": "gymrat_arms_sawedoff",
+    "weaponType": "SawedOff",
+    "gripKind": "rifle",
+    "bodyVariant": "2h",
+    "image": "/assets/sprites/player/gymrat_arms_sawedoff.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 360,
+    "cellHeight": 240,
+    "width": 1440,
+    "height": 240,
+    "groundY": 240,
+    "anchorX": 92,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      3
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 126.0,
+          "y": 136.0
+        },
+        "muzzle": {
+          "x": 205.0,
+          "y": 124.0
+        },
+        "eject": {
+          "x": 146.0,
+          "y": 120.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 121.0,
+          "y": 136.0
+        },
+        "muzzle": {
+          "x": 200.0,
+          "y": 124.0
+        },
+        "eject": {
+          "x": 141.0,
+          "y": 120.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 115.9,
+          "y": 126.5
+        },
+        "muzzle": {
+          "x": 184.7,
+          "y": 85.8
+        },
+        "eject": {
+          "x": 128.5,
+          "y": 104.2
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 123.0,
+          "y": 132.2
+        },
+        "muzzle": {
+          "x": 200.0,
+          "y": 110.7
+        },
+        "eject": {
+          "x": 140.9,
+          "y": 113.9
+        }
+      }
+    ]
+  },
+  "DarkShotgun": {
+    "id": "gymrat_arms_darkshotgun",
+    "weaponType": "DarkShotgun",
+    "gripKind": "rifle",
+    "bodyVariant": "2h",
+    "image": "/assets/sprites/player/gymrat_arms_darkshotgun.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 360,
+    "cellHeight": 240,
+    "width": 1440,
+    "height": 240,
+    "groundY": 240,
+    "anchorX": 92,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      3
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 126.0,
+          "y": 136.0
+        },
+        "muzzle": {
+          "x": 216.0,
+          "y": 124.0
+        },
+        "eject": {
+          "x": 147.0,
+          "y": 120.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 121.0,
+          "y": 136.0
+        },
+        "muzzle": {
+          "x": 211.0,
+          "y": 124.0
+        },
+        "eject": {
+          "x": 142.0,
+          "y": 120.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 116.2,
+          "y": 127.3
+        },
+        "muzzle": {
+          "x": 196.6,
+          "y": 85.3
+        },
+        "eject": {
+          "x": 130.4,
+          "y": 105.1
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 123.0,
+          "y": 132.7
+        },
+        "muzzle": {
+          "x": 211.3,
+          "y": 111.4
+        },
+        "eject": {
+          "x": 142.3,
+          "y": 114.6
+        }
+      }
+    ]
+  },
+  "SMG": {
+    "id": "gymrat_arms_smg",
+    "weaponType": "SMG",
+    "gripKind": "rifle",
+    "bodyVariant": "2h",
+    "image": "/assets/sprites/player/gymrat_arms_smg.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 360,
+    "cellHeight": 240,
+    "width": 1440,
+    "height": 240,
+    "groundY": 240,
+    "anchorX": 92,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      3
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 126.0,
+          "y": 136.0
+        },
+        "muzzle": {
+          "x": 228.0,
+          "y": 122.0
+        },
+        "eject": {
+          "x": 151.0,
+          "y": 116.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 121.0,
+          "y": 136.0
+        },
+        "muzzle": {
+          "x": 223.0,
+          "y": 122.0
+        },
+        "eject": {
+          "x": 146.0,
+          "y": 116.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 116.9,
+          "y": 130.8
+        },
+        "muzzle": {
+          "x": 213.7,
+          "y": 95.9
+        },
+        "eject": {
+          "x": 137.2,
+          "y": 106.0
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 123.1,
+          "y": 133.8
+        },
+        "muzzle": {
+          "x": 223.8,
+          "y": 112.8
+        },
+        "eject": {
+          "x": 146.6,
+          "y": 112.1
+        }
+      }
+    ]
+  },
+  "MP50": {
+    "id": "gymrat_arms_mp50",
+    "weaponType": "MP50",
+    "gripKind": "rifle",
+    "bodyVariant": "2h",
+    "image": "/assets/sprites/player/gymrat_arms_mp50.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 360,
+    "cellHeight": 240,
+    "width": 1440,
+    "height": 240,
+    "groundY": 240,
+    "anchorX": 92,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      3
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 126.0,
+          "y": 136.0
+        },
+        "muzzle": {
+          "x": 222.0,
+          "y": 120.0
+        },
+        "eject": {
+          "x": 149.0,
+          "y": 114.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 121.0,
+          "y": 136.0
+        },
+        "muzzle": {
+          "x": 217.0,
+          "y": 120.0
+        },
+        "eject": {
+          "x": 144.0,
+          "y": 114.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 116.9,
+          "y": 130.8
+        },
+        "muzzle": {
+          "x": 207.4,
+          "y": 95.1
+        },
+        "eject": {
+          "x": 134.8,
+          "y": 104.5
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 123.1,
+          "y": 133.8
+        },
+        "muzzle": {
+          "x": 217.7,
+          "y": 111.2
+        },
+        "eject": {
+          "x": 144.5,
+          "y": 110.3
+        }
+      }
+    ]
+  },
+  "TommyGun": {
+    "id": "gymrat_arms_tommygun",
+    "weaponType": "TommyGun",
+    "gripKind": "rifle",
+    "bodyVariant": "2h",
+    "image": "/assets/sprites/player/gymrat_arms_tommygun.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 360,
+    "cellHeight": 240,
+    "width": 1440,
+    "height": 240,
+    "groundY": 240,
+    "anchorX": 92,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      3
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 126.0,
+          "y": 136.0
+        },
+        "muzzle": {
+          "x": 236.0,
+          "y": 122.0
+        },
+        "eject": {
+          "x": 153.0,
+          "y": 118.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 121.0,
+          "y": 136.0
+        },
+        "muzzle": {
+          "x": 231.0,
+          "y": 122.0
+        },
+        "eject": {
+          "x": 148.0,
+          "y": 118.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 116.7,
+          "y": 129.9
+        },
+        "muzzle": {
+          "x": 220.1,
+          "y": 89.7
+        },
+        "eject": {
+          "x": 138.6,
+          "y": 105.9
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 123.1,
+          "y": 133.8
+        },
+        "muzzle": {
+          "x": 231.8,
+          "y": 112.2
+        },
+        "eject": {
+          "x": 148.7,
+          "y": 114.0
+        }
+      }
+    ]
+  },
+  "M60": {
+    "id": "gymrat_arms_m60",
+    "weaponType": "M60",
+    "gripKind": "heavy",
+    "bodyVariant": "2h",
+    "image": "/assets/sprites/player/gymrat_arms_m60.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 360,
+    "cellHeight": 240,
+    "width": 1440,
+    "height": 240,
+    "groundY": 240,
+    "anchorX": 92,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      3
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 122.0,
+          "y": 168.0
+        },
+        "muzzle": {
+          "x": 244.0,
+          "y": 140.0
+        },
+        "eject": {
+          "x": 152.0,
+          "y": 130.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 117.0,
+          "y": 168.0
+        },
+        "muzzle": {
+          "x": 239.0,
+          "y": 140.0
+        },
+        "eject": {
+          "x": 147.0,
+          "y": 130.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 121.1,
+          "y": 161.4
+        },
+        "muzzle": {
+          "x": 231.7,
+          "y": 102.8
+        },
+        "eject": {
+          "x": 140.2,
+          "y": 116.9
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 121.3,
+          "y": 166.0
+        },
+        "muzzle": {
+          "x": 241.1,
+          "y": 129.6
+        },
+        "eject": {
+          "x": 148.6,
+          "y": 126.0
+        }
+      }
+    ]
+  },
+  "Flamethrower": {
+    "id": "gymrat_arms_flamethrower",
+    "weaponType": "Flamethrower",
+    "gripKind": "heavy",
+    "bodyVariant": "2h",
+    "image": "/assets/sprites/player/gymrat_arms_flamethrower.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 360,
+    "cellHeight": 240,
+    "width": 1440,
+    "height": 240,
+    "groundY": 240,
+    "anchorX": 92,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      3
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 122.0,
+          "y": 162.0
+        },
+        "muzzle": {
+          "x": 234.0,
+          "y": 138.0
+        },
+        "eject": {
+          "x": 148.0,
+          "y": 130.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 117.0,
+          "y": 162.0
+        },
+        "muzzle": {
+          "x": 229.0,
+          "y": 138.0
+        },
+        "eject": {
+          "x": 143.0,
+          "y": 130.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 115.8,
+          "y": 159.7
+        },
+        "muzzle": {
+          "x": 224.7,
+          "y": 124.1
+        },
+        "eject": {
+          "x": 138.3,
+          "y": 125.1
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 120.0,
+          "y": 161.0
+        },
+        "muzzle": {
+          "x": 231.1,
+          "y": 133.1
+        },
+        "eject": {
+          "x": 144.8,
+          "y": 128.2
+        }
+      }
+    ]
+  },
+  "GLauncher": {
+    "id": "gymrat_arms_glauncher",
+    "weaponType": "GLauncher",
+    "gripKind": "heavy",
+    "bodyVariant": "2h",
+    "image": "/assets/sprites/player/gymrat_arms_glauncher.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 360,
+    "cellHeight": 240,
+    "width": 1440,
+    "height": 240,
+    "groundY": 240,
+    "anchorX": 92,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      3
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 122.0,
+          "y": 155.0
+        },
+        "muzzle": {
+          "x": 228.0,
+          "y": 134.0
+        },
+        "eject": {
+          "x": 147.0,
+          "y": 128.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 117.0,
+          "y": 155.0
+        },
+        "muzzle": {
+          "x": 223.0,
+          "y": 134.0
+        },
+        "eject": {
+          "x": 142.0,
+          "y": 128.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 118.5,
+          "y": 147.5
+        },
+        "muzzle": {
+          "x": 212.8,
+          "y": 94.8
+        },
+        "eject": {
+          "x": 133.9,
+          "y": 114.1
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 120.7,
+          "y": 152.6
+        },
+        "muzzle": {
+          "x": 224.5,
+          "y": 122.4
+        },
+        "eject": {
+          "x": 143.3,
+          "y": 123.5
+        }
+      }
+    ]
+  },
+  "Lazer": {
+    "id": "gymrat_arms_lazer",
+    "weaponType": "Lazer",
+    "gripKind": "heavy",
+    "bodyVariant": "2h",
+    "image": "/assets/sprites/player/gymrat_arms_lazer.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 360,
+    "cellHeight": 240,
+    "width": 1440,
+    "height": 240,
+    "groundY": 240,
+    "anchorX": 92,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      3
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 122.0,
+          "y": 165.0
+        },
+        "muzzle": {
+          "x": 206.0,
+          "y": 136.0
+        },
+        "eject": {
+          "x": 138.0,
+          "y": 128.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 117.0,
+          "y": 165.0
+        },
+        "muzzle": {
+          "x": 201.0,
+          "y": 136.0
+        },
+        "eject": {
+          "x": 133.0,
+          "y": 128.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 117.1,
+          "y": 161.8
+        },
+        "muzzle": {
+          "x": 196.3,
+          "y": 121.4
+        },
+        "eject": {
+          "x": 127.8,
+          "y": 122.9
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 120.1,
+          "y": 164.0
+        },
+        "muzzle": {
+          "x": 203.0,
+          "y": 132.1
+        },
+        "eject": {
+          "x": 134.8,
+          "y": 126.5
+        }
+      }
+    ]
+  },
+  "Bazooka": {
+    "id": "gymrat_arms_bazooka",
+    "weaponType": "Bazooka",
+    "gripKind": "bazooka",
+    "bodyVariant": "2h",
+    "image": "/assets/sprites/player/gymrat_arms_bazooka.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 360,
+    "cellHeight": 240,
+    "width": 1440,
+    "height": 240,
+    "groundY": 240,
+    "anchorX": 92,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      3
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 122.0,
+          "y": 160.0
+        },
+        "muzzle": {
+          "x": 220.0,
+          "y": 118.0
+        },
+        "eject": {
+          "x": 46.0,
+          "y": 118.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 117.0,
+          "y": 160.0
+        },
+        "muzzle": {
+          "x": 215.0,
+          "y": 118.0
+        },
+        "eject": {
+          "x": 41.0,
+          "y": 118.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 119.4,
+          "y": 153.2
+        },
+        "muzzle": {
+          "x": 202.0,
+          "y": 85.8
+        },
+        "eject": {
+          "x": 34.7,
+          "y": 133.8
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 121.2,
+          "y": 157.5
+        },
+        "muzzle": {
+          "x": 215.1,
+          "y": 107.2
+        },
+        "eject": {
+          "x": 41.8,
+          "y": 122.3
+        }
+      }
+    ]
+  },
+  "Bow": {
+    "id": "gymrat_arms_bow",
+    "weaponType": "Bow",
+    "gripKind": "bow",
+    "bodyVariant": "2h",
+    "image": "/assets/sprites/player/gymrat_arms_bow.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 360,
+    "cellHeight": 240,
+    "width": 1440,
+    "height": 240,
+    "groundY": 240,
+    "anchorX": 92,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      3
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 168.0,
+          "y": 134.0
+        },
+        "muzzle": {
+          "x": 222.0,
+          "y": 134.0
+        },
+        "eject": {
+          "x": 112.0,
+          "y": 134.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 163.0,
+          "y": 134.0
+        },
+        "muzzle": {
+          "x": 217.0,
+          "y": 134.0
+        },
+        "eject": {
+          "x": 112.0,
+          "y": 134.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 158.6,
+          "y": 127.0
+        },
+        "muzzle": {
+          "x": 212.3,
+          "y": 121.4
+        },
+        "eject": {
+          "x": 111.9,
+          "y": 131.9
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 165.0,
+          "y": 131.5
+        },
+        "muzzle": {
+          "x": 218.9,
+          "y": 129.6
+        },
+        "eject": {
+          "x": 112.0,
+          "y": 133.3
+        }
+      }
+    ]
+  },
+  "Rifle": {
+    "id": "gymrat_arms_assault",
+    "weaponType": "Rifle",
+    "gripKind": "rifle",
+    "bodyVariant": "2h",
+    "image": "/assets/sprites/player/gymrat_arms_assault.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 360,
+    "cellHeight": 240,
+    "width": 1440,
+    "height": 240,
+    "groundY": 240,
+    "anchorX": 92,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      3
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 126.0,
+          "y": 136.0
+        },
+        "muzzle": {
+          "x": 247.0,
+          "y": 124.0
+        },
+        "eject": {
+          "x": 158.0,
+          "y": 118.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 121.0,
+          "y": 136.0
+        },
+        "muzzle": {
+          "x": 242.0,
+          "y": 124.0
+        },
+        "eject": {
+          "x": 153.0,
+          "y": 118.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 116.7,
+          "y": 129.9
+        },
+        "muzzle": {
+          "x": 231.2,
+          "y": 89.0
+        },
+        "eject": {
+          "x": 143.4,
+          "y": 104.7
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 123.1,
+          "y": 133.8
+        },
+        "muzzle": {
+          "x": 242.9,
+          "y": 113.4
+        },
+        "eject": {
+          "x": 153.7,
+          "y": 113.6
+        }
+      }
+    ]
+  }
+}

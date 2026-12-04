@@ -1,0 +1,100 @@
+{
+  "id": "gymrat_arms_magnum",
+  "weaponType": "Magnum",
+  "gripKind": "pistol",
+  "bodyVariant": "1h",
+  "image": "/assets/sprites/player/gymrat_arms_magnum.png",
+  "cols": 4,
+  "rows": 1,
+  "totalFrames": 4,
+  "cellWidth": 320,
+  "cellHeight": 200,
+  "width": 1280,
+  "height": 200,
+  "groundY": 200,
+  "anchorX": 48,
+  "frameDurations": [
+    2,
+    2,
+    2,
+    3
+  ],
+  "anchors": [
+    {
+      "frame": 0,
+      "shoulder": {
+        "x": 48,
+        "y": 118
+      },
+      "grip": {
+        "x": 126.0,
+        "y": 118.0
+      },
+      "muzzle": {
+        "x": 208.0,
+        "y": 96.0
+      },
+      "eject": {
+        "x": 142.0,
+        "y": 90.0
+      }
+    },
+    {
+      "frame": 1,
+      "shoulder": {
+        "x": 48,
+        "y": 118
+      },
+      "grip": {
+        "x": 123.0,
+        "y": 118.0
+      },
+      "muzzle": {
+        "x": 205.0,
+        "y": 96.0
+      },
+      "eject": {
+        "x": 139.0,
+        "y": 90.0
+      }
+    },
+    {
+      "frame": 2,
+      "shoulder": {
+        "x": 48,
+        "y": 118
+      },
+      "grip": {
+        "x": 112.5,
+        "y": 83.7
+      },
+      "muzzle": {
+        "x": 174.5,
+        "y": 25.8
+      },
+      "eject": {
+        "x": 113.4,
+        "y": 51.5
+      }
+    },
+    {
+      "frame": 3,
+      "shoulder": {
+        "x": 48,
+        "y": 118
+      },
+      "grip": {
+        "x": 123.3,
+        "y": 107.4
+      },
+      "muzzle": {
+        "x": 201.4,
+        "y": 74.2
+      },
+      "eject": {
+        "x": 135.2,
+        "y": 77.5
+      }
+    }
+  ]
+}

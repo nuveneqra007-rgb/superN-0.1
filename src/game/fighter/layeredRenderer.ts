@@ -1,6 +1,6 @@
 // =============================================================
 // layeredRenderer.ts — Renderizado y métricas por capas estilo
-// Superfighters para TODAS las armas de fuego del Ninja
+// Superfighters para TODAS las armas de fuego (Ninja, Gymrat, ...)
 // (9 Pistolas + 16 Rifles / Escopetas / Pesadas / Especiales).
 // Comparte la misma escala y pivote de hombro entre render y
 // cálculo de boca de cañón (muzzle), garantizando error < 1 px.
@@ -14,6 +14,31 @@ import { computeWorldPointFromShoulder, LayeredPoint } from './layeredSpec';
 import ninjaAimBodyMeta from '../../../public/assets/sprites/player/ninja_aim_body.meta.json';
 import ninjaAimBody2hMeta from '../../../public/assets/sprites/player/ninja_aim_body_2h.meta.json';
 import ninjaLayeredArmsData from '../../data/ninjaLayeredArms.json';
+import gymratAimBodyMeta from '../../../public/assets/sprites/player/gymrat_aim_body.meta.json';
+import gymratAimBody2hMeta from '../../../public/assets/sprites/player/gymrat_aim_body_2h.meta.json';
+import gymratLayeredArmsData from '../../data/gymratLayeredArms.json';
+
+export interface LayeredBodyAnchor {
+  frame: number;
+  shoulder: LayeredPoint;
+  foot: LayeredPoint;
+}
+
+export interface LayeredBodyMeta {
+  id: string;
+  image: string;
+  cols: number;
+  rows: number;
+  totalFrames: number;
+  cellWidth: number;
+  cellHeight: number;
+  width: number;
+  height: number;
+  groundY: number;
+  anchorX: number;
+  frameDurations: number[];
+  anchors: LayeredBodyAnchor[];
+}
 
 export interface NinjaLayeredArmAnchor {
   frame: number;
@@ -42,10 +67,57 @@ export interface NinjaLayeredArmMeta {
   anchors: NinjaLayeredArmAnchor[];
 }
 
+export interface LayeredCharacterFirearmPack {
+  charId: string;
+  bodyMeta: LayeredBodyMeta;
+  body2hMeta: LayeredBodyMeta;
+  armsMeta: Record<string, NinjaLayeredArmMeta>;
+}
+
 export const NINJA_AIM_BODY_URL = ninjaAimBodyMeta.image;
 export const NINJA_AIM_BODY_2H_URL = ninjaAimBody2hMeta.image;
 export const NINJA_LAYERED_ARMS_META = ninjaLayeredArmsData as Record<string, NinjaLayeredArmMeta>;
 
+export const GYMRAT_AIM_BODY_URL = gymratAimBodyMeta.image;
+export const GYMRAT_AIM_BODY_2H_URL = gymratAimBody2hMeta.image;
+export const GYMRAT_LAYERED_ARMS_META = gymratLayeredArmsData as Record<string, NinjaLayeredArmMeta>;
+
+export const LAYERED_FIREARM_PACKS: Record<string, LayeredCharacterFirearmPack> = {
+  ninja: {
+    charId: 'ninja',
+    bodyMeta: ninjaAimBodyMeta as LayeredBodyMeta,
+    body2hMeta: ninjaAimBody2hMeta as LayeredBodyMeta,
+    armsMeta: NINJA_LAYERED_ARMS_META,
+  },
+  gymrat: {
+    charId: 'gymrat',
+    bodyMeta: gymratAimBodyMeta as LayeredBodyMeta,
+    body2hMeta: gymratAimBody2hMeta as LayeredBodyMeta,
+    armsMeta: GYMRAT_LAYERED_ARMS_META,
+  },
+};
+
+export function getLayeredFirearmPack(charId: string): LayeredCharacterFirearmPack | null {
+  return LAYERED_FIREARM_PACKS[charId] || null;
+}
+
+export function getLayeredFirearmArmMeta(
+  charId: string,
+  weaponType: WeaponType | string
+): NinjaLayeredArmMeta | null {
+  const pack = getLayeredFirearmPack(charId);
+  if (!pack) return null;
+  return pack.armsMeta[weaponType as string] || null;
+}
+
+export function isLayeredFirearmCharacter(
+  charId: string,
+  weaponType: WeaponType | string
+): boolean {
+  return Boolean(getLayeredFirearmArmMeta(charId, weaponType));
+}
+
+// Backwards-compatible aliases
 export function getLayeredNinjaArmMeta(weaponType: WeaponType | string): NinjaLayeredArmMeta | null {
   return NINJA_LAYERED_ARMS_META[weaponType as string] || null;
 }
@@ -54,7 +126,7 @@ export function isLayeredNinjaFirearm(
   charId: string,
   weaponType: WeaponType | string
 ): boolean {
-  return charId === 'ninja' && Boolean(getLayeredNinjaArmMeta(weaponType));
+  return isLayeredFirearmCharacter(charId, weaponType);
 }
 
 export function resolveNinjaAimBodyFrame(
@@ -91,6 +163,7 @@ export interface LayeredAnchorsWorld {
 }
 
 export function computeLayeredNinjaFirearmAnchorsWorld(params: {
+  charId?: string;
   x: number;
   y: number;
   facingRight: boolean;
@@ -100,8 +173,9 @@ export function computeLayeredNinjaFirearmAnchorsWorld(params: {
   bodyFrame: number;
   armFrame: number;
 }): LayeredAnchorsWorld {
-  const armMeta = getLayeredNinjaArmMeta(params.weaponType) || NINJA_LAYERED_ARMS_META.Pistol;
-  const bodyMeta = armMeta.bodyVariant === '2h' ? ninjaAimBody2hMeta : ninjaAimBodyMeta;
+  const pack = getLayeredFirearmPack(params.charId || 'ninja') || LAYERED_FIREARM_PACKS.ninja;
+  const armMeta = pack.armsMeta[params.weaponType as string] || pack.armsMeta.Pistol;
+  const bodyMeta = armMeta.bodyVariant === '2h' ? pack.body2hMeta : pack.bodyMeta;
   const charH = params.charH ?? 74;
   const scale = charH / 235;
   const dir = params.facingRight ? 1 : -1;
@@ -167,11 +241,12 @@ export function computeLayeredNinjaFirearmAnchorsWorld(params: {
 }
 
 /**
- * Dibuja al Ninja en modo capas dentro del contexto local del luchador
+ * Dibuja al luchador en modo capas (Ninja, Gymrat, ...) dentro del contexto local del luchador
  * (donde (0, 0) es el centro del luchador y ctx ya está espejado en X si mira a la izquierda).
  */
 export function renderLayeredNinjaFirearm(params: {
   ctx: CanvasRenderingContext2D;
+  charId?: string;
   bodySheet: HTMLImageElement;
   body2hSheet?: HTMLImageElement | null;
   armsSheet: HTMLImageElement;
@@ -179,14 +254,17 @@ export function renderLayeredNinjaFirearm(params: {
   charH: number;
 }): void {
   const { ctx, bodySheet, body2hSheet, armsSheet, fighter, charH } = params;
-  const armMeta = getLayeredNinjaArmMeta(fighter.equippedWeapon);
+  const charId = params.charId || 'ninja';
+  const pack = getLayeredFirearmPack(charId);
+  if (!pack) return;
+  const armMeta = pack.armsMeta[fighter.equippedWeapon as string];
   if (!armMeta) return;
 
   const use2hBody =
     armMeta.bodyVariant === '2h' &&
     Boolean(body2hSheet && body2hSheet.complete && body2hSheet.naturalWidth > 0);
   const activeBodySheet = use2hBody && body2hSheet ? body2hSheet : bodySheet;
-  const activeBodyMeta = use2hBody ? ninjaAimBody2hMeta : ninjaAimBodyMeta;
+  const activeBodyMeta = use2hBody ? pack.body2hMeta : pack.bodyMeta;
 
   const scale = charH / 235;
   const aimAngleRad = clampAimAngle(fighter.aimAngle || 0);

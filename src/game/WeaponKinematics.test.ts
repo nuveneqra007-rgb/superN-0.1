@@ -393,6 +393,12 @@ test('Sprites refinados (6 cuadros) existen como PNG válidos y frameMeta.json c
     const pngH = buf.readUInt32BE(20);
     assert.equal(pngW, entry.width, `Ancho PNG (${pngW}) != frameMeta (${entry.width}) en ${key}`);
     assert.equal(pngH, entry.height, `Alto PNG (${pngH}) != frameMeta (${entry.height}) en ${key}`);
+    for (const fr of entry.frames || []) {
+      assert.ok(
+        fr.x >= fr.cellX && fr.x + fr.w <= fr.cellX + fr.cellW + 2,
+        `Coordenada x (${fr.x}) fuera de su celda [${fr.cellX}..${fr.cellX + fr.cellW}] en ${key} frame ${fr.index}`
+      );
+    }
     assert.ok(pngW >= 64 && pngH >= 64, `Dimensiones sospechosamente pequeñas en ${key}`);
     const frames = (entry as unknown as { frames?: Array<Record<string, unknown>> }).frames;
     if (Array.isArray(frames) && frames.length > 0) {

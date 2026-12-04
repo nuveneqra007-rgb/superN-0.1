@@ -7,8 +7,9 @@ import { WorldSelectScreen } from './components/WorldSelectScreen';
 import { ArenaCanvas } from './components/ArenaCanvas';
 import { ArsenalView } from './components/ArsenalView';
 import { MobileOrientationGuard } from './components/MobileOrientationGuard';
+import { PracticeProtagonistSelect } from './components/PracticeProtagonistSelect';
 
-export type Screen = 'landing' | 'mode' | 'select' | 'world' | 'arena';
+export type Screen = 'landing' | 'mode' | 'practice-select' | 'select' | 'world' | 'arena';
 export type { GameMode };
 
 const isAutostartRequested = (): boolean => {
@@ -62,10 +63,16 @@ export const App: React.FC = () => {
     if (mode === 'practice') {
       setSelectedWorldId('training');
       setRounds(999);
-      setPlayerFaction(BotFaction.Ninja);
+      const isValidProtag =
+        playerFaction === BotFaction.Ninja ||
+        playerFaction === BotFaction.Gymrat ||
+        playerFaction === BotFaction.Santa;
+      if (!isValidProtag) {
+        setPlayerFaction(BotFaction.Ninja);
+      }
       setBotFaction(BotFaction.Thug);
       setBotSlots([{ faction: BotFaction.Thug, difficulty: 'normal', team: 'independent' }]);
-      transitionTo('arena');
+      transitionTo('practice-select');
       return;
     }
     if (selectedWorldId === 'training') {
@@ -115,10 +122,18 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleEnterPracticeWithProtagonist = (protagonist: BotFaction) => {
+    setPlayerFaction(protagonist);
+    setSelectedWorldId('training');
+    setRounds(999);
+    setBotFaction(BotFaction.Thug);
+    setBotSlots([{ faction: BotFaction.Thug, difficulty: 'normal', team: 'independent' }]);
+    transitionTo('arena');
+  };
+
   const handleExitToWorldSelect = () => {
     if (gameMode === 'practice') {
-      setSelectedWorldId(null);
-      transitionTo('mode');
+      transitionTo('practice-select');
       return;
     }
     transitionTo('select');
@@ -153,6 +168,13 @@ export const App: React.FC = () => {
             onSelectMode={setGameMode}
             onConfirmMode={handleConfirmMode}
             onBackToLanding={handleBackToLanding}
+          />
+        ) : screen === 'practice-select' ? (
+          <PracticeProtagonistSelect
+            selectedFaction={playerFaction}
+            onSelectFaction={setPlayerFaction}
+            onConfirmEnter={handleEnterPracticeWithProtagonist}
+            onBack={handleBackToMode}
           />
         ) : screen === 'select' || screen === 'world' ? (
           <MainMenu

@@ -296,9 +296,10 @@ export function renderWeaponAtHand(
 }
 
 /**
- * Dibuja la retícula / línea de mira o arco parabólico desde la boca exacta del cañón.
+ * Dibuja un puntero táctico limpio y de alto contraste (sin rayas suspensivas)
+ * exactamente sobre la trayectoria real desde la boca del cañón.
  */
-function renderAimReticle(
+export function renderAimPointer(
   ctx: CanvasRenderingContext2D,
   weaponType: WeaponType,
   muzzleX: number,
@@ -307,7 +308,8 @@ function renderAimReticle(
 ): void {
   const ballistic = getWeaponBallisticType(weaponType);
 
-  ctx.save();
+  let targetX: number;
+  let targetY: number;
 
   if (ballistic === 'grenade_launcher' || ballistic === 'arrow' || ballistic === 'flare') {
     const wpn = getWeapon(weaponType);
@@ -315,62 +317,86 @@ function renderAimReticle(
     const grav = ballistic === 'grenade_launcher' ? 540 : ballistic === 'arrow' ? 300 : 220;
     const elev = ballistic === 'grenade_launcher' ? -0.28 : ballistic === 'arrow' ? -0.06 : -0.08;
     const launchAngle = aimAngle + elev;
-    const vx = speed * Math.cos(launchAngle);
-    const vy = speed * Math.sin(launchAngle);
-
-    ctx.fillStyle = ballistic === 'flare' ? 'rgba(239, 68, 68, 0.78)' : 'rgba(250, 204, 21, 0.75)';
-    for (let step = 1; step <= 8; step++) {
-      const t = step * 0.065;
-      const px = muzzleX + vx * t;
-      const py = muzzleY + vy * t + 0.5 * grav * t * t;
-      const r = Math.max(1.2, 2.6 - step * 0.16);
-      ctx.beginPath();
-      ctx.arc(px, py, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-    return;
-  }
-
-  const isLaserSight = ballistic === 'sniper_pierce' || ballistic === 'laser_beam';
-  const sightLen = isLaserSight ? 250 : 155;
-  const endX = muzzleX + Math.cos(aimAngle) * sightLen;
-  const endY = muzzleY + Math.sin(aimAngle) * sightLen;
-
-  if (isLaserSight) {
-    ctx.strokeStyle = ballistic === 'laser_beam' ? 'rgba(34, 211, 238, 0.65)' : 'rgba(239, 68, 68, 0.65)';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.moveTo(muzzleX, muzzleY);
-    ctx.lineTo(endX, endY);
-    ctx.stroke();
-
-    ctx.fillStyle = ballistic === 'laser_beam' ? '#22d3ee' : '#ef4444';
-    ctx.beginPath();
-    ctx.arc(endX, endY, 2.5, 0, Math.PI * 2);
-    ctx.fill();
+    const t = 0.24;
+    targetX = muzzleX + speed * Math.cos(launchAngle) * t;
+    targetY = muzzleY + speed * Math.sin(launchAngle) * t + 0.5 * grav * t * t;
   } else {
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.48)';
-    ctx.lineWidth = 1.2;
-    ctx.setLineDash([5, 5]);
-    ctx.beginPath();
-    ctx.moveTo(muzzleX, muzzleY);
-    ctx.lineTo(endX, endY);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // Pequeña cruz de retícula al extremo
-    ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
-    ctx.lineWidth = 1.3;
-    ctx.beginPath();
-    ctx.moveTo(endX - 4, endY);
-    ctx.lineTo(endX + 4, endY);
-    ctx.moveTo(endX, endY - 4);
-    ctx.lineTo(endX, endY + 4);
-    ctx.stroke();
+    const isLongSight = ballistic === 'sniper_pierce' || ballistic === 'laser_beam';
+    const dist = isLongSight ? 185 : 135;
+    targetX = muzzleX + Math.cos(aimAngle) * dist;
+    targetY = muzzleY + Math.sin(aimAngle) * dist;
   }
+
+  const rx = Math.round(targetX);
+  const ry = Math.round(targetY);
+
+  const primaryColor =
+    ballistic === 'laser_beam'
+      ? '#22d3ee'
+      : ballistic === 'sniper_pierce' || ballistic === 'flare'
+      ? '#ef4444'
+      : '#facc15';
+
+  ctx.save();
+  // Contorno negro de alto contraste para visibilidad total sobre cualquier fondo
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.9)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(rx, ry, 8, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Marcas cardinales (contorno negro)
+  ctx.beginPath();
+  ctx.moveTo(rx - 13, ry);
+  ctx.lineTo(rx - 5, ry);
+  ctx.moveTo(rx + 5, ry);
+  ctx.lineTo(rx + 13, ry);
+  ctx.moveTo(rx, ry - 13);
+  ctx.lineTo(rx, ry - 5);
+  ctx.moveTo(rx, ry + 5);
+  ctx.lineTo(rx, ry + 13);
+  ctx.stroke();
+
+  // Aro principal brillante
+  ctx.strokeStyle = primaryColor;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(rx, ry, 8, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Marcas cardinales brillantes
+  ctx.beginPath();
+  ctx.moveTo(rx - 12, ry);
+  ctx.lineTo(rx - 6, ry);
+  ctx.moveTo(rx + 6, ry);
+  ctx.lineTo(rx + 12, ry);
+  ctx.moveTo(rx, ry - 12);
+  ctx.lineTo(rx, ry - 6);
+  ctx.moveTo(rx, ry + 6);
+  ctx.lineTo(rx, ry + 12);
+  ctx.stroke();
+
+  // Punto central preciso
+  ctx.fillStyle = '#000000';
+  ctx.beginPath();
+  ctx.arc(rx, ry, 2.8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(rx, ry, 1.8, 0, Math.PI * 2);
+  ctx.fill();
 
   ctx.restore();
+}
+
+function renderAimReticle(
+  ctx: CanvasRenderingContext2D,
+  weaponType: WeaponType,
+  muzzleX: number,
+  muzzleY: number,
+  aimAngle: number
+): void {
+  renderAimPointer(ctx, weaponType, muzzleX, muzzleY, aimAngle);
 }
 
 /**

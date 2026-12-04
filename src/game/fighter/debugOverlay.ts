@@ -13,10 +13,10 @@ import { GameConstants } from '../GameConstants';
 import { CharacterId } from '../CharacterData';
 import { clampAimAngle, computeWeaponKinematics } from '../WeaponKinematics';
 import {
-  computeLayeredNinjaPistolAnchorsWorld,
-  isLayeredNinjaPistolFighter,
+  computeLayeredNinjaFirearmAnchorsWorld,
+  isLayeredNinjaFirearm,
   resolveNinjaAimBodyFrame,
-  resolveNinjaPistolArmFrame,
+  resolveNinjaFirearmArmFrame,
 } from './layeredRenderer';
 
 export interface FighterDebugOverlayParams {
@@ -78,19 +78,20 @@ export function renderFighterDebugOverlay({
   const isCrouching =
     fighter.fsm === PlayerFSMState.Crouch || fighter.fsm === PlayerFSMState.CrouchSlide;
 
-  const useLayeredPistol =
-    isLayeredNinjaPistolFighter(charId, fighter.equippedWeapon) &&
-    Boolean(fighter.isAiming || fighter.isPistolShooting);
+  const useLayeredFirearm =
+    isLayeredNinjaFirearm(charId, fighter.equippedWeapon) &&
+    Boolean(fighter.isAiming || fighter.isPistolShooting || fighter.isRifleShooting);
 
-  const layeredAnchors = useLayeredPistol
-    ? computeLayeredNinjaPistolAnchorsWorld({
+  const layeredAnchors = useLayeredFirearm
+    ? computeLayeredNinjaFirearmAnchorsWorld({
         x: fighter.x,
         y: fighter.y,
         facingRight,
+        weaponType: fighter.equippedWeapon,
         aimAngle,
         charH,
         bodyFrame: resolveNinjaAimBodyFrame(fighter),
-        armFrame: resolveNinjaPistolArmFrame(fighter),
+        armFrame: resolveNinjaFirearmArmFrame(fighter),
       })
     : null;
 

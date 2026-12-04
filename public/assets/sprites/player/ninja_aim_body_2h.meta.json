@@ -1,0 +1,53 @@
+{
+  "id": "ninja_aim_body_2h",
+  "image": "/assets/sprites/player/ninja_aim_body_2h.png",
+  "cols": 3,
+  "rows": 1,
+  "totalFrames": 3,
+  "cellWidth": 220,
+  "cellHeight": 290,
+  "width": 660,
+  "height": 290,
+  "groundY": 274,
+  "anchorX": 110,
+  "frameDurations": [
+    4,
+    4,
+    4
+  ],
+  "anchors": [
+    {
+      "frame": 0,
+      "shoulder": {
+        "x": 106,
+        "y": 136
+      },
+      "foot": {
+        "x": 110,
+        "y": 274
+      }
+    },
+    {
+      "frame": 1,
+      "shoulder": {
+        "x": 108,
+        "y": 134
+      },
+      "foot": {
+        "x": 110,
+        "y": 274
+      }
+    },
+    {
+      "frame": 2,
+      "shoulder": {
+        "x": 106,
+        "y": 176
+      },
+      "foot": {
+        "x": 110,
+        "y": 274
+      }
+    }
+  ]
+}

@@ -7,7 +7,10 @@ import {
   extractMarkersFromCell,
   MARKER_PALETTE,
 } from './layeredSpec';
-import { computeLayeredNinjaPistolAnchorsWorld } from './layeredRenderer';
+import {
+  computeLayeredNinjaFirearmAnchorsWorld,
+  NINJA_LAYERED_ARMS_META,
+} from './layeredRenderer';
 
 function setPx(buf: Uint8Array, w: number, x: number, y: number, rgb: readonly [number, number, number]) {
   const i = (y * w + x) * 4;
@@ -74,44 +77,50 @@ test('computeWorldPointFromShoulder alinea muzzle exactamente a 0°, ±45° y ±
   }
 });
 
-test('F3 Ninja + Pistola por capas: PNGs existen, coinciden con meta y muzzle rota con precisión < 1px', () => {
-  for (const name of ['ninja_aim_body', 'ninja_arms_pistol']) {
-    const pngPath = path.resolve(process.cwd(), `public/assets/sprites/player/${name}.png`);
-    const metaPath = path.resolve(process.cwd(), `public/assets/sprites/player/${name}.meta.json`);
-    assert.ok(fs.existsSync(pngPath), `Falta ${pngPath}`);
-    assert.ok(fs.existsSync(metaPath), `Falta ${metaPath}`);
-    const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+test('F3-F4 Todas las armas de fuego del Ninja por capas (25 entradas): PNGs existen, coinciden con meta y muzzle rota con precisión < 1px', () => {
+  const bodyPng = path.resolve(process.cwd(), 'public/assets/sprites/player/ninja_aim_body.png');
+  const bodyMetaPath = path.resolve(process.cwd(), 'public/assets/sprites/player/ninja_aim_body.meta.json');
+  assert.ok(fs.existsSync(bodyPng) && fs.existsSync(bodyMetaPath), 'Falta ninja_aim_body');
+
+  const entries = Object.entries(NINJA_LAYERED_ARMS_META);
+  assert.ok(entries.length >= 25, `Se esperan al menos 25 entradas de armas de fuego, hay ${entries.length}`);
+
+  for (const [weaponKey, meta] of entries) {
+    const pngRel = meta.image.replace(/^\//, '');
+    const pngPath = path.resolve(process.cwd(), 'public', pngRel);
+    assert.ok(fs.existsSync(pngPath), `Falta PNG para ${weaponKey}: ${pngPath}`);
     const buf = fs.readFileSync(pngPath);
-    assert.equal(buf.readUInt32BE(16), meta.width, `width PNG != meta en ${name}`);
-    assert.equal(buf.readUInt32BE(20), meta.height, `height PNG != meta en ${name}`);
-  }
+    assert.equal(buf.readUInt32BE(16), meta.width, `width PNG != meta en ${weaponKey}`);
+    assert.equal(buf.readUInt32BE(20), meta.height, `height PNG != meta en ${weaponKey}`);
 
-  const base = computeLayeredNinjaPistolAnchorsWorld({
-    x: 400,
-    y: 460,
-    facingRight: true,
-    aimAngle: 0,
-    charH: 74,
-    bodyFrame: 0,
-    armFrame: 0,
-  });
-  // Mirando a la derecha a 0°: shoulder.x < grip.x < muzzle.x
-  assert.ok(base.shoulder.x < base.grip.x && base.grip.x < base.muzzle.x);
+    const base = computeLayeredNinjaFirearmAnchorsWorld({
+      x: 400,
+      y: 460,
+      facingRight: true,
+      weaponType: weaponKey,
+      aimAngle: 0,
+      charH: 74,
+      bodyFrame: 0,
+      armFrame: 0,
+    });
+    assert.ok(base.shoulder.x < base.muzzle.x, `muzzle debe estar delante del hombro en ${weaponKey}`);
 
-  const rBase = Math.hypot(base.muzzle.x - base.shoulder.x, base.muzzle.y - base.shoulder.y);
-  for (const deg of [-85, -45, 0, 45, 85]) {
-    for (const facingRight of [true, false]) {
-      const a = computeLayeredNinjaPistolAnchorsWorld({
-        x: 400,
-        y: 460,
-        facingRight,
-        aimAngle: (deg * Math.PI) / 180,
-        charH: 74,
-        bodyFrame: 0,
-        armFrame: 0,
-      });
-      const r = Math.hypot(a.muzzle.x - a.shoulder.x, a.muzzle.y - a.shoulder.y);
-      assert.ok(Math.abs(r - rBase) < 0.01, `Radio shoulder->muzzle debe ser constante a ${deg}°`);
+    const rBase = Math.hypot(base.muzzle.x - base.shoulder.x, base.muzzle.y - base.shoulder.y);
+    for (const deg of [-85, -45, 0, 45, 85]) {
+      for (const facingRight of [true, false]) {
+        const a = computeLayeredNinjaFirearmAnchorsWorld({
+          x: 400,
+          y: 460,
+          facingRight,
+          weaponType: weaponKey,
+          aimAngle: (deg * Math.PI) / 180,
+          charH: 74,
+          bodyFrame: 0,
+          armFrame: 0,
+        });
+        const r = Math.hypot(a.muzzle.x - a.shoulder.x, a.muzzle.y - a.shoulder.y);
+        assert.ok(Math.abs(r - rBase) < 0.01, `Radio shoulder->muzzle debe ser constante en ${weaponKey} a ${deg}°`);
+      }
     }
   }
 });

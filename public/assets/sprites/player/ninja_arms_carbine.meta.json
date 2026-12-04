@@ -1,0 +1,100 @@
+{
+  "id": "ninja_arms_carbine",
+  "weaponType": "Carbine",
+  "gripKind": "rifle",
+  "bodyVariant": "2h",
+  "image": "/assets/sprites/player/ninja_arms_carbine.png",
+  "cols": 4,
+  "rows": 1,
+  "totalFrames": 4,
+  "cellWidth": 360,
+  "cellHeight": 240,
+  "width": 1440,
+  "height": 240,
+  "groundY": 240,
+  "anchorX": 92,
+  "frameDurations": [
+    2,
+    2,
+    2,
+    3
+  ],
+  "anchors": [
+    {
+      "frame": 0,
+      "shoulder": {
+        "x": 92,
+        "y": 134
+      },
+      "grip": {
+        "x": 126.0,
+        "y": 136.0
+      },
+      "muzzle": {
+        "x": 247.0,
+        "y": 124.0
+      },
+      "eject": {
+        "x": 158.0,
+        "y": 120.0
+      }
+    },
+    {
+      "frame": 1,
+      "shoulder": {
+        "x": 92,
+        "y": 134
+      },
+      "grip": {
+        "x": 121.0,
+        "y": 136.0
+      },
+      "muzzle": {
+        "x": 242.0,
+        "y": 124.0
+      },
+      "eject": {
+        "x": 153.0,
+        "y": 120.0
+      }
+    },
+    {
+      "frame": 2,
+      "shoulder": {
+        "x": 92,
+        "y": 134
+      },
+      "grip": {
+        "x": 116.7,
+        "y": 129.9
+      },
+      "muzzle": {
+        "x": 231.2,
+        "y": 89.0
+      },
+      "eject": {
+        "x": 143.9,
+        "y": 106.6
+      }
+    },
+    {
+      "frame": 3,
+      "shoulder": {
+        "x": 92,
+        "y": 134
+      },
+      "grip": {
+        "x": 123.1,
+        "y": 133.8
+      },
+      "muzzle": {
+        "x": 242.9,
+        "y": 113.4
+      },
+      "eject": {
+        "x": 153.9,
+        "y": 115.6
+      }
+    }
+  ]
+}

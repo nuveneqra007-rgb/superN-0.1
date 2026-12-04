@@ -1,0 +1,100 @@
+{
+  "id": "ninja_arms_uzi",
+  "weaponType": "Uzi",
+  "gripKind": "pistol",
+  "bodyVariant": "1h",
+  "image": "/assets/sprites/player/ninja_arms_uzi.png",
+  "cols": 4,
+  "rows": 1,
+  "totalFrames": 4,
+  "cellWidth": 320,
+  "cellHeight": 200,
+  "width": 1280,
+  "height": 200,
+  "groundY": 200,
+  "anchorX": 48,
+  "frameDurations": [
+    2,
+    2,
+    2,
+    3
+  ],
+  "anchors": [
+    {
+      "frame": 0,
+      "shoulder": {
+        "x": 48,
+        "y": 118
+      },
+      "grip": {
+        "x": 130.0,
+        "y": 118.0
+      },
+      "muzzle": {
+        "x": 195.0,
+        "y": 98.0
+      },
+      "eject": {
+        "x": 140.0,
+        "y": 92.0
+      }
+    },
+    {
+      "frame": 1,
+      "shoulder": {
+        "x": 48,
+        "y": 118
+      },
+      "grip": {
+        "x": 127.0,
+        "y": 118.0
+      },
+      "muzzle": {
+        "x": 192.0,
+        "y": 98.0
+      },
+      "eject": {
+        "x": 137.0,
+        "y": 92.0
+      }
+    },
+    {
+      "frame": 2,
+      "shoulder": {
+        "x": 48,
+        "y": 118
+      },
+      "grip": {
+        "x": 122.7,
+        "y": 99.4
+      },
+      "muzzle": {
+        "x": 180.9,
+        "y": 64.2
+      },
+      "eject": {
+        "x": 126.1,
+        "y": 71.7
+      }
+    },
+    {
+      "frame": 3,
+      "shoulder": {
+        "x": 48,
+        "y": 118
+      },
+      "grip": {
+        "x": 127.8,
+        "y": 112.4
+      },
+      "muzzle": {
+        "x": 191.3,
+        "y": 87.9
+      },
+      "eject": {
+        "x": 136.0,
+        "y": 85.8
+      }
+    }
+  ]
+}

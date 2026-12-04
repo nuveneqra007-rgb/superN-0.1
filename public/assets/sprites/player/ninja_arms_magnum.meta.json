@@ -1,0 +1,100 @@
+{
+  "id": "ninja_arms_magnum",
+  "weaponType": "Magnum",
+  "gripKind": "pistol",
+  "bodyVariant": "1h",
+  "image": "/assets/sprites/player/ninja_arms_magnum.png",
+  "cols": 4,
+  "rows": 1,
+  "totalFrames": 4,
+  "cellWidth": 320,
+  "cellHeight": 200,
+  "width": 1280,
+  "height": 200,
+  "groundY": 200,
+  "anchorX": 48,
+  "frameDurations": [
+    2,
+    2,
+    2,
+    3
+  ],
+  "anchors": [
+    {
+      "frame": 0,
+      "shoulder": {
+        "x": 48,
+        "y": 118
+      },
+      "grip": {
+        "x": 130.0,
+        "y": 118.0
+      },
+      "muzzle": {
+        "x": 210.0,
+        "y": 98.0
+      },
+      "eject": {
+        "x": 144.0,
+        "y": 92.0
+      }
+    },
+    {
+      "frame": 1,
+      "shoulder": {
+        "x": 48,
+        "y": 118
+      },
+      "grip": {
+        "x": 127.0,
+        "y": 118.0
+      },
+      "muzzle": {
+        "x": 207.0,
+        "y": 98.0
+      },
+      "eject": {
+        "x": 141.0,
+        "y": 92.0
+      }
+    },
+    {
+      "frame": 2,
+      "shoulder": {
+        "x": 48,
+        "y": 118
+      },
+      "grip": {
+        "x": 116.0,
+        "y": 81.9
+      },
+      "muzzle": {
+        "x": 177.2,
+        "y": 26.6
+      },
+      "eject": {
+        "x": 116.1,
+        "y": 52.3
+      }
+    },
+    {
+      "frame": 3,
+      "shoulder": {
+        "x": 48,
+        "y": 118
+      },
+      "grip": {
+        "x": 127.2,
+        "y": 106.9
+      },
+      "muzzle": {
+        "x": 203.7,
+        "y": 75.9
+      },
+      "eject": {
+        "x": 137.5,
+        "y": 79.2
+      }
+    }
+  ]
+}

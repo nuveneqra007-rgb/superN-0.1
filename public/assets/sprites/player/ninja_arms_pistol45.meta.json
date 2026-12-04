@@ -1,0 +1,100 @@
+{
+  "id": "ninja_arms_pistol45",
+  "weaponType": "Pistol45",
+  "gripKind": "pistol",
+  "bodyVariant": "1h",
+  "image": "/assets/sprites/player/ninja_arms_pistol45.png",
+  "cols": 4,
+  "rows": 1,
+  "totalFrames": 4,
+  "cellWidth": 320,
+  "cellHeight": 200,
+  "width": 1280,
+  "height": 200,
+  "groundY": 200,
+  "anchorX": 48,
+  "frameDurations": [
+    2,
+    2,
+    2,
+    3
+  ],
+  "anchors": [
+    {
+      "frame": 0,
+      "shoulder": {
+        "x": 48,
+        "y": 118
+      },
+      "grip": {
+        "x": 130.0,
+        "y": 118.0
+      },
+      "muzzle": {
+        "x": 194.0,
+        "y": 100.0
+      },
+      "eject": {
+        "x": 146.0,
+        "y": 96.0
+      }
+    },
+    {
+      "frame": 1,
+      "shoulder": {
+        "x": 48,
+        "y": 118
+      },
+      "grip": {
+        "x": 127.0,
+        "y": 118.0
+      },
+      "muzzle": {
+        "x": 191.0,
+        "y": 100.0
+      },
+      "eject": {
+        "x": 143.0,
+        "y": 96.0
+      }
+    },
+    {
+      "frame": 2,
+      "shoulder": {
+        "x": 48,
+        "y": 118
+      },
+      "grip": {
+        "x": 118.3,
+        "y": 86.7
+      },
+      "muzzle": {
+        "x": 169.5,
+        "y": 44.2
+      },
+      "eject": {
+        "x": 124.0,
+        "y": 60.1
+      }
+    },
+    {
+      "frame": 3,
+      "shoulder": {
+        "x": 48,
+        "y": 118
+      },
+      "grip": {
+        "x": 127.4,
+        "y": 108.3
+      },
+      "muzzle": {
+        "x": 188.7,
+        "y": 82.6
+      },
+      "eject": {
+        "x": 140.6,
+        "y": 84.5
+      }
+    }
+  ]
+}

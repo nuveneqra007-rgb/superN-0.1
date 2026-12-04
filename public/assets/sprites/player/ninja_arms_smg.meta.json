@@ -1,0 +1,100 @@
+{
+  "id": "ninja_arms_smg",
+  "weaponType": "SMG",
+  "gripKind": "rifle",
+  "bodyVariant": "2h",
+  "image": "/assets/sprites/player/ninja_arms_smg.png",
+  "cols": 4,
+  "rows": 1,
+  "totalFrames": 4,
+  "cellWidth": 360,
+  "cellHeight": 240,
+  "width": 1440,
+  "height": 240,
+  "groundY": 240,
+  "anchorX": 92,
+  "frameDurations": [
+    2,
+    2,
+    2,
+    3
+  ],
+  "anchors": [
+    {
+      "frame": 0,
+      "shoulder": {
+        "x": 92,
+        "y": 134
+      },
+      "grip": {
+        "x": 126.0,
+        "y": 136.0
+      },
+      "muzzle": {
+        "x": 228.0,
+        "y": 122.0
+      },
+      "eject": {
+        "x": 151.0,
+        "y": 116.0
+      }
+    },
+    {
+      "frame": 1,
+      "shoulder": {
+        "x": 92,
+        "y": 134
+      },
+      "grip": {
+        "x": 121.0,
+        "y": 136.0
+      },
+      "muzzle": {
+        "x": 223.0,
+        "y": 122.0
+      },
+      "eject": {
+        "x": 146.0,
+        "y": 116.0
+      }
+    },
+    {
+      "frame": 2,
+      "shoulder": {
+        "x": 92,
+        "y": 134
+      },
+      "grip": {
+        "x": 116.9,
+        "y": 130.8
+      },
+      "muzzle": {
+        "x": 213.7,
+        "y": 95.9
+      },
+      "eject": {
+        "x": 137.2,
+        "y": 106.0
+      }
+    },
+    {
+      "frame": 3,
+      "shoulder": {
+        "x": 92,
+        "y": 134
+      },
+      "grip": {
+        "x": 123.1,
+        "y": 133.8
+      },
+      "muzzle": {
+        "x": 223.8,
+        "y": 112.8
+      },
+      "eject": {
+        "x": 146.6,
+        "y": 112.1
+      }
+    }
+  ]
+}

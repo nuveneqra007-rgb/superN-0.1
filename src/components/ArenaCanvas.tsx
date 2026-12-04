@@ -24,13 +24,14 @@ import { getFighterSheetConfig, FighterSheetConfig, getCharacterDefByFaction, ge
 import { renderEquippedWeaponIdle, renderWeaponAtHand, renderWeaponWithKinematics } from '../game/WeaponRenderer';
 import { renderDebugOverlayBanner, renderFighterDebugOverlay } from '../game/fighter/debugOverlay';
 import {
-  computeLayeredNinjaPistolAnchorsWorld,
-  isLayeredNinjaPistolFighter,
+  computeLayeredNinjaFirearmAnchorsWorld,
+  isLayeredNinjaFirearm,
   NINJA_AIM_BODY_URL,
-  NINJA_ARMS_PISTOL_URL,
-  renderLayeredNinjaPistol,
+  NINJA_AIM_BODY_2H_URL,
+  NINJA_LAYERED_ARMS_META,
+  renderLayeredNinjaFirearm,
   resolveNinjaAimBodyFrame,
-  resolveNinjaPistolArmFrame,
+  resolveNinjaFirearmArmFrame,
 } from '../game/fighter/layeredRenderer';
 import {
   clampAimAngle,
@@ -928,7 +929,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     swordComboSheet: HTMLImageElement | null;
     ninjaKatanaAttackSheet: HTMLImageElement | null;
     ninjaAimBodySheet: HTMLImageElement | null;
-    ninjaArmsPistolSheet: HTMLImageElement | null;
+    ninjaAimBody2hSheet: HTMLImageElement | null;
+    ninjaLayeredArmSheets: Record<string, HTMLImageElement>;
     ninjaMacheteAttackSheet: HTMLImageElement | null;
     ninjaKnifeAttackSheet: HTMLImageElement | null;
     ninjaBatonAttackSheet: HTMLImageElement | null;
@@ -1167,15 +1169,16 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       shooter.fsm === PlayerFSMState.Crouch || shooter.fsm === PlayerFSMState.CrouchSlide;
 
     const shooterCharId = getFighterCharId(shooter);
-    const muzzleWorld = isLayeredNinjaPistolFighter(shooterCharId, shooter.equippedWeapon)
-      ? computeLayeredNinjaPistolAnchorsWorld({
+    const muzzleWorld = isLayeredNinjaFirearm(shooterCharId, shooter.equippedWeapon)
+      ? computeLayeredNinjaFirearmAnchorsWorld({
           x: shooter.x,
           y: shooter.y,
           facingRight,
+          weaponType: shooter.equippedWeapon,
           aimAngle,
           charH: 74,
           bodyFrame: resolveNinjaAimBodyFrame(shooter),
-          armFrame: resolveNinjaPistolArmFrame(shooter),
+          armFrame: resolveNinjaFirearmArmFrame(shooter),
         }).muzzle
       : computeWeaponMuzzleWorld({
           x: shooter.x,
@@ -3105,8 +3108,15 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     const ninjaAimBodySheet = new Image();
     ninjaAimBodySheet.src = NINJA_AIM_BODY_URL;
 
-    const ninjaArmsPistolSheet = new Image();
-    ninjaArmsPistolSheet.src = NINJA_ARMS_PISTOL_URL;
+    const ninjaAimBody2hSheet = new Image();
+    ninjaAimBody2hSheet.src = NINJA_AIM_BODY_2H_URL;
+
+    const ninjaLayeredArmSheets: Record<string, HTMLImageElement> = {};
+    for (const [wKey, meta] of Object.entries(NINJA_LAYERED_ARMS_META)) {
+      const img = new Image();
+      img.src = meta.image;
+      ninjaLayeredArmSheets[wKey] = img;
+    }
 
     const ninjaMacheteAttackSheet = new Image();
     ninjaMacheteAttackSheet.src = NINJA_MACHETE_SHEET_URL;
@@ -3288,7 +3298,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       swordComboSheet,
       ninjaKatanaAttackSheet,
       ninjaAimBodySheet,
-      ninjaArmsPistolSheet,
+      ninjaAimBody2hSheet,
+      ninjaLayeredArmSheets,
       ninjaMacheteAttackSheet,
       ninjaKnifeAttackSheet,
       ninjaBatonAttackSheet,
@@ -4770,7 +4781,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             } else if (isAnyPressed(keys, p1Controls.right)) {
               p1.aimFacingRight = true;
             }
-            const aimStep = 0.065 * (gameSettingsRef.current?.aimSensitivity ?? 1.0);
+            const aimStep = 0.048 * (gameSettingsRef.current?.aimSensitivity ?? 1.0);
             const curAngle = p1.aimAngle || 0;
             if (isAnyPressed(keys, p1Controls.up)) {
               p1.aimAngle = Math.max(-1.48, curAngle - aimStep);
@@ -4791,7 +4802,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             } else if (isAnyPressed(keys, p1Controls.right)) {
               p1.aimFacingRight = true;
             }
-            const aimStep = 0.065 * (gameSettingsRef.current?.aimSensitivity ?? 1.0);
+            const aimStep = 0.048 * (gameSettingsRef.current?.aimSensitivity ?? 1.0);
             const curAngle = p1.aimAngle || 0;
             if (isAnyPressed(keys, p1Controls.up)) {
               p1.aimAngle = Math.max(-1.48, curAngle - aimStep);
@@ -4828,7 +4839,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             } else if (isAnyPressed(keys, p1Controls.right)) {
               p1.aimFacingRight = true;
             }
-            const aimStep = 0.065 * (gameSettingsRef.current?.aimSensitivity ?? 1.0);
+            const aimStep = 0.048 * (gameSettingsRef.current?.aimSensitivity ?? 1.0);
             const curAngle = p1.aimAngle || 0;
             if (isAnyPressed(keys, p1Controls.up)) {
               p1.aimAngle = Math.max(-1.48, curAngle - aimStep);
@@ -4840,7 +4851,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               p1.bowChargeTicks = Math.min(40, (p1.bowChargeTicks || 0) + 1);
               p1.bowChargeRatio = computeBowChargeMetrics(p1.bowChargeTicks).chargeRatio;
             }
-          } else if (p1.fireHoldTicks >= 8) {
+          } else if (p1.fireHoldTicks >= 5) {
             if (!p1.isAiming) {
               p1.isAiming = true;
               p1.equipState = 'aiming';
@@ -4857,7 +4868,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               p1.aimFacingRight = true;
             }
 
-            const aimStep = 0.065 * (gameSettingsRef.current?.aimSensitivity ?? 1.0);
+            const aimStep = 0.048 * (gameSettingsRef.current?.aimSensitivity ?? 1.0);
             const curAngle = p1.aimAngle || 0;
             if (isAnyPressed(keys, p1Controls.up)) {
               p1.aimAngle = Math.max(-1.48, curAngle - aimStep);
@@ -7552,7 +7563,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               } else if (isAnyPressed(keys, p2Bindings.right)) {
                 bot.aimFacingRight = true;
               }
-              const aimStepP2 = 0.065 * (gameSettingsRef.current?.aimSensitivity ?? 1.0);
+              const aimStepP2 = 0.048 * (gameSettingsRef.current?.aimSensitivity ?? 1.0);
               const curAngleP2 = bot.aimAngle || 0;
               if (isAnyPressed(keys, p2Bindings.up)) {
                 bot.aimAngle = Math.max(-1.48, curAngleP2 - aimStepP2);
@@ -7573,7 +7584,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               } else if (isAnyPressed(keys, p2Bindings.right)) {
                 bot.aimFacingRight = true;
               }
-              const aimStepP2 = 0.065 * (gameSettingsRef.current?.aimSensitivity ?? 1.0);
+              const aimStepP2 = 0.048 * (gameSettingsRef.current?.aimSensitivity ?? 1.0);
               const curAngleP2 = bot.aimAngle || 0;
               if (isAnyPressed(keys, p2Bindings.up)) {
                 bot.aimAngle = Math.max(-1.48, curAngleP2 - aimStepP2);
@@ -7610,7 +7621,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               } else if (isAnyPressed(keys, p2Bindings.right)) {
                 bot.aimFacingRight = true;
               }
-              const aimStepP2 = 0.065 * (gameSettingsRef.current?.aimSensitivity ?? 1.0);
+              const aimStepP2 = 0.048 * (gameSettingsRef.current?.aimSensitivity ?? 1.0);
               const curAngleP2 = bot.aimAngle || 0;
               if (isAnyPressed(keys, p2Bindings.up)) {
                 bot.aimAngle = Math.max(-1.48, curAngleP2 - aimStepP2);
@@ -7638,7 +7649,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 bot.aimFacingRight = true;
               }
 
-              const aimStepP2 = 0.065 * (gameSettingsRef.current?.aimSensitivity ?? 1.0);
+              const aimStepP2 = 0.048 * (gameSettingsRef.current?.aimSensitivity ?? 1.0);
               const curAngleP2 = bot.aimAngle || 0;
               if (isAnyPressed(keys, p2Bindings.up)) {
                 bot.aimAngle = Math.max(-1.48, curAngleP2 - aimStepP2);
@@ -13299,6 +13310,23 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             }
           }
         } else if (
+          isLayeredNinjaFirearm(charId, p.equippedWeapon) &&
+          (p.isPistolShooting || p.isRifleShooting || p.isAiming) &&
+          s.ninjaAimBodySheet &&
+          s.ninjaAimBodySheet.complete &&
+          s.ninjaAimBodySheet.naturalWidth > 0 &&
+          s.ninjaLayeredArmSheets[p.equippedWeapon]?.complete &&
+          s.ninjaLayeredArmSheets[p.equippedWeapon].naturalWidth > 0
+        ) {
+          renderLayeredNinjaFirearm({
+            ctx,
+            bodySheet: s.ninjaAimBodySheet,
+            body2hSheet: s.ninjaAimBody2hSheet,
+            armsSheet: s.ninjaLayeredArmSheets[p.equippedWeapon],
+            fighter: p,
+            charH,
+          });
+        } else if (
           p.isRifleShooting &&
           activeRifleSheet &&
           activeRifleSheet.complete &&
@@ -13391,23 +13419,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             }
             ctx.restore();
           }
-        } else if (
-          isLayeredNinjaPistolFighter(charId, p.equippedWeapon) &&
-          (p.isPistolShooting || p.isAiming) &&
-          s.ninjaAimBodySheet &&
-          s.ninjaAimBodySheet.complete &&
-          s.ninjaAimBodySheet.naturalWidth > 0 &&
-          s.ninjaArmsPistolSheet &&
-          s.ninjaArmsPistolSheet.complete &&
-          s.ninjaArmsPistolSheet.naturalWidth > 0
-        ) {
-          renderLayeredNinjaPistol({
-            ctx,
-            bodySheet: s.ninjaAimBodySheet,
-            armsSheet: s.ninjaArmsPistolSheet,
-            fighter: p,
-            charH,
-          });
         } else if (
           p.isPistolShooting &&
           activePistolSheet &&
@@ -14369,8 +14380,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         }
 
         // Arma equipada en mano anclada al perfil único de cada protagonista (Ninja, Gymrat, Santa)
-        // Si está ejecutando ataque de filo, una mano, dos manos, pistola, rifle o combo melee, las manos muestran la animación
-        if (p.equippedWeapon !== WeaponType.Fists && !isBladeAttacking && !p.isMeleeComboAttacking && !p.isOneHandAttacking && !p.isTwoHandAttacking && !p.isPistolShooting && !p.isRifleShooting) {
+        // Si está ejecutando ataque de filo, una mano, dos manos, pistola, rifle, combo melee o apuntado por capas, las manos muestran la animación
+        const isLayeredNinjaAiming = isLayeredNinjaFirearm(charId, p.equippedWeapon) && Boolean(p.isAiming);
+        if (p.equippedWeapon !== WeaponType.Fists && !isBladeAttacking && !p.isMeleeComboAttacking && !p.isOneHandAttacking && !p.isTwoHandAttacking && !p.isPistolShooting && !p.isRifleShooting && !isLayeredNinjaAiming) {
           const wImg = s.weaponImages[p.equippedWeapon];
           if (wImg && wImg.complete && wImg.naturalWidth > 0) {
             const isCrouching =

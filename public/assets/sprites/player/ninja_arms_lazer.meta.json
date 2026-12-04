@@ -1,0 +1,100 @@
+{
+  "id": "ninja_arms_lazer",
+  "weaponType": "Lazer",
+  "gripKind": "heavy",
+  "bodyVariant": "2h",
+  "image": "/assets/sprites/player/ninja_arms_lazer.png",
+  "cols": 4,
+  "rows": 1,
+  "totalFrames": 4,
+  "cellWidth": 360,
+  "cellHeight": 240,
+  "width": 1440,
+  "height": 240,
+  "groundY": 240,
+  "anchorX": 92,
+  "frameDurations": [
+    2,
+    2,
+    2,
+    3
+  ],
+  "anchors": [
+    {
+      "frame": 0,
+      "shoulder": {
+        "x": 92,
+        "y": 134
+      },
+      "grip": {
+        "x": 122.0,
+        "y": 165.0
+      },
+      "muzzle": {
+        "x": 206.0,
+        "y": 136.0
+      },
+      "eject": {
+        "x": 138.0,
+        "y": 128.0
+      }
+    },
+    {
+      "frame": 1,
+      "shoulder": {
+        "x": 92,
+        "y": 134
+      },
+      "grip": {
+        "x": 117.0,
+        "y": 165.0
+      },
+      "muzzle": {
+        "x": 201.0,
+        "y": 136.0
+      },
+      "eject": {
+        "x": 133.0,
+        "y": 128.0
+      }
+    },
+    {
+      "frame": 2,
+      "shoulder": {
+        "x": 92,
+        "y": 134
+      },
+      "grip": {
+        "x": 117.1,
+        "y": 161.8
+      },
+      "muzzle": {
+        "x": 196.3,
+        "y": 121.4
+      },
+      "eject": {
+        "x": 127.8,
+        "y": 122.9
+      }
+    },
+    {
+      "frame": 3,
+      "shoulder": {
+        "x": 92,
+        "y": 134
+      },
+      "grip": {
+        "x": 120.1,
+        "y": 164.0
+      },
+      "muzzle": {
+        "x": 203.0,
+        "y": 132.1
+      },
+      "eject": {
+        "x": 134.8,
+        "y": 126.5
+      }
+    }
+  ]
+}

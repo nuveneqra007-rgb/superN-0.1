@@ -1,0 +1,100 @@
+{
+  "id": "ninja_arms_revolver",
+  "weaponType": "Revolver",
+  "gripKind": "pistol",
+  "bodyVariant": "1h",
+  "image": "/assets/sprites/player/ninja_arms_revolver.png",
+  "cols": 4,
+  "rows": 1,
+  "totalFrames": 4,
+  "cellWidth": 320,
+  "cellHeight": 200,
+  "width": 1280,
+  "height": 200,
+  "groundY": 200,
+  "anchorX": 48,
+  "frameDurations": [
+    2,
+    2,
+    2,
+    3
+  ],
+  "anchors": [
+    {
+      "frame": 0,
+      "shoulder": {
+        "x": 48,
+        "y": 118
+      },
+      "grip": {
+        "x": 130.0,
+        "y": 118.0
+      },
+      "muzzle": {
+        "x": 208.0,
+        "y": 98.0
+      },
+      "eject": {
+        "x": 144.0,
+        "y": 94.0
+      }
+    },
+    {
+      "frame": 1,
+      "shoulder": {
+        "x": 48,
+        "y": 118
+      },
+      "grip": {
+        "x": 127.0,
+        "y": 118.0
+      },
+      "muzzle": {
+        "x": 205.0,
+        "y": 98.0
+      },
+      "eject": {
+        "x": 141.0,
+        "y": 94.0
+      }
+    },
+    {
+      "frame": 2,
+      "shoulder": {
+        "x": 48,
+        "y": 118
+      },
+      "grip": {
+        "x": 117.2,
+        "y": 84.2
+      },
+      "muzzle": {
+        "x": 178.5,
+        "y": 32.1
+      },
+      "eject": {
+        "x": 119.3,
+        "y": 56.5
+      }
+    },
+    {
+      "frame": 3,
+      "shoulder": {
+        "x": 48,
+        "y": 118
+      },
+      "grip": {
+        "x": 127.4,
+        "y": 108.3
+      },
+      "muzzle": {
+        "x": 202.4,
+        "y": 78.9
+      },
+      "eject": {
+        "x": 138.4,
+        "y": 82.7
+      }
+    }
+  ]
+}

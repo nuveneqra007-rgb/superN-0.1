@@ -1,0 +1,100 @@
+{
+  "id": "ninja_arms_silencedpistol",
+  "weaponType": "SilencedPistol",
+  "gripKind": "pistol",
+  "bodyVariant": "1h",
+  "image": "/assets/sprites/player/ninja_arms_silencedpistol.png",
+  "cols": 4,
+  "rows": 1,
+  "totalFrames": 4,
+  "cellWidth": 320,
+  "cellHeight": 200,
+  "width": 1280,
+  "height": 200,
+  "groundY": 200,
+  "anchorX": 48,
+  "frameDurations": [
+    2,
+    2,
+    2,
+    3
+  ],
+  "anchors": [
+    {
+      "frame": 0,
+      "shoulder": {
+        "x": 48,
+        "y": 118
+      },
+      "grip": {
+        "x": 130.0,
+        "y": 118.0
+      },
+      "muzzle": {
+        "x": 243.0,
+        "y": 100.0
+      },
+      "eject": {
+        "x": 144.0,
+        "y": 96.0
+      }
+    },
+    {
+      "frame": 1,
+      "shoulder": {
+        "x": 48,
+        "y": 118
+      },
+      "grip": {
+        "x": 127.0,
+        "y": 118.0
+      },
+      "muzzle": {
+        "x": 240.0,
+        "y": 100.0
+      },
+      "eject": {
+        "x": 141.0,
+        "y": 96.0
+      }
+    },
+    {
+      "frame": 2,
+      "shoulder": {
+        "x": 48,
+        "y": 118
+      },
+      "grip": {
+        "x": 123.8,
+        "y": 104.6
+      },
+      "muzzle": {
+        "x": 232.0,
+        "y": 67.3
+      },
+      "eject": {
+        "x": 133.8,
+        "y": 80.5
+      }
+    },
+    {
+      "frame": 3,
+      "shoulder": {
+        "x": 48,
+        "y": 118
+      },
+      "grip": {
+        "x": 127.9,
+        "y": 113.8
+      },
+      "muzzle": {
+        "x": 239.8,
+        "y": 89.9
+      },
+      "eject": {
+        "x": 140.7,
+        "y": 91.1
+      }
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 // =============================================================
 // layeredRenderer.ts — Renderizado y métricas por capas estilo
-// Superfighters (F3: Ninja + Pistola)
+// Superfighters para TODAS las armas de fuego del Ninja
+// (9 Pistolas + 16 Rifles / Escopetas / Pesadas / Especiales).
 // Comparte la misma escala y pivote de hombro entre render y
 // cálculo de boca de cañón (muzzle), garantizando error < 1 px.
 // =============================================================
@@ -8,21 +9,57 @@
 import { PlayerFSMState, PlayerState } from '../PlayerState';
 import { WeaponType } from '../WeaponData';
 import { clampAimAngle } from '../WeaponKinematics';
+import { renderAimPointer } from '../WeaponRenderer';
 import { computeWorldPointFromShoulder, LayeredPoint } from './layeredSpec';
 import ninjaAimBodyMeta from '../../../public/assets/sprites/player/ninja_aim_body.meta.json';
-import ninjaArmsPistolMeta from '../../../public/assets/sprites/player/ninja_arms_pistol.meta.json';
+import ninjaAimBody2hMeta from '../../../public/assets/sprites/player/ninja_aim_body_2h.meta.json';
+import ninjaLayeredArmsData from '../../data/ninjaLayeredArms.json';
 
-export const NINJA_AIM_BODY_URL = ninjaAimBodyMeta.image;
-export const NINJA_ARMS_PISTOL_URL = ninjaArmsPistolMeta.image;
-
-export function isLayeredNinjaPistolFighter(
-  charId: string,
-  weaponType: WeaponType
-): boolean {
-  return charId === 'ninja' && weaponType === WeaponType.Pistol;
+export interface NinjaLayeredArmAnchor {
+  frame: number;
+  shoulder: LayeredPoint;
+  grip: LayeredPoint;
+  muzzle: LayeredPoint;
+  eject: LayeredPoint;
 }
 
-export function resolveNinjaAimBodyFrame(fighter: Pick<PlayerState, 'fsm' | 'velocityX' | 'onGround'>): number {
+export interface NinjaLayeredArmMeta {
+  id: string;
+  weaponType: string;
+  gripKind: 'pistol' | 'rifle' | 'heavy' | 'bazooka' | 'bow';
+  bodyVariant?: '1h' | '2h';
+  image: string;
+  cols: number;
+  rows: number;
+  totalFrames: number;
+  cellWidth: number;
+  cellHeight: number;
+  width: number;
+  height: number;
+  groundY: number;
+  anchorX: number;
+  frameDurations: number[];
+  anchors: NinjaLayeredArmAnchor[];
+}
+
+export const NINJA_AIM_BODY_URL = ninjaAimBodyMeta.image;
+export const NINJA_AIM_BODY_2H_URL = ninjaAimBody2hMeta.image;
+export const NINJA_LAYERED_ARMS_META = ninjaLayeredArmsData as Record<string, NinjaLayeredArmMeta>;
+
+export function getLayeredNinjaArmMeta(weaponType: WeaponType | string): NinjaLayeredArmMeta | null {
+  return NINJA_LAYERED_ARMS_META[weaponType as string] || null;
+}
+
+export function isLayeredNinjaFirearm(
+  charId: string,
+  weaponType: WeaponType | string
+): boolean {
+  return charId === 'ninja' && Boolean(getLayeredNinjaArmMeta(weaponType));
+}
+
+export function resolveNinjaAimBodyFrame(
+  fighter: Pick<PlayerState, 'fsm' | 'velocityX' | 'onGround'>
+): number {
   const isCrouching =
     fighter.fsm === PlayerFSMState.Crouch || fighter.fsm === PlayerFSMState.CrouchSlide;
   if (isCrouching) return 2;
@@ -30,13 +67,13 @@ export function resolveNinjaAimBodyFrame(fighter: Pick<PlayerState, 'fsm' | 'vel
   return 0;
 }
 
-export function resolveNinjaPistolArmFrame(
-  fighter: Pick<PlayerState, 'isPistolShooting' | 'pistolAnimFrame'>
+export function resolveNinjaFirearmArmFrame(
+  fighter: Pick<PlayerState, 'isPistolShooting' | 'pistolAnimFrame' | 'isRifleShooting' | 'rifleAnimFrame'>
 ): number {
-  if (!fighter.isPistolShooting) return 0;
+  if (!fighter.isPistolShooting && !fighter.isRifleShooting) return 0;
   // Al disparar, Frame 1 (fogonazo pixel-art) aparece al instante junto con la bala,
-  // seguido de Frame 2 (retroceso seco arriba) y Frame 3 (recuperación).
-  const f = fighter.pistolAnimFrame || 0;
+  // seguido de Frame 2 (retroceso seco) y Frame 3 (recuperación).
+  const f = fighter.isRifleShooting ? (fighter.rifleAnimFrame || 0) : (fighter.pistolAnimFrame || 0);
   if (f === 0) return 1;
   if (f === 1 || f === 2) return 2;
   return 3;
@@ -53,28 +90,31 @@ export interface LayeredAnchorsWorld {
   armFrame: number;
 }
 
-export function computeLayeredNinjaPistolAnchorsWorld(params: {
+export function computeLayeredNinjaFirearmAnchorsWorld(params: {
   x: number;
   y: number;
   facingRight: boolean;
+  weaponType: WeaponType | string;
   aimAngle?: number;
   charH?: number;
   bodyFrame: number;
   armFrame: number;
 }): LayeredAnchorsWorld {
+  const armMeta = getLayeredNinjaArmMeta(params.weaponType) || NINJA_LAYERED_ARMS_META.Pistol;
+  const bodyMeta = armMeta.bodyVariant === '2h' ? ninjaAimBody2hMeta : ninjaAimBodyMeta;
   const charH = params.charH ?? 74;
   const scale = charH / 235;
   const dir = params.facingRight ? 1 : -1;
   const aimAngleRad = clampAimAngle(params.aimAngle || 0);
 
-  const safeBodyFrame = Math.max(0, Math.min(ninjaAimBodyMeta.anchors.length - 1, params.bodyFrame));
-  const safeArmFrame = Math.max(0, Math.min(ninjaArmsPistolMeta.anchors.length - 1, params.armFrame));
+  const safeBodyFrame = Math.max(0, Math.min(bodyMeta.anchors.length - 1, params.bodyFrame));
+  const safeArmFrame = Math.max(0, Math.min(armMeta.anchors.length - 1, params.armFrame));
 
-  const bodyAnchor = ninjaAimBodyMeta.anchors[safeBodyFrame];
-  const armAnchor = ninjaArmsPistolMeta.anchors[safeArmFrame];
+  const bodyAnchor = bodyMeta.anchors[safeBodyFrame];
+  const armAnchor = armMeta.anchors[safeArmFrame];
 
-  const bodyDrawX = -ninjaAimBodyMeta.anchorX * scale;
-  const bodyDrawY = charH / 2 - ninjaAimBodyMeta.groundY * scale;
+  const bodyDrawX = -bodyMeta.anchorX * scale;
+  const bodyDrawY = charH / 2 - bodyMeta.groundY * scale;
 
   const shLocalX = bodyDrawX + bodyAnchor.shoulder.x * scale;
   const shLocalY = bodyDrawY + bodyAnchor.shoulder.y * scale;
@@ -130,27 +170,37 @@ export function computeLayeredNinjaPistolAnchorsWorld(params: {
  * Dibuja al Ninja en modo capas dentro del contexto local del luchador
  * (donde (0, 0) es el centro del luchador y ctx ya está espejado en X si mira a la izquierda).
  */
-export function renderLayeredNinjaPistol(params: {
+export function renderLayeredNinjaFirearm(params: {
   ctx: CanvasRenderingContext2D;
   bodySheet: HTMLImageElement;
+  body2hSheet?: HTMLImageElement | null;
   armsSheet: HTMLImageElement;
   fighter: PlayerState;
   charH: number;
 }): void {
-  const { ctx, bodySheet, armsSheet, fighter, charH } = params;
+  const { ctx, bodySheet, body2hSheet, armsSheet, fighter, charH } = params;
+  const armMeta = getLayeredNinjaArmMeta(fighter.equippedWeapon);
+  if (!armMeta) return;
+
+  const use2hBody =
+    armMeta.bodyVariant === '2h' &&
+    Boolean(body2hSheet && body2hSheet.complete && body2hSheet.naturalWidth > 0);
+  const activeBodySheet = use2hBody && body2hSheet ? body2hSheet : bodySheet;
+  const activeBodyMeta = use2hBody ? ninjaAimBody2hMeta : ninjaAimBodyMeta;
+
   const scale = charH / 235;
   const aimAngleRad = clampAimAngle(fighter.aimAngle || 0);
 
   const bodyFrame = resolveNinjaAimBodyFrame(fighter);
-  const armFrame = resolveNinjaPistolArmFrame(fighter);
+  const armFrame = resolveNinjaFirearmArmFrame(fighter);
 
-  const bodyAnchor = ninjaAimBodyMeta.anchors[bodyFrame];
-  const armAnchor = ninjaArmsPistolMeta.anchors[armFrame];
+  const bodyAnchor = activeBodyMeta.anchors[bodyFrame];
+  const armAnchor = armMeta.anchors[armFrame];
 
-  const bodyDrawW = ninjaAimBodyMeta.cellWidth * scale;
-  const bodyDrawH = ninjaAimBodyMeta.cellHeight * scale;
-  const bodyDrawX = -ninjaAimBodyMeta.anchorX * scale;
-  const bodyDrawY = charH / 2 - ninjaAimBodyMeta.groundY * scale;
+  const bodyDrawW = activeBodyMeta.cellWidth * scale;
+  const bodyDrawH = activeBodyMeta.cellHeight * scale;
+  const bodyDrawX = -activeBodyMeta.anchorX * scale;
+  const bodyDrawY = charH / 2 - activeBodyMeta.groundY * scale;
 
   const shLocalX = bodyDrawX + bodyAnchor.shoulder.x * scale;
   const shLocalY = bodyDrawY + bodyAnchor.shoulder.y * scale;
@@ -158,35 +208,46 @@ export function renderLayeredNinjaPistol(params: {
   const prevSmooth = ctx.imageSmoothingEnabled;
   ctx.imageSmoothingEnabled = false;
 
-  // Capa 1: Cuerpo sin brazos (Idle / Walk / Crouch)
+  // Capa 1: Cuerpo limpio (1H o 2H sin mano colgando)
   ctx.drawImage(
-    bodySheet,
-    bodyFrame * ninjaAimBodyMeta.cellWidth,
+    activeBodySheet,
+    bodyFrame * activeBodyMeta.cellWidth,
     0,
-    ninjaAimBodyMeta.cellWidth,
-    ninjaAimBodyMeta.cellHeight,
+    activeBodyMeta.cellWidth,
+    activeBodyMeta.cellHeight,
     Math.round(bodyDrawX),
     Math.round(bodyDrawY),
     Math.round(bodyDrawW),
     Math.round(bodyDrawH)
   );
 
-  // Capa 2: Brazo + Pistola rotado alrededor del hombro exacto
+  // Capa 2: Brazos + Arma real rotados alrededor del hombro exacto
   ctx.save();
   ctx.translate(Math.round(shLocalX), Math.round(shLocalY));
   ctx.rotate(aimAngleRad);
   ctx.drawImage(
     armsSheet,
-    armFrame * ninjaArmsPistolMeta.cellWidth,
+    armFrame * armMeta.cellWidth,
     0,
-    ninjaArmsPistolMeta.cellWidth,
-    ninjaArmsPistolMeta.cellHeight,
+    armMeta.cellWidth,
+    armMeta.cellHeight,
     Math.round(-armAnchor.shoulder.x * scale),
     Math.round(-armAnchor.shoulder.y * scale),
-    Math.round(ninjaArmsPistolMeta.cellWidth * scale),
-    Math.round(ninjaArmsPistolMeta.cellHeight * scale)
+    Math.round(armMeta.cellWidth * scale),
+    Math.round(armMeta.cellHeight * scale)
   );
   ctx.restore();
 
   ctx.imageSmoothingEnabled = prevSmooth;
+
+  // Puntero táctico limpio al mantener presionado para apuntar (sin rayas suspensivas)
+  if (fighter.isAiming) {
+    const dx = (armAnchor.muzzle.x - armAnchor.shoulder.x) * scale;
+    const dy = (armAnchor.muzzle.y - armAnchor.shoulder.y) * scale;
+    const cos = Math.cos(aimAngleRad);
+    const sin = Math.sin(aimAngleRad);
+    const muzzleLocalX = shLocalX + dx * cos - dy * sin;
+    const muzzleLocalY = shLocalY + dx * sin + dy * cos;
+    renderAimPointer(ctx, fighter.equippedWeapon, muzzleLocalX, muzzleLocalY, aimAngleRad);
+  }
 }

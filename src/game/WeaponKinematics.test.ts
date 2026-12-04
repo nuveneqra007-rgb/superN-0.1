@@ -394,6 +394,15 @@ test('Sprites refinados (6 cuadros) existen como PNG válidos y frameMeta.json c
     assert.equal(pngW, entry.width, `Ancho PNG (${pngW}) != frameMeta (${entry.width}) en ${key}`);
     assert.equal(pngH, entry.height, `Alto PNG (${pngH}) != frameMeta (${entry.height}) en ${key}`);
     assert.ok(pngW >= 64 && pngH >= 64, `Dimensiones sospechosamente pequeñas en ${key}`);
+    const frames = (entry as unknown as { frames?: Array<Record<string, unknown>> }).frames;
+    if (Array.isArray(frames) && frames.length > 0) {
+      for (const f of frames) {
+        assert.equal(typeof f.cellX, 'number', `Falta cellX numérico en ${key}`);
+        assert.equal(typeof f.cellY, 'number', `Falta cellY numérico en ${key}`);
+        assert.equal(typeof f.cellW, 'number', `Falta cellW numérico en ${key}`);
+        assert.equal(typeof f.cellH, 'number', `Falta cellH numérico en ${key}`);
+      }
+    }
   }
 });
 

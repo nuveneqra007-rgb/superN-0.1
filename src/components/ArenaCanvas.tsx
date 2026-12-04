@@ -194,6 +194,9 @@ export const PRACTICE_TUTORIAL_STEPS: TutorialStepInfo[] = [
 export const ENGINE_MAX_BOTS = MAX_BOTS;
 export const START_WITH_GRENADES = false;
 
+// El Ninja usa el combo real Taijutsu Shinobi de 3 golpes (ninja_melee 6×3) en lugar del bucle único antiguo
+const USE_LEGACY_SINGLE_UNARMED: boolean = false;
+
 export const getPlayerFactionPortrait = (faction: BotFaction | string): string => {
   const charDef = getCharacterDefByFaction(faction);
   if (charDef?.portraitUrl) return charDef.portraitUrl;
@@ -5524,7 +5527,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               hasUnarmedSheetLoaded: !!(s.ninjaUnarmedAttackSheet && s.ninjaUnarmedAttackSheet.complete && s.ninjaUnarmedAttackSheet.naturalWidth > 0),
             });
 
-            if (p1UnarmedSpec.isUniqueUnarmed) {
+            // Ninja usa el combo real Taijutsu Shinobi de 3 golpes (ninja_melee 6x3: Shuto -> Patada -> Remate Aéreo)
+            if (USE_LEGACY_SINGLE_UNARMED && p1UnarmedSpec.isUniqueUnarmed) {
               if (p1.isMeleeComboAttacking) {
                 if (p1.meleeAnimFrame >= 4) {
                   p1.comboBuffered = true;
@@ -6290,12 +6294,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               const isInvuln =
                 bot.id === 2 && (gameMode === 'local1v1' || gameMode === 'coop')
                   ? s.p2Controller.isInvulnerable
-                  : bot.fsm !== PlayerFSMState.Roll;
+                  : bot.fsm === PlayerFSMState.Roll;
               if (isInvuln) continue;
 
               const isBotInReach =
-                ((p1FacingDir > 0 && bot.x >= p1.x - 10 && bot.x <= p1.x + hitReach) ||
-                 (p1FacingDir < 0 && bot.x <= p1.x + 10 && bot.x >= p1.x - hitReach)) &&
+                ((p1FacingDir > 0 && bot.x >= p1.x - 18 && bot.x <= p1.x + hitReach) ||
+                 (p1FacingDir < 0 && bot.x <= p1.x + 18 && bot.x >= p1.x - hitReach)) &&
                 Math.abs(bot.y - p1.y) < 42;
 
               if (isBotInReach) {
@@ -7015,15 +7019,22 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             hasUnarmedSheetLoaded: !!(s.ninjaUnarmedAttackSheet && s.ninjaUnarmedAttackSheet.complete && s.ninjaUnarmedAttackSheet.naturalWidth > 0),
           });
 
-          // Bloqueo de movimiento (excepto en los frames de impulso aéreo del Ninja)
-          if (!p1UnarmedSpec.isUniqueUnarmed || p1.meleeAnimFrame < 1 || p1.meleeAnimFrame > 3) {
+          // Bloqueo de movimiento (con micro-dash shinobi en frames activos del combo Taijutsu)
+          const isNinjaTaijutsuP1 = !isGymratP1 && !isSantaP1;
+          const isShinobiDashFrame = isNinjaTaijutsuP1 && (p1.meleeAnimFrame === 1 || p1.meleeAnimFrame === 2);
+          if (isShinobiDashFrame) {
+            const dir = p1.facingRight ? 1 : -1;
+            const dashSpeed = p1.meleeComboStep === 2 ? 185 : p1.meleeComboStep === 1 ? 125 : 95;
+            p1.velocityX = dir * dashSpeed;
+            s.p1Controller.vx = dir * dashSpeed;
+          } else {
             p1.velocityX = 0;
             s.p1Controller.vx = 0;
           }
           s.p1Controller.state = ControllerState.Idle;
           p1.fsm = PlayerFSMState.MeleeAttack;
 
-          if (p1UnarmedSpec.isUniqueUnarmed) {
+          if (USE_LEGACY_SINGLE_UNARMED && p1UnarmedSpec.isUniqueUnarmed) {
             p1.meleeAnimTimer++;
             const ticksPerFrame = getFrameDuration(p1UnarmedSpec.metaKey, p1.meleeAnimFrame, 3);
             if (p1.meleeAnimTimer >= ticksPerFrame) {
@@ -7247,8 +7258,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               p1.meleeHasHit = true;
               const p1FacingDir = p1.facingRight ? 1 : -1;
               const hitReach = isGymratP1
-                ? (p1.meleeAnimFrame === 3 ? 65 : 55)
-                : 50;
+                ? (p1.meleeAnimFrame === 3 ? 68 : 58)
+                : 62;
 
               for (const bInst of s.bots) {
                 const bot = bInst.state;
@@ -7256,13 +7267,13 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 const isInvuln =
                   bot.id === 2 && (gameMode === 'local1v1' || gameMode === 'coop')
                     ? s.p2Controller.isInvulnerable
-                    : bot.fsm !== PlayerFSMState.Roll;
+                    : bot.fsm === PlayerFSMState.Roll;
                 if (isInvuln) continue;
 
                 const isBotInReach =
-                  ((p1FacingDir > 0 && bot.x >= p1.x - 10 && bot.x <= p1.x + hitReach) ||
-                   (p1FacingDir < 0 && bot.x <= p1.x + 10 && bot.x >= p1.x - hitReach)) &&
-                  Math.abs(bot.y - p1.y) < 34;
+                  ((p1FacingDir > 0 && bot.x >= p1.x - 18 && bot.x <= p1.x + hitReach) ||
+                   (p1FacingDir < 0 && bot.x <= p1.x + 18 && bot.x >= p1.x - hitReach)) &&
+                  Math.abs(bot.y - p1.y) < 40;
 
                 if (isBotInReach) {
                   const isBluntMelee = isOneHandBluntWeapon(p1.equippedWeapon);
@@ -8310,7 +8321,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 hasUnarmedSheetLoaded: !!(s.ninjaUnarmedAttackSheet && s.ninjaUnarmedAttackSheet.complete && s.ninjaUnarmedAttackSheet.naturalWidth > 0),
               });
 
-              if (p2UnarmedSpec.isUniqueUnarmed) {
+              if (USE_LEGACY_SINGLE_UNARMED && p2UnarmedSpec.isUniqueUnarmed) {
                 if (bot.isMeleeComboAttacking) {
                   if (bot.meleeAnimFrame >= 4) {
                     bot.comboBuffered = true;
@@ -9538,7 +9549,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             s.p2Controller.state = ControllerState.Idle;
             bot.fsm = PlayerFSMState.MeleeAttack;
 
-            if (p2UnarmedSpec.isUniqueUnarmed) {
+            if (USE_LEGACY_SINGLE_UNARMED && p2UnarmedSpec.isUniqueUnarmed) {
               bot.meleeAnimTimer++;
               const ticksPerFrame = getFrameDuration(p2UnarmedSpec.metaKey, bot.meleeAnimFrame, 3);
               if (bot.meleeAnimTimer >= ticksPerFrame) {
@@ -13985,7 +13996,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 );
               }
             }
-          } else if (unarmedAnimSpec.isUniqueUnarmed && s.ninjaUnarmedAttackSheet) {
+          } else if (USE_LEGACY_SINGLE_UNARMED && unarmedAnimSpec.isUniqueUnarmed && s.ninjaUnarmedAttackSheet) {
             const safeFrame = Math.max(0, Math.min(unarmedAnimSpec.totalFrames - 1, p.meleeAnimFrame || 0));
             const targetDrawW = charW * unarmedAnimSpec.drawWidthRatio;
             const targetDrawX = -targetDrawW / 2;
@@ -14049,7 +14060,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             const safeRow = Math.max(0, Math.min(meleeRows - 1, p.meleeComboStep));
             const safeCol = Math.max(0, Math.min(meleeCols - 1, p.meleeAnimFrame));
             const frameIndex = safeRow * 6 + safeCol;
-            drawSheetFrame(ctx, activeMeleeSheet, 'ninja_melee', frameIndex, meleeCols, meleeRows, drawX, drawY, charW, charH);
+            const targetDrawW = charW * (300 / 210);
+            const targetDrawX = -targetDrawW / 2;
+
+            drawSheetFrame(ctx, activeMeleeSheet, 'ninja_melee', frameIndex, meleeCols, meleeRows, targetDrawX, drawY, targetDrawW, charH);
 
             if (isOneHandBluntWeapon(p.equippedWeapon)) {
               const wImg = s.weaponImages[p.equippedWeapon] || null;
@@ -14079,35 +14093,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   }
                 );
               }
-            }
-
-            if (p.meleeAnimFrame >= 2 && p.meleeAnimFrame <= 3) {
-              ctx.save();
-              ctx.lineWidth = 3.5;
-              if (safeRow === 0) {
-                ctx.strokeStyle = '#38bdf8';
-                ctx.shadowColor = '#38bdf8';
-                ctx.shadowBlur = 10;
-                ctx.beginPath();
-                ctx.moveTo(14, -6);
-                ctx.lineTo(36, -6);
-                ctx.stroke();
-              } else if (safeRow === 1) {
-                ctx.strokeStyle = '#f59e0b';
-                ctx.shadowColor = '#f59e0b';
-                ctx.shadowBlur = 12;
-                ctx.beginPath();
-                ctx.arc(6, 4, 32, -Math.PI * 0.25, Math.PI * 0.35, false);
-                ctx.stroke();
-              } else {
-                ctx.strokeStyle = '#ef4444';
-                ctx.shadowColor = '#fde047';
-                ctx.shadowBlur = 16;
-                ctx.beginPath();
-                ctx.arc(8, -8, 38, Math.PI * 0.1, -Math.PI * 0.5, true);
-                ctx.stroke();
-              }
-              ctx.restore();
             }
           }
         } else if (

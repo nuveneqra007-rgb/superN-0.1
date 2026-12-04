@@ -3103,7 +3103,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     });
 
     const swordComboSheet = new Image();
-    swordComboSheet.src = '/assets/aistudio/assasin-asm_sword_triple_combo_3a606114.png';
+    swordComboSheet.src = '/assets/sprites/player/ninja_steel_sword_combo.png';
 
     const ninjaKatanaAttackSheet = new Image();
     ninjaKatanaAttackSheet.src = '/assets/sprites/player/ninja_katana_attack.png';
@@ -6530,6 +6530,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
             if (p1.oneHandAnimFrame >= totalOneHandFrames) {
               // Al terminar el último frame (One Shot), vuelve inmediatamente al estado normal (Idle o walk/run)
+              if (p1.equippedWeapon === WeaponType.Sword) {
+                p1.comboStep = ((p1.comboStep || 0) + 1) % 3;
+              }
               p1.isOneHandAttacking = false;
               p1.oneHandAnimFrame = 0;
               p1.oneHandAnimTimer = 0;
@@ -13689,6 +13692,42 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               );
             }
           }
+        } else if (
+          charId === 'ninja' &&
+          p.equippedWeapon === WeaponType.Sword &&
+          (p.isOneHandAttacking || p.isMeleeComboAttacking || p.isSliding || p.isChargingHeavy) &&
+          s.swordComboSheet &&
+          s.swordComboSheet.complete &&
+          s.swordComboSheet.naturalWidth > 0
+        ) {
+          const swordCols = 4;
+          const swordRows = 4;
+          const sw = s.swordComboSheet.naturalWidth / swordCols;
+          const sh = s.swordComboSheet.naturalHeight / swordRows;
+          let sFrame = 0;
+          if (p.isChargingHeavy) {
+            sFrame = 2; // Carga alta
+          } else if (p.isSliding) {
+            sFrame = 10; // Slide rasante
+          } else {
+            const step = (p.comboStep ?? p.meleeComboStep ?? 0) % 3;
+            const f = p.isOneHandAttacking ? (p.oneHandAnimFrame || 0) : (p.meleeAnimFrame || 0);
+            if (f === 0) sFrame = 0; // Guardia
+            else if (f === 1) sFrame = 2; // Alzada
+            else if (f === 2) {
+              if (step === 0) sFrame = 4; // Tajo 1 horizontal acero
+              else if (step === 1) sFrame = 5; // Tajo 2 cleave diagonal acero
+              else sFrame = 12; // Tajo 3 remate acero
+            } else if (f === 3) sFrame = 6; // Barrido bajo
+            else sFrame = 7; // Recuperación
+          }
+          const sCol = sFrame % swordCols;
+          const sRow = Math.floor(sFrame / swordCols);
+          const swordDrawW = charW * (320 / 210);
+          const swordDrawH = charH;
+          const swordDrawX = -swordDrawW / 2 + 10;
+          const swordDrawY = drawY;
+          ctx.drawImage(s.swordComboSheet, sCol * sw, sRow * sh, sw, sh, swordDrawX, swordDrawY, swordDrawW, swordDrawH);
         } else if (p.isOneHandAttacking) {
           const animSpecRender = resolveNinjaOneHandAnimSpec({
             charPrefix,
@@ -14217,32 +14256,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           const sx = sCol * sw;
           const sy = sRow * sh;
 
-          const swordDrawW = charW * 1.5;
-          const swordDrawH = charH * 1.5;
+          const swordDrawW = charW * (320 / 210);
+          const swordDrawH = charH;
           const swordDrawX = -swordDrawW / 2 + 10;
-          const swordDrawY = -swordDrawH / 2 - 4;
+          const swordDrawY = drawY;
 
           ctx.drawImage(s.swordComboSheet, sx, sy, sw, sh, swordDrawX, swordDrawY, swordDrawW, swordDrawH);
-
-          // Arco y estela dinámica de corte con brillo de acero
-          ctx.save();
-          ctx.strokeStyle = '#e0f2fe';
-          ctx.shadowColor = '#38bdf8';
-          ctx.shadowBlur = 12;
-          ctx.lineWidth = 3.8;
-          ctx.beginPath();
-          if (p.isSliding) {
-            ctx.moveTo(-8, 16);
-            ctx.quadraticCurveTo(24, 22, 54, 14);
-          } else if (p.comboStep === 0) {
-            ctx.arc(8, -6, 42, -Math.PI * 0.35, Math.PI * 0.35, false);
-          } else if (p.comboStep === 1) {
-            ctx.arc(6, -10, 44, -Math.PI * 0.6, Math.PI * 0.15, false);
-          } else {
-            ctx.arc(12, -2, 48, -Math.PI * 0.45, Math.PI * 0.45, false);
-          }
-          ctx.stroke();
-          ctx.restore();
         } else if (
           ((isGymratFighter && (p.gymratLandingTicks || 0) > 0) ||
            (isSantaFighter && (p.santaLandingTicks || 0) > 0)) &&

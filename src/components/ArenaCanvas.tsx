@@ -14825,12 +14825,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         ctx.globalAlpha = 1;
       }
 
-      // 13. TEXTOS FLOTANTES
-      for (const ft of s.floatingTexts) {
-        ctx.fillStyle = ft.color;
-        ctx.font = 'bold 12px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(ft.text, ft.x, ft.y);
+      // 13. TEXTOS FLOTANTES DESACTIVADOS (Estética limpia estilo Superfighters: sin letras de impacto en arena)
+      if (s.floatingTexts.length > 0) {
+        s.floatingTexts.length = 0;
       }
 
       // 13.5. DESTELLO DE CEGADORA Y TINTE SLO-MO

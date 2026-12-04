@@ -19,7 +19,7 @@ import { getWorldConfig, WorldConfig, HazardCfg, PlatformRect } from '../game/Wo
 import { GameMode } from './ModeSelectScreen';
 import { FighterBar, FighterBarData, FighterSlotInfo, SHOW_ENERGY_BAR } from './FighterBar';
 import { useMobileDevice } from '../hooks/useMobileDevice';
-import { MobilePSPControls } from './MobilePSPControls';
+import { MobileDirectAimPayload, MobilePSPControls } from './MobilePSPControls';
 import { getFighterSheetConfig, FighterSheetConfig, getCharacterDefByFaction, getUniformScaleConfig, UniformScaleAnchor, frameMetaData, getCharacterHandProfile } from '../game/CharacterData';
 import { renderEquippedWeaponIdle, renderWeaponAtHand, renderWeaponWithKinematics } from '../game/WeaponRenderer';
 import { renderDebugOverlayBanner, renderFighterDebugOverlay } from '../game/fighter/debugOverlay';
@@ -31,6 +31,17 @@ import {
   resolveNinjaAimBodyFrame,
   resolveNinjaFirearmArmFrame,
 } from '../game/fighter/layeredRenderer';
+import {
+  renderShellCasings,
+  ShellCasing,
+  spawnShellCasing,
+  stepShellCasings,
+} from '../game/fighter/shellCasings';
+import {
+  computeCalibratedHitStop,
+  computeFirearmCameraKick,
+  computeFlinchTransform,
+} from '../game/fighter/feelConfig';
 import {
   clampAimAngle,
   computeBowChargeMetrics,
@@ -148,43 +159,43 @@ export interface TutorialStepInfo {
 
 export const PRACTICE_TUTORIAL_STEPS: TutorialStepInfo[] = [
   {
-    title: 'WARM-UP',
-    description: 'Use the left and right direction keys to move (A and D or Arrow Keys).',
-    goalText: 'Muévete a la izquierda y derecha para continuar.',
+    title: 'MOVIMIENTO',
+    description: 'PC: Usa A/D o Flechas (Shift = correr). Móvil: Desliza el stick izquierdo (al borde corres, abajo te agachas).',
+    goalText: 'Muévete a izquierda y derecha para continuar.',
   },
   {
-    title: 'JUMPING & PLATFORMS',
-    description: 'Press the jump key (W or Up Arrow) to leap onto platforms.',
-    goalText: 'Salta para alcanzar la plataforma elevada.',
+    title: 'SALTO Y PLATAFORMAS',
+    description: 'PC: Pulsa W, Flecha Arriba o Espacio. Móvil: Pulsa el botón Salto en el arco derecho.',
+    goalText: 'Salta para alcanzar una plataforma elevada.',
   },
   {
-    title: 'EVASIVE ROLL',
-    description: 'Press Down + Direction (S + A/D) to roll and dodge attacks with invulnerability.',
-    goalText: 'Ejecuta una rodada evasiva (S + A/D).',
+    title: 'RODADA EVASIVA (ROLL)',
+    description: 'PC: Pulsa Abajo + Dirección (S + A/D). Móvil: Toca el botón Roll encima del stick izquierdo para esquivar con invulnerabilidad.',
+    goalText: 'Ejecuta una rodada evasiva.',
   },
   {
-    title: 'UNARMED COMBAT',
-    description: 'To swing your fists, press the melee key (N by default). You can perform a combo by attacking several times quickly.',
+    title: 'COMBATE CUERPO A CUERPO',
+    description: 'PC: Pulsa N varias veces para encadenar el combo de 3 golpes. Móvil: Toca el botón Melee a la izquierda de Fuego.',
     goalText: 'Golpea al Dummy de entrenamiento para continuar.',
   },
   {
-    title: 'WEAPON RACK',
-    description: 'Move close to the weapon locker on the left and press [E] to choose any weapon with infinite ammunition.',
-    goalText: 'Acércate al estante de armas y presiona [E].',
+    title: 'ARMERÍA DE PRÁCTICA',
+    description: 'Acércate al estante de armas de la izquierda y pulsa [E] en PC o el botón Arma (⇄) en móvil para equipar cualquier arma.',
+    goalText: 'Abre el estante de armas y equipa un arma.',
   },
   {
-    title: 'AIMING AND SHOOTING',
-    description: 'Press the fire key (M) to shoot your weapon at the training dummy.',
+    title: 'APUNTADO Y DISPARO 360°',
+    description: 'PC: Tap M dispara recto; mantén M + flechas para apuntar. Móvil: Tap en Fuego·Mira dispara; arrastra para apuntar 360° sin dejar de moverte (borde = ráfaga).',
     goalText: 'Dispara al dummy con tu arma equipada.',
   },
   {
-    title: 'TACTICAL EXPLOSIVES',
-    description: 'Press [B] to throw grenades or Molotov cocktails. Hold directional keys to alter trajectory.',
-    goalText: 'Lanza una granada o cóctel con [B].',
+    title: 'EXPLOSIVOS TÁCTICOS',
+    description: 'PC: Pulsa Coma (,) o L para lanzar granadas/Molotov/C4. Móvil: Toca el botón Bomba arriba de Fuego.',
+    goalText: 'Lanza una granada o explosivo.',
   },
   {
-    title: 'FREE TRAINING & SANDBOX',
-    description: 'Training complete! Press [ESC] at any time to switch Bot behavior (Quiet, Adaptive, Aggressive) or toggle Hitboxes.',
+    title: 'ENTRENAMIENTO LIBRE',
+    description: '¡Listo! Abre Pausa [ESC] en cualquier momento para ver Controles, ajustar Sensibilidad/HUD o cambiar la IA del Dummy.',
     goalText: '¡Entrenamiento libre disponible!',
   },
 ];
@@ -876,12 +887,16 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     presses: HydraulicPressEntity[];
     fireZones: FireZone[];
     particles: Particle[];
+    shellCasings: ShellCasing[];
     floatingTexts: FloatingText[];
     platforms: PlatformRect[];
     worldConfig: WorldConfig;
     worldTick: number;
     screenShake: number;
+    camKickX: number;
+    camKickY: number;
     hitStopTicks: number;
+    koSlowMoTicks: number;
     weaponSpawnTimer: number;
     p1StrengthTicks?: number;
     p1BaseDamageModifier?: number;
@@ -1189,7 +1204,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
     const shooterCharId = getFighterCharId(shooter);
     const isSantaHeavyArsenal = shooterCharId === 'santaclo';
-    const muzzleWorld = isLayeredNinjaFirearm(shooterCharId, shooter.equippedWeapon)
+    const layeredAnchors = isLayeredNinjaFirearm(shooterCharId, shooter.equippedWeapon)
       ? computeLayeredNinjaFirearmAnchorsWorld({
           charId: shooterCharId,
           x: shooter.x,
@@ -1200,7 +1215,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           charH: isSantaHeavyArsenal ? 82 : 74,
           bodyFrame: resolveNinjaAimBodyFrame(shooter),
           armFrame: resolveNinjaFirearmArmFrame(shooter),
-        }).muzzle
+        })
+      : null;
+
+    const muzzleWorld = layeredAnchors
+      ? layeredAnchors.muzzle
       : computeWeaponMuzzleWorld({
           x: shooter.x,
           y: shooter.y,
@@ -1215,6 +1234,17 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
     const aimedMuzzleX = muzzleWorld.x;
     const aimedMuzzleY = muzzleWorld.y;
+
+    // F7.1: Expulsión de casquillo pixel-art con física real desde el ancla exacta eject
+    const ejectPt = layeredAnchors
+      ? layeredAnchors.eject
+      : { x: shooter.x + dir * 8, y: shooter.y - 8 };
+    spawnShellCasing(s.shellCasings, {
+      x: ejectPt.x,
+      y: ejectPt.y,
+      facingRight,
+      weaponType: shooter.equippedWeapon,
+    });
 
     const res = fireWeaponProjectiles({
       weaponType: shooter.equippedWeapon,
@@ -1243,7 +1273,16 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     if (!isStealth || res.sparkCount > 0) {
       addSparks(aimedMuzzleX, aimedMuzzleY, res.sparkColor, res.sparkCount);
     }
-    s.screenShake = Math.max(s.screenShake, res.screenShake);
+    // F7.2: Retroceso direccional de cámara calibrado por calibre
+    const camKick = computeFirearmCameraKick(
+      shooter.equippedWeapon,
+      dir,
+      aimAngle,
+      isSantaHeavyArsenal
+    );
+    s.camKickX = Math.max(-14, Math.min(14, s.camKickX + camKick.kickX));
+    s.camKickY = Math.max(-10, Math.min(10, s.camKickY + camKick.kickY));
+    s.screenShake = Math.max(s.screenShake, res.screenShake, camKick.shake);
 
     // Retroceso visual de la muñeca / arma en el renderizado IK
     const recoilTicks = isPistolWeapon(shooter.equippedWeapon) ? 5 : 6;
@@ -2033,8 +2072,17 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           weaponLabel: formatWeaponKillLabel(wType),
         });
 
-        s.screenShake = hitRes.screenShake;
-        s.hitStopTicks = hitRes.hitStop;
+        target.lastHitDir = facingDir;
+        const meleeFeel = computeCalibratedHitStop({
+          weaponType: wType,
+          isKO: hitRes.isDead,
+          isHeavyOrFinisher: Boolean(options.causedKnockdown || options.guardBreak),
+        });
+        s.screenShake = Math.max(s.screenShake, hitRes.screenShake, meleeFeel.extraShake);
+        s.hitStopTicks = Math.max(hitRes.hitStop, meleeFeel.hitStopTicks);
+        if (meleeFeel.koSlowMoTicks > 0) {
+          s.koSlowMoTicks = Math.max(s.koSlowMoTicks, meleeFeel.koSlowMoTicks);
+        }
 
         if (target.id === s.p1.id) {
           s.p1Controller.setPosition(target.x, target.y);
@@ -3401,12 +3449,16 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       presses: hazards.presses,
       fireZones: [],
       particles: [],
+      shellCasings: [],
       floatingTexts: [],
       platforms: worldCfg.platforms,
       worldConfig: worldCfg,
       worldTick: 0,
       screenShake: 0,
+      camKickX: 0,
+      camKickY: 0,
       hitStopTicks: 0,
+      koSlowMoTicks: 0,
       weaponSpawnTimer: 300,
       round: 1,
       p1Score: 0,
@@ -3545,6 +3597,16 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   const restartRound = useCallback((isFullRematch: boolean = false) => {
     if (!stateRef.current) return;
     const s = stateRef.current;
+
+    // Limpiar entradas activas y mira móvil para evitar que el luchador arranque corriendo solo al iniciar ronda 2+
+    s.keys = {};
+    s.keysJustPressed = {};
+    mobileDirectAimRef.current = {
+      active: false,
+      aimAngle: 0,
+      facingRight: true,
+      autoFire: false,
+    };
     const worldCfg = s.worldConfig;
     const effectiveP1Faction = playerFaction || BotFaction.Ninja;
     const effectiveP2Faction = botFaction || BotFaction.Ninja;
@@ -3647,18 +3709,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     s.p1.bowChargeRatio = 0;
     s.p1.visualRecoilTicks = 0;
     s.p1.visualRecoilMaxTicks = 6;
-    if (s.p1Controller) {
-      s.p1Controller.setPlayerId(1);
-      s.p1Controller.setPosition(spawnP1.x, spawnP1.y);
-      s.p1Controller.facingRight = true;
-      s.p1Controller.isShootingPistol = false;
-      s.p1Controller.isShootingRifle = false;
-      s.p1Controller.isThrowing = false;
-      s.p1Controller.hasHeavyRifleEquipped = false;
-      s.p1Controller.hasHeavyM60Equipped = false;
-      s.p1Controller.isParalyzed = false;
-    }
-
     const scoreMap = new Map<number, number>();
     if (!isFullRematch) {
       s.bots.forEach((b) => scoreMap.set(b.id, b.score));
@@ -3667,6 +3717,17 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     if (s.bots[0]?.controller) {
       s.p2Controller = s.bots[0].controller;
     }
+
+    // Orientar siempre a P1 hacia el rival principal y recrear p1Controller con velocidad/rodada en cero
+    const firstBotX = s.bots[0]?.state.x ?? (spawnP1.x + 100);
+    const p1FacesRight = firstBotX >= spawnP1.x;
+    s.p1.facingRight = p1FacesRight;
+    s.p1.aimFacingRight = undefined;
+    s.p1.aimAngle = 0;
+    s.p1.velocityX = 0;
+    s.p1.velocityY = 0;
+    s.p1Controller = new PlayerController(spawnP1.x, spawnP1.y, p1FacesRight, 1);
+    mobileDirectAimRef.current.facingRight = p1FacesRight;
 
     // Reinicializar puntos de spawn y armas en plataformas
     s.weaponSlots = initializeWeaponSpawnSlots(worldCfg);
@@ -3701,6 +3762,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     s.medkits = [];
     s.projectiles = [];
     s.particles = [];
+    s.shellCasings = [];
+    s.camKickX = 0;
+    s.camKickY = 0;
+    s.koSlowMoTicks = 0;
     s.fireZones = [];
     s.p1StrengthTicks = 0;
     s.slowMoTicks = 0;
@@ -3981,6 +4046,74 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     },
     [gameMode]
   );
+
+  // Puntería directa 360° desde el stick integrado en el botón derecho de Disparo (móvil Twin-Thumb)
+  const mobileDirectAimRef = useRef<MobileDirectAimPayload>({
+    active: false,
+    aimAngle: 0,
+    facingRight: true,
+    autoFire: false,
+  });
+
+  const handleMobileDirectAim = useCallback((aim: MobileDirectAimPayload) => {
+    mobileDirectAimRef.current = aim;
+  }, []);
+
+  // Botón táctil ARMA: recoge un arma cercana del suelo o alterna limpiamente entre las ranuras equipadas
+  const handleMobileCycleWeapon = useCallback(() => {
+    const s = stateRef.current;
+    if (!s || !s.p1 || !s.p1.isAlive) return;
+    sounds.resumeAudio();
+    const p1 = s.p1;
+
+    // Si está frente al estante de Práctica, abre la armería
+    if (gameMode === 'practice' && Math.hypot(p1.x - 140, p1.y - 470) < 95) {
+      s.keys = {};
+      s.keysJustPressed = {};
+      setShowPracticeArsenal((prev) => !prev);
+      return;
+    }
+
+    // Si hay arma cercana en el suelo, simular KeyE para recogerla
+    const hasNearbyPickup = s.worldWeapons.some(
+      (w) => (w.pickupCooldownTicks ?? 0) <= 0 && Math.hypot(w.x - p1.x, w.y - p1.y) < 62
+    );
+    if (hasNearbyPickup) {
+      s.keysJustPressed['KeyE'] = true;
+      s.keys['KeyE'] = true;
+      setTimeout(() => {
+        if (stateRef.current) stateRef.current.keys['KeyE'] = false;
+      }, 60);
+      return;
+    }
+
+    // Si no hay arma en el suelo, alternar entre ranuras con arma disponible
+    const inv = p1.inventory;
+    if (!inv) return;
+    const order: WeaponSlotType[] = ['primary', 'handgun', 'melee', 'throwable'];
+    const curSlot = inv.activeSlot;
+    const curIdx = Math.max(0, order.indexOf(curSlot));
+    const nextIdObj = { current: s.nextEntityId };
+    const hasGrenades = s.p1Grenades
+      ? Object.values(s.p1Grenades.ammo).some((qty) => (qty || 0) > 0)
+      : false;
+    for (let step = 1; step <= order.length; step++) {
+      const candidate = order[(curIdx + step) % order.length];
+      const hasItem =
+        candidate === 'melee'
+          ? true
+          : candidate === 'handgun'
+          ? Boolean(inv.handgun)
+          : candidate === 'primary'
+          ? Boolean(inv.primary)
+          : hasGrenades;
+      if (hasItem && candidate !== curSlot) {
+        switchFighterSlot(p1, candidate, s.p1Controller, s.p1Grenades, s.floatingTexts, nextIdObj);
+        s.nextEntityId = nextIdObj.current;
+        break;
+      }
+    }
+  }, [gameMode]);
 
   // Teclado y control de eventos
   useEffect(() => {
@@ -4493,6 +4626,17 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       }
 
       s.worldTick++;
+      if (s.koSlowMoTicks > 0) s.koSlowMoTicks--;
+      if (Math.abs(s.camKickX) > 0.05) s.camKickX *= 0.78;
+      else s.camKickX = 0;
+      if (Math.abs(s.camKickY) > 0.05) s.camKickY *= 0.78;
+      else s.camKickY = 0;
+
+      // F7.1: Física y rebote de casquillos pixel-art contra suelo y plataformas
+      stepShellCasings(s.shellCasings, s.platforms, 1 / 60, (c) => {
+        sounds.playShellClink(c.kind === 'shotgun_red' || c.kind === 'shotgun_dark');
+      });
+
       const p1 = s.p1;
       const keys = s.keys;
       const allFighters = [s.p1, ...s.bots.map((b) => b.state)];
@@ -4926,11 +5070,56 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           }
         }
 
+        const mobileAim = mobileDirectAimRef.current;
+        const isMobileDirectAiming = Boolean(mobileAim.active && p1CanAim && p1FireHeld);
+
         if (p1CanAim && p1FireHeld) {
           p1.fireHoldTicks = (p1.fireHoldTicks || 0) + 1;
 
-          // Lanzallamas Napalm: dispara un chorro continuo de fuego real mientras se mantiene M / ○
-          if (p1IsFlamethrower && p1.ammo > 0) {
+          // En el primer tick de disparo (tap rápido en PC o móvil sin arrastrar),
+          // fijar la dirección exactamente a p1.facingRight para no heredar un aimFacingRight previo.
+          if (p1.fireHoldTicks === 1 && !isMobileDirectAiming) {
+            p1.aimFacingRight = p1.facingRight;
+            p1.aimAngle = 0;
+          }
+
+          // MODO MÓVIL TWIN-THUMB: el pulgar derecho controla aimAngle y facingRight 360° en vivo
+          // sin interferir con el stick de movimiento izquierdo!
+          if (isMobileDirectAiming) {
+            p1.isAiming = true;
+            p1.aimFacingRight = mobileAim.facingRight;
+            p1.aimAngle = mobileAim.aimAngle;
+            if (!p1.isPistolShooting && !p1.isRifleShooting) {
+              p1.equipState = 'aiming';
+            }
+            if (p1IsFlamethrower && p1.ammo > 0) {
+              p1.equipState = 'firing';
+              if (p1.fireHoldTicks === 1 || p1.fireHoldTicks % 4 === 0) {
+                p1FlameStreamPulse = true;
+              }
+            } else if (p1IsLazer && !p1.laserOverheated && p1.ammo > 0) {
+              p1.equipState = 'firing';
+              p1.laserHeatTicks = (p1.laserHeatTicks || 0) + 1;
+              if (p1.laserHeatTicks >= 180) {
+                p1.laserOverheated = true;
+                sounds.playDryFire();
+              } else if (p1.fireHoldTicks === 1 || p1.fireHoldTicks % 2 === 0) {
+                p1LaserPulse = true;
+              }
+            } else if (p1IsBow && p1.ammo > 0) {
+              p1.isChargingBow = true;
+              p1.bowChargeTicks = Math.min(40, (p1.bowChargeTicks || 0) + 1);
+              p1.bowChargeRatio = computeBowChargeMetrics(p1.bowChargeTicks).chargeRatio;
+            } else if (
+              mobileAim.autoFire &&
+              isAutomaticFirearm(p1.equippedWeapon) &&
+              p1.ammo > 0 &&
+              (p1.burstCooldownTicks || 0) <= 0 &&
+              (p1.burstRemaining || 0) <= 0
+            ) {
+              p1ReleaseFire = true;
+            }
+          } else if (p1IsFlamethrower && p1.ammo > 0) {
             p1.isAiming = true;
             p1.equipState = 'firing';
             if (p1.aimFacingRight === undefined) {
@@ -5054,6 +5243,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           p1.isAiming = false;
           if (!p1ReleaseFire && !p1.isPistolShooting && !p1.isRifleShooting && (p1.burstRemaining || 0) <= 0) {
             p1.aimAngle = 0;
+            p1.aimFacingRight = undefined;
             if ((p1.weaponGuardTicks || 0) > 0) {
               p1.weaponGuardTicks = (p1.weaponGuardTicks || 0) - 1;
             } else if (!isNinjaComboLocked) {
@@ -5066,13 +5256,16 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           s.p1Controller.hasHeavyRifleEquipped = isRifleWeapon(p1.equippedWeapon);
         }
 
+        // En PC, apuntar con teclado bloquea el movimiento para usar flechas/WASD como mira;
+        // en Móvil Twin-Thumb (pulgar derecho), sigues moviéndote, saltando y rodando libremente!
+        const lockMoveForAim = p1.isAiming && !isMobileDirectAiming;
         const p1Input: PlayerInput = {
-          moveDir: (p1Paralyzed || isNinjaComboLocked || p1.isAiming) ? 0 : moveDir,
-          run: (p1Paralyzed || isNinjaComboLocked || isShootingPistol || p1.isAiming) ? false : runHeld,
-          jump: (p1Paralyzed || isNinjaComboLocked || p1.isAiming) ? false : jumpJustPressed,
-          jumpHeld: (p1Paralyzed || isNinjaComboLocked || p1.isAiming) ? false : jumpHeld,
-          roll: (p1Paralyzed || isNinjaComboLocked || p1.isAiming) ? false : rollPressed,
-          dropThrough: (p1Paralyzed || isNinjaComboLocked || p1.isAiming) ? false : dropThrough,
+          moveDir: (p1Paralyzed || isNinjaComboLocked || lockMoveForAim) ? 0 : moveDir,
+          run: (p1Paralyzed || isNinjaComboLocked || isShootingPistol || lockMoveForAim) ? false : runHeld,
+          jump: (p1Paralyzed || isNinjaComboLocked || lockMoveForAim) ? false : jumpJustPressed,
+          jumpHeld: (p1Paralyzed || isNinjaComboLocked || lockMoveForAim) ? false : jumpHeld,
+          roll: (p1Paralyzed || isNinjaComboLocked || lockMoveForAim) ? false : rollPressed,
+          dropThrough: (p1Paralyzed || isNinjaComboLocked || lockMoveForAim) ? false : dropThrough,
         };
 
         // Recuperación activa de derribo para P1 mediante teclas de movimiento (Flechas, salto, rodada)
@@ -5277,6 +5470,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           if (isGymratP1) {
             if (!p1.gymratPrevOnGround && p1.onGround) {
               p1.gymratLandingTicks = 6;
+              // F7.3: Polvo pixel-art seco en los pies al aterrizar
+              addSparks(p1.x, p1.y + 34, '#cbd5e1', 5);
             }
             p1.gymratPrevOnGround = p1.onGround;
 
@@ -5961,6 +6156,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
         if (!p1.isAiming && !p1.isPistolShooting && !p1.isRifleShooting && (p1.burstRemaining || 0) <= 0) {
           p1.aimAngle = 0;
+          p1.aimFacingRight = undefined;
         }
 
         // ═════════════════════════════════════════════════════════
@@ -10805,8 +11001,16 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           p1.animFrameTimer -= step;
         }
 
-        // Mantener orientación según el vector de movimiento (inercia)
-        if (Math.abs(p1.velocityX) > 2) {
+        // Mantener orientación según el vector de movimiento SOLO si no está apuntando/disparando/en retroceso
+        // (evita que el retroceso hacia atrás al disparar en sitio fijo volteé al protagonista)
+        const p1CombatLockedFacing =
+          p1.isAiming ||
+          p1.isPistolShooting ||
+          p1.isRifleShooting ||
+          (p1.burstRemaining || 0) > 0 ||
+          (p1.visualRecoilTicks || 0) > 0 ||
+          (p1.attackCooldown || 0) > 0;
+        if (!p1CombatLockedFacing && Math.abs(p1.velocityX) > 2) {
           p1.facingRight = p1.velocityX > 0;
         }
       } else {
@@ -10859,7 +11063,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             b.animFrameTimer -= step;
           }
 
-          if (inst.controller && Math.abs(b.velocityX) > 2) {
+          const botCombatLockedFacing =
+            b.isAiming ||
+            b.isPistolShooting ||
+            b.isRifleShooting ||
+            (b.burstRemaining || 0) > 0 ||
+            (b.visualRecoilTicks || 0) > 0 ||
+            (b.attackCooldown || 0) > 0;
+          if (!botCombatLockedFacing && inst.controller && Math.abs(b.velocityX) > 2) {
             b.facingRight = b.velocityX > 0;
           }
         } else {
@@ -11984,7 +12195,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 });
               }
             } else {
-              addSparks(pr.x, pr.y, pr.isLaser ? '#22d3ee' : '#cbd5e1', 4);
+              // F7.3: Impacto seco de bala en pared (chispa + polvo de ladrillo pixel-art)
+              addSparks(pr.x, pr.y, pr.isLaser ? '#22d3ee' : '#fef08a', 3);
+              addSparks(pr.x, pr.y, '#cbd5e1', 5);
             }
             s.projectiles.splice(i, 1);
             continue;
@@ -12108,13 +12321,24 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               );
             }
 
+            hitTarget.lastHitDir = dir;
             if (isFlameHit) {
               addSparks(pr.x, pr.y, '#f97316', 5);
               addSparks(pr.x, pr.y, '#fde047', 4);
             } else {
               sounds.playHit();
               addSparks(pr.x, pr.y, '#ef4444', 10);
-              s.hitStopTicks = hitRes.hitStop;
+              const projFeel = computeCalibratedHitStop({
+                weaponType: attacker?.equippedWeapon,
+                isKO: hitRes.isDead,
+              });
+              s.hitStopTicks = Math.max(s.hitStopTicks, projFeel.hitStopTicks);
+              if (projFeel.koSlowMoTicks > 0) {
+                s.koSlowMoTicks = Math.max(s.koSlowMoTicks, projFeel.koSlowMoTicks);
+              }
+              if (projFeel.extraShake > 0) {
+                s.screenShake = Math.max(s.screenShake, projFeel.extraShake);
+              }
               addBloodParticles(hitTarget.x, hitTarget.y, dir, hitRes.finalDamage);
             }
             s.screenShake = Math.max(s.screenShake, hitRes.screenShake);
@@ -12384,7 +12608,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
       ctx.translate(ARENA_WIDTH / 2, ARENA_HEIGHT / 2);
       ctx.scale(nextCam.zoom, nextCam.zoom);
-      ctx.translate(-nextCam.camX + shakeX, -nextCam.camY + shakeY);
+      ctx.translate(
+        -nextCam.camX + shakeX + s.camKickX * gSet.screenShakeIntensity,
+        -nextCam.camY + shakeY + s.camKickY * gSet.screenShakeIntensity
+      );
 
       const worldCfg = s.worldConfig;
 
@@ -13285,9 +13512,21 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
         if (p.invulnerabilityTicks > 0 && Math.floor(p.invulnerabilityTicks / 4) % 2 === 0) {
           ctx.globalAlpha = 0.5;
-        } else if (isRolling && isInvulnerable) {
-          ctx.shadowColor = isP1 ? '#38bdf8' : '#f43f5e';
-          ctx.shadowBlur = 16;
+        }
+
+        // F7.3: Reacción física/visual al recibir golpe (flinch + destello blanco seco de 2 frames)
+        const flinch = computeFlinchTransform({
+          hitstunTicks: p.hitstunTicks || 0,
+          hitFlashTicks: p.hitFlashTicks || 0,
+          facingRight: p.facingRight,
+          lastHitDir: p.lastHitDir,
+        });
+        if (flinch.offsetX !== 0 || flinch.tiltRad !== 0) {
+          ctx.translate(flinch.offsetX, 0);
+          ctx.rotate(flinch.tiltRad);
+        }
+        if (flinch.showWhiteFlash) {
+          ctx.filter = 'brightness(2.4)';
         }
 
         // Aura pulsante durante la carga de Heavy Smash
@@ -13488,8 +13727,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             ctx.rotate(kin.weaponAngle);
             if (p.equippedWeapon === WeaponType.Lazer) {
               ctx.fillStyle = '#22d3ee';
-              ctx.shadowColor = '#67e8f9';
-              ctx.shadowBlur = 16;
               ctx.beginPath();
               ctx.arc(4, 0, 5, 0, Math.PI * 2);
               ctx.fill();
@@ -13497,8 +13734,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               ctx.fillRect(0, -1.5, 22, 3);
             } else if (p.equippedWeapon === WeaponType.Flamethrower) {
               ctx.fillStyle = '#f97316';
-              ctx.shadowColor = '#fde047';
-              ctx.shadowBlur = 14;
               ctx.beginPath();
               ctx.moveTo(0, -4);
               ctx.lineTo(18, 0);
@@ -13507,8 +13742,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               ctx.fill();
             } else {
               ctx.fillStyle = '#fde047';
-              ctx.shadowColor = '#f97316';
-              ctx.shadowBlur = 18;
               ctx.beginPath();
               ctx.arc(4, 0, 6.5, 0, Math.PI * 2);
               ctx.fill();
@@ -13577,8 +13810,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             ctx.translate(kin.muzzleLocal.x, kin.muzzleLocal.y);
             ctx.rotate(kin.weaponAngle);
             ctx.fillStyle = p.equippedWeapon === WeaponType.FlareGun ? '#ef4444' : '#fde047';
-            ctx.shadowColor = p.equippedWeapon === WeaponType.FlareGun ? '#f97316' : '#f59e0b';
-            ctx.shadowBlur = 14;
             ctx.beginPath();
             ctx.arc(3, 0, 5.5, 0, Math.PI * 2);
             ctx.fill();
@@ -13689,23 +13920,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               ctx.save();
               ctx.translate(twoHandSpecRender.isUniqueBat ? -13 : -14, twoHandSpecRender.isUniqueBat ? -1 : -2);
               ctx.globalAlpha = 0.28;
-              ctx.shadowColor = twoHandSpecRender.isUniqueBottle
-                ? '#4ade80'
-                : twoHandSpecRender.isUniquePillow
-                ? '#f8fafc'
-                : '#f97316';
-              ctx.shadowBlur = 14;
               drawSheetFrame(ctx, sheetToUse, sheetKey, safeCol, twoHandCols, twoHandRows, targetDrawX, drawY, targetDrawW, charH);
               ctx.restore();
 
               ctx.save();
               ctx.translate(jitterX, jitterY);
-              ctx.shadowColor = twoHandSpecRender.isUniqueBottle
-                ? '#86efac'
-                : twoHandSpecRender.isUniquePillow
-                ? '#e2e8f0'
-                : '#fb923c';
-              ctx.shadowBlur = 16;
               drawSheetFrame(ctx, sheetToUse, sheetKey, safeCol, twoHandCols, twoHandRows, targetDrawX, drawY, targetDrawW, charH);
               ctx.restore();
             } else {
@@ -13741,8 +13960,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 ctx.save();
                 ctx.lineWidth = p.equippedWeapon === WeaponType.Chain ? 4 : 3.5;
                 ctx.strokeStyle = p.equippedWeapon === WeaponType.Chain ? '#cbd5e1' : '#38bdf8';
-                ctx.shadowColor = ctx.strokeStyle;
-                ctx.shadowBlur = 12;
                 ctx.beginPath();
                 ctx.moveTo(14, -4);
                 ctx.quadraticCurveTo(58, currentF === 3 ? 6 : -14, 108, currentF === 3 ? 12 : -4);
@@ -13753,8 +13970,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               ctx.save();
               ctx.lineWidth = isSantaFighter ? 5.2 : 4.5;
               ctx.strokeStyle = p.equippedWeapon === WeaponType.Pillow ? '#f8fafc' : (isSantaFighter ? '#ef4444' : '#f97316');
-              ctx.shadowColor = p.equippedWeapon === WeaponType.Pillow ? '#e2e8f0' : (isSantaFighter ? '#dc2626' : '#f97316');
-              ctx.shadowBlur = isSantaFighter ? 20 : 16;
               ctx.beginPath();
               if (currentF === 3) {
                 // Impacto contra el suelo / arco grande hacia abajo y hacia adelante
@@ -13960,11 +14175,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 ? 0.25
                 : 0.24;
               if (animSpecRender.isUniqueShockBaton) {
-                ctx.shadowColor = '#38bdf8';
-                ctx.shadowBlur = 14;
               } else if (animSpecRender.isUniqueWhip || animSpecRender.isUniqueCueStick) {
-                ctx.shadowColor = '#f97316';
-                ctx.shadowBlur = 12;
               }
               drawSheetFrame(ctx, sheetToUse, sheetKey, safeCol, oneHandCols, oneHandRows, targetDrawX, drawY, targetDrawW, charH);
               ctx.restore();
@@ -13972,8 +14183,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
             if ((animSpecRender.isUniqueShockBaton || animSpecRender.isUniqueWhip || animSpecRender.isUniqueCueStick) && safeCol === 1) {
               ctx.save();
-              ctx.shadowColor = animSpecRender.isUniqueShockBaton ? '#38bdf8' : '#fb923c';
-              ctx.shadowBlur = animSpecRender.isUniqueShockBaton ? 18 : animSpecRender.isUniqueWhip ? 14 : 12;
               drawSheetFrame(ctx, sheetToUse, sheetKey, safeCol, oneHandCols, oneHandRows, targetDrawX, drawY, targetDrawW, charH);
               ctx.restore();
             } else {
@@ -13999,14 +14208,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               ctx.save();
               ctx.lineWidth = isGymratFighter ? 4.2 : (isBladeCut ? 3.5 : 3.2);
               ctx.strokeStyle = trailColor;
-              ctx.shadowColor = isGymratFighter ? '#fb923c' : trailColor;
-              ctx.shadowBlur = isShockWeapon ? 18 : 14;
               ctx.beginPath();
               if (p.equippedWeapon === WeaponType.Whip) {
                 ctx.lineWidth = 3.2;
                 ctx.strokeStyle = '#f59e0b';
-                ctx.shadowColor = '#fbbf24';
-                ctx.shadowBlur = 12;
                 ctx.moveTo(14, -2);
                 ctx.quadraticCurveTo(56, (p.oneHandAnimFrame || 0) === 2 ? -12 : 10, 96, 2);
               } else if (isGymratFighter && (p.oneHandAnimFrame || 0) === 2) {
@@ -14161,8 +14366,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               ctx.save();
               ctx.translate(safeFrame === 2 ? -13 : -10, safeFrame === 1 ? -2 : 0);
               ctx.globalAlpha = safeFrame === 2 ? 0.3 : 0.24;
-              ctx.shadowColor = '#f97316';
-              ctx.shadowBlur = safeFrame === 2 ? 14 : 10;
               drawSheetFrame(
                 ctx,
                 s.ninjaUnarmedAttackSheet,
@@ -14180,8 +14383,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
             if (safeFrame === 2) {
               ctx.save();
-              ctx.shadowColor = '#fb923c';
-              ctx.shadowBlur = 12;
               drawSheetFrame(
                 ctx,
                 s.ninjaUnarmedAttackSheet,
@@ -14488,8 +14689,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           ctx.save();
           ctx.strokeStyle = nameTagColor;
           ctx.lineWidth = 2;
-          ctx.shadowColor = nameTagColor;
-          ctx.shadowBlur = 6;
           ctx.strokeRect(drawX - 1, drawY - 1, charW + 2, charH + 2);
 
           ctx.globalCompositeOperation = 'source-atop';
@@ -14780,8 +14979,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           ctx.save();
           ctx.translate(pr.x, pr.y);
           ctx.rotate(angle);
-          ctx.shadowColor = '#22d3ee';
-          ctx.shadowBlur = 10;
           ctx.fillStyle = '#22d3ee';
           ctx.fillRect(-14, -2.5, 28, 5);
           ctx.fillStyle = '#ffffff';
@@ -14798,8 +14995,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           const tailY = pr.y - pr.vy * 0.025;
 
           ctx.save();
-          ctx.shadowColor = '#f97316';
-          ctx.shadowBlur = 14;
 
           // Capa 1: halo rojo-naranja exterior
           ctx.globalAlpha = Math.max(0.22, lifeRatio * 0.78);
@@ -14843,8 +15038,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         } else if (pr.isFlare) {
           // Bengala luminosa incandescente de FlareGun
           ctx.save();
-          ctx.shadowColor = '#ef4444';
-          ctx.shadowBlur = 14;
           ctx.fillStyle = '#ef4444';
           ctx.beginPath();
           ctx.arc(pr.x, pr.y, 4.5, 0, Math.PI * 2);
@@ -14895,13 +15088,15 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         ctx.restore();
       }
 
-      // 12. PARTÍCULAS
+      // 11.8. CASQUILLOS CON FÍSICA Y REBOTE (Fase F7.1)
+      renderShellCasings(ctx, s.shellCasings);
+
+      // 12. PARTÍCULAS PIXEL-ART SECAS (Fase F7.3: bloques nítidos estilo Superfighters)
       for (const pt of s.particles) {
         ctx.fillStyle = pt.color;
-        ctx.globalAlpha = pt.life / pt.maxLife;
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.globalAlpha = Math.max(0, Math.min(1, pt.life / pt.maxLife));
+        const sz = Math.max(2, Math.round(pt.size * 1.6));
+        ctx.fillRect(Math.round(pt.x - sz / 2), Math.round(pt.y - sz / 2), sz, sz);
         ctx.globalAlpha = 1;
       }
 
@@ -15018,7 +15213,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
       if (!isPausedRef.current) {
         const isSlowMo = (stateRef.current?.slowMoTicks || 0) > 0;
-        const stepMs = isSlowMo ? FIXED_STEP_MS * 1.9 : FIXED_STEP_MS;
+        const isKoSlowMo = (stateRef.current?.koSlowMoTicks || 0) > 0;
+        const stepMs = isSlowMo
+          ? FIXED_STEP_MS * 1.9
+          : isKoSlowMo
+          ? FIXED_STEP_MS * 2.15
+          : FIXED_STEP_MS;
         accumulator += frameTime;
         while (accumulator >= stepMs) {
           updateGame();
@@ -15201,7 +15401,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         </>
       )}
 
-      {/* Viewport del Canvas Retro: en móvil usa zona segura exclusiva por defecto, o expansión completa si el HUD está en modo libre */}
+      {/* Viewport del Canvas Retro: en móvil ocupa el 100% de la pantalla con controles Twin-Thumb Minimal transparentes */}
       <div
         className={
           isMobile
@@ -15209,27 +15409,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             : 'contents'
         }
       >
-        {isMobile && gameSettings.mobileHud.mode === 'safe' && (
-          <div
-            data-testid="mobile-left-dock"
-            className="w-[112px] sm:w-[120px] shrink-0 bg-neutral-950 border-r border-white/15 flex flex-col justify-end items-center pb-2 px-1"
-          >
-            {!isPaused && !showPracticeArsenal && !hudState.isMatchOver && !hudState.roundSummary && (
-              <MobilePSPControls
-                onVirtualKey={handleVirtualKey}
-                dockSide="left"
-                joystickSensitivity={gameSettings.joystickSensitivity}
-              />
-            )}
-          </div>
-        )}
-
         <div
           ref={mobileArenaSlotRef}
           data-testid={isMobile ? 'mobile-arena-safe-stage' : undefined}
           className={
             isMobile
-              ? 'flex-1 min-w-0 h-full flex items-center justify-center bg-black overflow-hidden p-0.5'
+              ? 'flex-1 min-w-0 h-full flex items-center justify-center bg-black overflow-hidden'
               : 'contents'
           }
         >
@@ -15369,26 +15554,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             )}
           </div>
         </div>
-
-        {isMobile && gameSettings.mobileHud.mode === 'safe' && (
-          <div
-            data-testid="mobile-right-dock"
-            className="w-[138px] sm:w-[148px] shrink-0 bg-neutral-950 border-l border-white/15 flex flex-col justify-end items-center pb-2 px-1"
-          >
-            {!isPaused && !showPracticeArsenal && !hudState.isMatchOver && !hudState.roundSummary && (
-              <MobilePSPControls
-                onVirtualKey={handleVirtualKey}
-                dockSide="right"
-                joystickSensitivity={gameSettings.joystickSensitivity}
-              />
-            )}
-          </div>
-        )}
       </div>
 
-      {/* Overlay táctil libre cuando el usuario personalizó posiciones en el Editor HUD */}
+      {/* Controles táctiles Twin-Thumb Minimal (transparentes, monocromos, sobre pantalla completa) */}
       {isMobile &&
-        gameSettings.mobileHud.mode === 'custom' &&
         !isPaused &&
         !showHudEditor &&
         !showPracticeArsenal &&
@@ -15396,8 +15565,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         !hudState.roundSummary && (
           <MobilePSPControls
             onVirtualKey={handleVirtualKey}
+            onDirectAim={handleMobileDirectAim}
+            onCycleWeapon={handleMobileCycleWeapon}
             joystickSensitivity={gameSettings.joystickSensitivity}
-            customHud={gameSettings.mobileHud}
+            customHud={gameSettings.mobileHud.mode === 'custom' ? gameSettings.mobileHud : undefined}
           />
         )}
 
@@ -15646,9 +15817,16 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
               <div className="w-full space-y-2.5 text-[9px] text-neutral-200">
                 <div className="p-2 border border-white/30 bg-neutral-950">
-                  <div className="text-cyan-400 font-bold mb-1">1 JUGADOR (VS BOT):</div>
-                  <div className="text-neutral-300">{CONTROLS_TEXT.SOLO_MOVE}</div>
-                  <div className="text-neutral-400 text-[8px] mt-0.5">{CONTROLS_TEXT.SOLO_ACTIONS}</div>
+                  <div className="text-emerald-300 font-bold mb-1">{CONTROLS_TEXT.MOBILE_TITLE}:</div>
+                  <div className="text-neutral-300 text-[8px] leading-relaxed">• {CONTROLS_TEXT.MOBILE_MOVE}</div>
+                  <div className="text-neutral-300 text-[8px] leading-relaxed mt-0.5">• {CONTROLS_TEXT.MOBILE_AIM_FIRE}</div>
+                  <div className="text-neutral-400 text-[8px] leading-relaxed mt-0.5">• {CONTROLS_TEXT.MOBILE_ACTIONS}</div>
+                </div>
+
+                <div className="p-2 border border-white/30 bg-neutral-950">
+                  <div className="text-cyan-400 font-bold mb-1">1 JUGADOR (PC / VS BOT):</div>
+                  <div className="text-neutral-300">{CONTROLS_TEXT.SOLO_MOVE} · E (Recoger) · 1-4 (Ranuras)</div>
+                  <div className="text-neutral-400 text-[8px] mt-0.5">{CONTROLS_TEXT.SOLO_ACTIONS} · Mantener M = Apuntar</div>
                 </div>
 
                 <div className="p-2 border border-white/30 bg-neutral-950">

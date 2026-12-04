@@ -2002,6 +2002,38 @@ class SoundEngine {
     }
   }
 
+  private lastShellClinkTime = 0;
+
+  public playShellClink(isShotgun = false) {
+    if (this.isMuted) return;
+    this.initContext();
+    if (!this.ctx) return;
+
+    const t = this.ctx.currentTime;
+    if (t - this.lastShellClinkTime < 0.035) return; // Evita saturar en ráfagas de M60/Uzi
+    this.lastShellClinkTime = t;
+
+    try {
+      const jitter = 0.92 + Math.random() * 0.16;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = isShotgun ? 'triangle' : 'sine';
+      const baseFreq = isShotgun ? 1450 : 3400;
+      osc.frequency.setValueAtTime(baseFreq * jitter, t);
+      osc.frequency.exponentialRampToValueAtTime((isShotgun ? 720 : 2100) * jitter, t + 0.045);
+
+      gain.gain.setValueAtTime(isShotgun ? 0.055 : 0.045, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
+
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.06);
+    } catch {
+      // ignore
+    }
+  }
+
   public stopWorldAmbient() {
     try {
       if (this.ambientOsc) {

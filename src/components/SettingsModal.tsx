@@ -5,6 +5,7 @@
 
 import React from 'react';
 import { GameSettings, createDefaultGameSettings } from '../game/GameSettings';
+import { CONTROLS_TEXT } from '../game/Controls';
 
 interface SettingsModalProps {
   settings: GameSettings;
@@ -203,6 +204,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           </div>
         )}
+
+        {/* Sección 4: Guía rápida de controles (Móvil + PC) */}
+        <div className="space-y-2">
+          <div className="text-[9px] text-cyan-300 uppercase tracking-wider">
+            Guía de Controles
+          </div>
+          <div className="bg-neutral-950 border border-white/25 p-2.5 space-y-2 text-[8px] leading-relaxed text-neutral-300">
+            <div>
+              <div className="text-white font-bold uppercase mb-0.5">{CONTROLS_TEXT.MOBILE_TITLE}</div>
+              <div>• {CONTROLS_TEXT.MOBILE_MOVE}</div>
+              <div>• {CONTROLS_TEXT.MOBILE_AIM_FIRE}</div>
+              <div>• {CONTROLS_TEXT.MOBILE_ACTIONS}</div>
+            </div>
+            <div className="pt-1.5 border-t border-white/10">
+              <div className="text-yellow-300 font-bold uppercase mb-0.5">PC / TECLADO</div>
+              <div>• {CONTROLS_TEXT.SOLO_MOVE} · {CONTROLS_TEXT.SOLO_ACTIONS}</div>
+              <div>• Mantener M = Apuntar · E = Recoger · 1-4 = Ranuras · {CONTROLS_TEXT.ROLL_HINT}</div>
+            </div>
+          </div>
+        </div>
 
         {/* Acciones finales */}
         <div className="flex items-center gap-2 pt-2 border-t border-white/20">

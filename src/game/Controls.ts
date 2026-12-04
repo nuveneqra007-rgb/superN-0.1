@@ -91,6 +91,11 @@ export const CONTROLS_TEXT = {
 
   ROLL_HINT: 'Abajo + Dirección = Rodar (invulnerable ~0.24s)',
   PAUSE_HINT: 'ESC = Menú de Pausa',
+
+  MOBILE_TITLE: 'MÓVIL (TWIN-THUMB MINIMAL)',
+  MOBILE_MOVE: 'Pulgar Izq: Mover / Borde = Correr / Abajo = Agachar · Botón Roll arriba',
+  MOBILE_AIM_FIRE: 'Pulgar Der (Fuego·Mira): Tap = Disparar · Arrastrar = Mira 360° · Borde = Ráfaga',
+  MOBILE_ACTIONS: 'Arco Der: Melee (combo) · Salto · Bomba · Arma (recoger / cambiar)',
 };
 
 /**

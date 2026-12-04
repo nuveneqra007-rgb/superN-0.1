@@ -122,6 +122,7 @@ export interface PlayerState {
   platformDropTicks: number;
   coyoteTicks: number;
   hitFlashTicks: number;
+  lastHitDir?: number;
 
   // Estadísticas
   kills: number;

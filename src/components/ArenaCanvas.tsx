@@ -22,6 +22,16 @@ import { useMobileDevice } from '../hooks/useMobileDevice';
 import { MobilePSPControls } from './MobilePSPControls';
 import { getFighterSheetConfig, FighterSheetConfig, getCharacterDefByFaction, getUniformScaleConfig, UniformScaleAnchor, frameMetaData, getCharacterHandProfile } from '../game/CharacterData';
 import { renderEquippedWeaponIdle, renderWeaponAtHand, renderWeaponWithKinematics } from '../game/WeaponRenderer';
+import { renderDebugOverlayBanner, renderFighterDebugOverlay } from '../game/fighter/debugOverlay';
+import {
+  computeLayeredNinjaPistolAnchorsWorld,
+  isLayeredNinjaPistolFighter,
+  NINJA_AIM_BODY_URL,
+  NINJA_ARMS_PISTOL_URL,
+  renderLayeredNinjaPistol,
+  resolveNinjaAimBodyFrame,
+  resolveNinjaPistolArmFrame,
+} from '../game/fighter/layeredRenderer';
 import {
   clampAimAngle,
   computeBowChargeMetrics,
@@ -770,6 +780,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     showHudEditorRef.current = showHudEditor;
   }, [showHudEditor]);
 
+  const showDebugOverlayRef = useRef(false);
+
   const isMatchOverRef = useRef(false);
   useEffect(() => {
     isMatchOverRef.current = hudState.isMatchOver;
@@ -915,6 +927,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     weaponImages: Record<string, HTMLImageElement>;
     swordComboSheet: HTMLImageElement | null;
     ninjaKatanaAttackSheet: HTMLImageElement | null;
+    ninjaAimBodySheet: HTMLImageElement | null;
+    ninjaArmsPistolSheet: HTMLImageElement | null;
     ninjaMacheteAttackSheet: HTMLImageElement | null;
     ninjaKnifeAttackSheet: HTMLImageElement | null;
     ninjaBatonAttackSheet: HTMLImageElement | null;
@@ -1152,17 +1166,28 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     const isCrouching =
       shooter.fsm === PlayerFSMState.Crouch || shooter.fsm === PlayerFSMState.CrouchSlide;
 
-    const muzzleWorld = computeWeaponMuzzleWorld({
-      x: shooter.x,
-      y: shooter.y,
-      facingRight,
-      aimAngle,
-      weaponType: shooter.equippedWeapon,
-      characterId: getFighterCharId(shooter),
-      characterName: shooter.name,
-      isCrouching,
-      bowChargeTicks: shooter.bowChargeTicks || 0,
-    });
+    const shooterCharId = getFighterCharId(shooter);
+    const muzzleWorld = isLayeredNinjaPistolFighter(shooterCharId, shooter.equippedWeapon)
+      ? computeLayeredNinjaPistolAnchorsWorld({
+          x: shooter.x,
+          y: shooter.y,
+          facingRight,
+          aimAngle,
+          charH: 74,
+          bodyFrame: resolveNinjaAimBodyFrame(shooter),
+          armFrame: resolveNinjaPistolArmFrame(shooter),
+        }).muzzle
+      : computeWeaponMuzzleWorld({
+          x: shooter.x,
+          y: shooter.y,
+          facingRight,
+          aimAngle,
+          weaponType: shooter.equippedWeapon,
+          characterId: shooterCharId,
+          characterName: shooter.name,
+          isCrouching,
+          bowChargeTicks: shooter.bowChargeTicks || 0,
+        });
 
     const aimedMuzzleX = muzzleWorld.x;
     const aimedMuzzleY = muzzleWorld.y;
@@ -2455,8 +2480,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         }
         fighter.ammo = w.ammo ?? wData.magSize;
         equipWeaponState(fighter, w.weaponType, controller);
-        fighter.weaponGuardTicks = 120;
-        fighter.equipState = 'drawing';
+        fighter.weaponGuardTicks = 0;
+        fighter.equipState = 'holstered';
         sounds.playPickup();
         addSparks(w.x, w.y, '#38bdf8', 12);
         s.floatingTexts.push({
@@ -3077,6 +3102,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     const ninjaKatanaAttackSheet = new Image();
     ninjaKatanaAttackSheet.src = '/assets/sprites/player/ninja_katana_attack.png';
 
+    const ninjaAimBodySheet = new Image();
+    ninjaAimBodySheet.src = NINJA_AIM_BODY_URL;
+
+    const ninjaArmsPistolSheet = new Image();
+    ninjaArmsPistolSheet.src = NINJA_ARMS_PISTOL_URL;
+
     const ninjaMacheteAttackSheet = new Image();
     ninjaMacheteAttackSheet.src = NINJA_MACHETE_SHEET_URL;
 
@@ -3256,6 +3287,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       weaponImages,
       swordComboSheet,
       ninjaKatanaAttackSheet,
+      ninjaAimBodySheet,
+      ninjaArmsPistolSheet,
       ninjaMacheteAttackSheet,
       ninjaKnifeAttackSheet,
       ninjaBatonAttackSheet,
@@ -3641,9 +3674,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     p1.equippedWeapon = weaponType;
     p1.ammo = wSlot === 'melee' ? 0 : 999;
     equipWeaponState(p1, weaponType, s.p1Controller);
-    p1.weaponGuardTicks = 150;
+    p1.weaponGuardTicks = 0;
     p1.weaponPickupAnimTicks = 8;
-    p1.equipState = 'drawing';
+    p1.equipState = 'holstered';
     sounds.playPickup();
     s.floatingTexts.push({
       id: s.nextEntityId++,
@@ -3919,6 +3952,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             life: 45,
           });
         }
+      }
+
+      if (e.code === 'F3') {
+        e.preventDefault();
+        showDebugOverlayRef.current = !showDebugOverlayRef.current;
       }
     };
 
@@ -6087,8 +6125,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 p1.twoHandHasHit = false;
                 p1.velocityX = 0;
                 s.p1Controller.vx = 0;
-                p1.weaponGuardTicks = 90;
-                p1.equipState = p1.isAiming ? 'aiming' : 'drawing';
+                p1.weaponGuardTicks = 0;
+                p1.equipState = p1.isAiming ? 'aiming' : 'holstered';
                 p1.fsm = PlayerFSMState.Idle;
               }
             }
@@ -13354,6 +13392,23 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             ctx.restore();
           }
         } else if (
+          isLayeredNinjaPistolFighter(charId, p.equippedWeapon) &&
+          (p.isPistolShooting || p.isAiming) &&
+          s.ninjaAimBodySheet &&
+          s.ninjaAimBodySheet.complete &&
+          s.ninjaAimBodySheet.naturalWidth > 0 &&
+          s.ninjaArmsPistolSheet &&
+          s.ninjaArmsPistolSheet.complete &&
+          s.ninjaArmsPistolSheet.naturalWidth > 0
+        ) {
+          renderLayeredNinjaPistol({
+            ctx,
+            bodySheet: s.ninjaAimBodySheet,
+            armsSheet: s.ninjaArmsPistolSheet,
+            fighter: p,
+            charH,
+          });
+        } else if (
           p.isPistolShooting &&
           activePistolSheet &&
           activePistolSheet.complete &&
@@ -14440,6 +14495,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             ctx.restore();
           }
         }
+
+        if (showDebugOverlayRef.current) {
+          renderFighterDebugOverlay({ ctx, fighter: p, charId, charW, charH });
+        }
       };
 
       // 9.5 SOMBRA BAJO LOS PIES (CONTACTO Y PESO VISUAL EN EL SUELO / PLATAFORMAS)
@@ -14814,6 +14873,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
       // 14.5. HUD de luchadores gestionado por FighterBar (React HTML sobre el canvas)
       ctx.restore();
+      if (showDebugOverlayRef.current) {
+        renderDebugOverlayBanner(ctx);
+      }
     };
 
     let lastTime = performance.now();

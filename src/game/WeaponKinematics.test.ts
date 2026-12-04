@@ -396,3 +396,18 @@ test('Sprites refinados (6 cuadros) existen como PNG válidos y frameMeta.json c
     assert.ok(pngW >= 64 && pngH >= 64, `Dimensiones sospechosamente pequeñas en ${key}`);
   }
 });
+
+test('frameMeta.json existe únicamente en src/data/frameMeta.json (fuente única de verdad)', () => {
+  assert.ok(
+    fs.existsSync(path.resolve(process.cwd(), 'src/data/frameMeta.json')),
+    'Debe existir src/data/frameMeta.json'
+  );
+  assert.ok(
+    !fs.existsSync(path.resolve(process.cwd(), 'src/game/frameMeta.json')),
+    'No debe existir copia duplicada en src/game/frameMeta.json'
+  );
+  assert.ok(
+    !fs.existsSync(path.resolve(process.cwd(), 'public/assets/sprites/player/frameMeta.json')),
+    'No debe existir copia duplicada en public/assets/sprites/player/frameMeta.json'
+  );
+});

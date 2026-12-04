@@ -704,18 +704,10 @@ export function runSmartSlicer() {
     }
   }
 
-  // 1. Guardar archivo global frameMeta.json en public/assets/sprites/player/, src/data/ y src/game/
-  const metaOutPath = path.resolve('public/assets/sprites/player/frameMeta.json');
-  fs.writeFileSync(metaOutPath, JSON.stringify(allMeta, null, 2));
-  console.log(`[SmartSlicer] Generado frameMeta.json con ${Object.keys(allMeta).length} hojas en: ${metaOutPath}`);
-
+  // 1. Guardar archivo global frameMeta.json (fuente única de verdad en src/data/)
   const dataMetaOutPath = path.resolve('src/data/frameMeta.json');
   fs.writeFileSync(dataMetaOutPath, JSON.stringify(allMeta, null, 2));
   console.log(`[SmartSlicer] Generado src/data/frameMeta.json con ${Object.keys(allMeta).length} hojas en: ${dataMetaOutPath}`);
-
-  const srcMetaOutPath = path.resolve('src/game/frameMeta.json');
-  fs.writeFileSync(srcMetaOutPath, JSON.stringify(allMeta, null, 2));
-  console.log(`[SmartSlicer] Generado src/game/frameMeta.json con ${Object.keys(allMeta).length} hojas en: ${srcMetaOutPath}`);
 
   // 2. Guardar contact_sheet.html para verificación visual
   const htmlOutPath = path.resolve('public/contact_sheet.html');

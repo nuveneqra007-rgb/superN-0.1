@@ -1,0 +1,53 @@
+{
+  "id": "santaclo_aim_body",
+  "image": "/assets/sprites/player/santaclo_aim_body.png",
+  "cols": 3,
+  "rows": 1,
+  "totalFrames": 3,
+  "cellWidth": 220,
+  "cellHeight": 290,
+  "width": 660,
+  "height": 290,
+  "groundY": 274,
+  "anchorX": 110,
+  "frameDurations": [
+    4,
+    4,
+    4
+  ],
+  "anchors": [
+    {
+      "frame": 0,
+      "shoulder": {
+        "x": 102,
+        "y": 134
+      },
+      "foot": {
+        "x": 110,
+        "y": 274
+      }
+    },
+    {
+      "frame": 1,
+      "shoulder": {
+        "x": 104,
+        "y": 132
+      },
+      "foot": {
+        "x": 110,
+        "y": 274
+      }
+    },
+    {
+      "frame": 2,
+      "shoulder": {
+        "x": 102,
+        "y": 176
+      },
+      "foot": {
+        "x": 110,
+        "y": 274
+      }
+    }
+  ]
+}

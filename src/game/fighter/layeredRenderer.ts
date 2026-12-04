@@ -17,6 +17,9 @@ import ninjaLayeredArmsData from '../../data/ninjaLayeredArms.json';
 import gymratAimBodyMeta from '../../../public/assets/sprites/player/gymrat_aim_body.meta.json';
 import gymratAimBody2hMeta from '../../../public/assets/sprites/player/gymrat_aim_body_2h.meta.json';
 import gymratLayeredArmsData from '../../data/gymratLayeredArms.json';
+import santacloAimBodyMeta from '../../../public/assets/sprites/player/santaclo_aim_body.meta.json';
+import santacloAimBody2hMeta from '../../../public/assets/sprites/player/santaclo_aim_body_2h.meta.json';
+import santacloLayeredArmsData from '../../data/santacloLayeredArms.json';
 
 export interface LayeredBodyAnchor {
   frame: number;
@@ -82,6 +85,10 @@ export const GYMRAT_AIM_BODY_URL = gymratAimBodyMeta.image;
 export const GYMRAT_AIM_BODY_2H_URL = gymratAimBody2hMeta.image;
 export const GYMRAT_LAYERED_ARMS_META = gymratLayeredArmsData as Record<string, NinjaLayeredArmMeta>;
 
+export const SANTACLO_AIM_BODY_URL = santacloAimBodyMeta.image;
+export const SANTACLO_AIM_BODY_2H_URL = santacloAimBody2hMeta.image;
+export const SANTACLO_LAYERED_ARMS_META = santacloLayeredArmsData as Record<string, NinjaLayeredArmMeta>;
+
 export const LAYERED_FIREARM_PACKS: Record<string, LayeredCharacterFirearmPack> = {
   ninja: {
     charId: 'ninja',
@@ -94,6 +101,12 @@ export const LAYERED_FIREARM_PACKS: Record<string, LayeredCharacterFirearmPack> 
     bodyMeta: gymratAimBodyMeta as LayeredBodyMeta,
     body2hMeta: gymratAimBody2hMeta as LayeredBodyMeta,
     armsMeta: GYMRAT_LAYERED_ARMS_META,
+  },
+  santaclo: {
+    charId: 'santaclo',
+    bodyMeta: santacloAimBodyMeta as LayeredBodyMeta,
+    body2hMeta: santacloAimBody2hMeta as LayeredBodyMeta,
+    armsMeta: SANTACLO_LAYERED_ARMS_META,
   },
 };
 

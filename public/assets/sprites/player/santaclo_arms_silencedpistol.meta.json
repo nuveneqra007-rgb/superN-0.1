@@ -1,0 +1,100 @@
+{
+  "id": "santaclo_arms_silencedpistol",
+  "weaponType": "SilencedPistol",
+  "gripKind": "pistol",
+  "bodyVariant": "1h",
+  "image": "/assets/sprites/player/santaclo_arms_silencedpistol.png",
+  "cols": 4,
+  "rows": 1,
+  "totalFrames": 4,
+  "cellWidth": 320,
+  "cellHeight": 200,
+  "width": 1280,
+  "height": 200,
+  "groundY": 200,
+  "anchorX": 48,
+  "frameDurations": [
+    2,
+    2,
+    2,
+    2
+  ],
+  "anchors": [
+    {
+      "frame": 0,
+      "shoulder": {
+        "x": 48,
+        "y": 118
+      },
+      "grip": {
+        "x": 126.0,
+        "y": 118.0
+      },
+      "muzzle": {
+        "x": 241.0,
+        "y": 98.0
+      },
+      "eject": {
+        "x": 142.0,
+        "y": 94.0
+      }
+    },
+    {
+      "frame": 1,
+      "shoulder": {
+        "x": 48,
+        "y": 118
+      },
+      "grip": {
+        "x": 124.0,
+        "y": 118.0
+      },
+      "muzzle": {
+        "x": 239.0,
+        "y": 98.0
+      },
+      "eject": {
+        "x": 140.0,
+        "y": 94.0
+      }
+    },
+    {
+      "frame": 2,
+      "shoulder": {
+        "x": 48,
+        "y": 118
+      },
+      "grip": {
+        "x": 121.4,
+        "y": 109.0
+      },
+      "muzzle": {
+        "x": 233.2,
+        "y": 75.1
+      },
+      "eject": {
+        "x": 134.4,
+        "y": 83.2
+      }
+    },
+    {
+      "frame": 3,
+      "shoulder": {
+        "x": 48,
+        "y": 118
+      },
+      "grip": {
+        "x": 125.0,
+        "y": 115.3
+      },
+      "muzzle": {
+        "x": 239.2,
+        "y": 91.3
+      },
+      "eject": {
+        "x": 140.1,
+        "y": 90.8
+      }
+    }
+  ]
+}

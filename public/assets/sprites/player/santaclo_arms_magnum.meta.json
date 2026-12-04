@@ -1,0 +1,100 @@
+{
+  "id": "santaclo_arms_magnum",
+  "weaponType": "Magnum",
+  "gripKind": "pistol",
+  "bodyVariant": "1h",
+  "image": "/assets/sprites/player/santaclo_arms_magnum.png",
+  "cols": 4,
+  "rows": 1,
+  "totalFrames": 4,
+  "cellWidth": 320,
+  "cellHeight": 200,
+  "width": 1280,
+  "height": 200,
+  "groundY": 200,
+  "anchorX": 48,
+  "frameDurations": [
+    2,
+    2,
+    2,
+    2
+  ],
+  "anchors": [
+    {
+      "frame": 0,
+      "shoulder": {
+        "x": 48,
+        "y": 118
+      },
+      "grip": {
+        "x": 126.0,
+        "y": 118.0
+      },
+      "muzzle": {
+        "x": 208.0,
+        "y": 96.0
+      },
+      "eject": {
+        "x": 142.0,
+        "y": 90.0
+      }
+    },
+    {
+      "frame": 1,
+      "shoulder": {
+        "x": 48,
+        "y": 118
+      },
+      "grip": {
+        "x": 124.0,
+        "y": 118.0
+      },
+      "muzzle": {
+        "x": 206.0,
+        "y": 96.0
+      },
+      "eject": {
+        "x": 140.0,
+        "y": 90.0
+      }
+    },
+    {
+      "frame": 2,
+      "shoulder": {
+        "x": 48,
+        "y": 118
+      },
+      "grip": {
+        "x": 117.5,
+        "y": 92.7
+      },
+      "muzzle": {
+        "x": 187.1,
+        "y": 44.0
+      },
+      "eject": {
+        "x": 123.0,
+        "y": 60.9
+      }
+    },
+    {
+      "frame": 3,
+      "shoulder": {
+        "x": 48,
+        "y": 118
+      },
+      "grip": {
+        "x": 124.7,
+        "y": 111.3
+      },
+      "muzzle": {
+        "x": 204.5,
+        "y": 82.2
+      },
+      "eject": {
+        "x": 138.2,
+        "y": 82.0
+      }
+    }
+  ]
+}

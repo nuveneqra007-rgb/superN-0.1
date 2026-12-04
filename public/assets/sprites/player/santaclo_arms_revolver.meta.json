@@ -1,0 +1,100 @@
+{
+  "id": "santaclo_arms_revolver",
+  "weaponType": "Revolver",
+  "gripKind": "pistol",
+  "bodyVariant": "1h",
+  "image": "/assets/sprites/player/santaclo_arms_revolver.png",
+  "cols": 4,
+  "rows": 1,
+  "totalFrames": 4,
+  "cellWidth": 320,
+  "cellHeight": 200,
+  "width": 1280,
+  "height": 200,
+  "groundY": 200,
+  "anchorX": 48,
+  "frameDurations": [
+    2,
+    2,
+    2,
+    2
+  ],
+  "anchors": [
+    {
+      "frame": 0,
+      "shoulder": {
+        "x": 48,
+        "y": 118
+      },
+      "grip": {
+        "x": 126.0,
+        "y": 118.0
+      },
+      "muzzle": {
+        "x": 206.0,
+        "y": 96.0
+      },
+      "eject": {
+        "x": 142.0,
+        "y": 92.0
+      }
+    },
+    {
+      "frame": 1,
+      "shoulder": {
+        "x": 48,
+        "y": 118
+      },
+      "grip": {
+        "x": 124.0,
+        "y": 118.0
+      },
+      "muzzle": {
+        "x": 204.0,
+        "y": 96.0
+      },
+      "eject": {
+        "x": 140.0,
+        "y": 92.0
+      }
+    },
+    {
+      "frame": 2,
+      "shoulder": {
+        "x": 48,
+        "y": 118
+      },
+      "grip": {
+        "x": 118.4,
+        "y": 95.1
+      },
+      "muzzle": {
+        "x": 187.7,
+        "y": 49.5
+      },
+      "eject": {
+        "x": 125.6,
+        "y": 65.5
+      }
+    },
+    {
+      "frame": 3,
+      "shoulder": {
+        "x": 48,
+        "y": 118
+      },
+      "grip": {
+        "x": 124.8,
+        "y": 112.6
+      },
+      "muzzle": {
+        "x": 203.1,
+        "y": 85.1
+      },
+      "eject": {
+        "x": 139.0,
+        "y": 85.6
+      }
+    }
+  ]
+}

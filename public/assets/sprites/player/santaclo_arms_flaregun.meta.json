@@ -1,0 +1,100 @@
+{
+  "id": "santaclo_arms_flaregun",
+  "weaponType": "FlareGun",
+  "gripKind": "pistol",
+  "bodyVariant": "1h",
+  "image": "/assets/sprites/player/santaclo_arms_flaregun.png",
+  "cols": 4,
+  "rows": 1,
+  "totalFrames": 4,
+  "cellWidth": 320,
+  "cellHeight": 200,
+  "width": 1280,
+  "height": 200,
+  "groundY": 200,
+  "anchorX": 48,
+  "frameDurations": [
+    2,
+    2,
+    2,
+    2
+  ],
+  "anchors": [
+    {
+      "frame": 0,
+      "shoulder": {
+        "x": 48,
+        "y": 118
+      },
+      "grip": {
+        "x": 126.0,
+        "y": 118.0
+      },
+      "muzzle": {
+        "x": 190.0,
+        "y": 98.0
+      },
+      "eject": {
+        "x": 144.0,
+        "y": 92.0
+      }
+    },
+    {
+      "frame": 1,
+      "shoulder": {
+        "x": 48,
+        "y": 118
+      },
+      "grip": {
+        "x": 124.0,
+        "y": 118.0
+      },
+      "muzzle": {
+        "x": 188.0,
+        "y": 98.0
+      },
+      "eject": {
+        "x": 142.0,
+        "y": 92.0
+      }
+    },
+    {
+      "frame": 2,
+      "shoulder": {
+        "x": 48,
+        "y": 118
+      },
+      "grip": {
+        "x": 119.5,
+        "y": 98.8
+      },
+      "muzzle": {
+        "x": 176.1,
+        "y": 63.0
+      },
+      "eject": {
+        "x": 130.1,
+        "y": 69.1
+      }
+    },
+    {
+      "frame": 3,
+      "shoulder": {
+        "x": 48,
+        "y": 118
+      },
+      "grip": {
+        "x": 124.8,
+        "y": 112.6
+      },
+      "muzzle": {
+        "x": 187.3,
+        "y": 88.2
+      },
+      "eject": {
+        "x": 141.0,
+        "y": 85.4
+      }
+    }
+  ]
+}

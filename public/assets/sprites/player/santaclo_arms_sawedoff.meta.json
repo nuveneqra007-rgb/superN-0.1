@@ -1,0 +1,100 @@
+{
+  "id": "santaclo_arms_sawedoff",
+  "weaponType": "SawedOff",
+  "gripKind": "rifle",
+  "bodyVariant": "2h",
+  "image": "/assets/sprites/player/santaclo_arms_sawedoff.png",
+  "cols": 4,
+  "rows": 1,
+  "totalFrames": 4,
+  "cellWidth": 360,
+  "cellHeight": 240,
+  "width": 1440,
+  "height": 240,
+  "groundY": 240,
+  "anchorX": 92,
+  "frameDurations": [
+    2,
+    2,
+    2,
+    2
+  ],
+  "anchors": [
+    {
+      "frame": 0,
+      "shoulder": {
+        "x": 92,
+        "y": 134
+      },
+      "grip": {
+        "x": 126.0,
+        "y": 136.0
+      },
+      "muzzle": {
+        "x": 205.0,
+        "y": 124.0
+      },
+      "eject": {
+        "x": 146.0,
+        "y": 120.0
+      }
+    },
+    {
+      "frame": 1,
+      "shoulder": {
+        "x": 92,
+        "y": 134
+      },
+      "grip": {
+        "x": 123.0,
+        "y": 136.0
+      },
+      "muzzle": {
+        "x": 202.0,
+        "y": 124.0
+      },
+      "eject": {
+        "x": 143.0,
+        "y": 120.0
+      }
+    },
+    {
+      "frame": 2,
+      "shoulder": {
+        "x": 92,
+        "y": 134
+      },
+      "grip": {
+        "x": 119.6,
+        "y": 128.7
+      },
+      "muzzle": {
+        "x": 192.8,
+        "y": 96.6
+      },
+      "eject": {
+        "x": 134.7,
+        "y": 108.1
+      }
+    },
+    {
+      "frame": 3,
+      "shoulder": {
+        "x": 92,
+        "y": 134
+      },
+      "grip": {
+        "x": 124.1,
+        "y": 133.8
+      },
+      "muzzle": {
+        "x": 202.0,
+        "y": 116.3
+      },
+      "eject": {
+        "x": 142.9,
+        "y": 116.4
+      }
+    }
+  ]
+}

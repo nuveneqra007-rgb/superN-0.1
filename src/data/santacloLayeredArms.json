@@ -1,0 +1,2502 @@
+{
+  "Pistol": {
+    "id": "santaclo_arms_pistol",
+    "weaponType": "Pistol",
+    "gripKind": "pistol",
+    "bodyVariant": "1h",
+    "image": "/assets/sprites/player/santaclo_arms_pistol.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 320,
+    "cellHeight": 200,
+    "width": 1280,
+    "height": 200,
+    "groundY": 200,
+    "anchorX": 48,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      2
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 126.0,
+          "y": 118.0
+        },
+        "muzzle": {
+          "x": 183.0,
+          "y": 98.0
+        },
+        "eject": {
+          "x": 144.0,
+          "y": 94.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 124.0,
+          "y": 118.0
+        },
+        "muzzle": {
+          "x": 181.0,
+          "y": 98.0
+        },
+        "eject": {
+          "x": 142.0,
+          "y": 94.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 119.5,
+          "y": 98.8
+        },
+        "muzzle": {
+          "x": 169.4,
+          "y": 64.8
+        },
+        "eject": {
+          "x": 130.7,
+          "y": 71.0
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 124.8,
+          "y": 112.6
+        },
+        "muzzle": {
+          "x": 180.3,
+          "y": 88.7
+        },
+        "eject": {
+          "x": 141.1,
+          "y": 87.4
+        }
+      }
+    ]
+  },
+  "Pistol45": {
+    "id": "santaclo_arms_pistol45",
+    "weaponType": "Pistol45",
+    "gripKind": "pistol",
+    "bodyVariant": "1h",
+    "image": "/assets/sprites/player/santaclo_arms_pistol45.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 320,
+    "cellHeight": 200,
+    "width": 1280,
+    "height": 200,
+    "groundY": 200,
+    "anchorX": 48,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      2
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 126.0,
+          "y": 118.0
+        },
+        "muzzle": {
+          "x": 192.0,
+          "y": 98.0
+        },
+        "eject": {
+          "x": 144.0,
+          "y": 94.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 124.0,
+          "y": 118.0
+        },
+        "muzzle": {
+          "x": 190.0,
+          "y": 98.0
+        },
+        "eject": {
+          "x": 142.0,
+          "y": 94.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 118.8,
+          "y": 96.4
+        },
+        "muzzle": {
+          "x": 176.0,
+          "y": 57.9
+        },
+        "eject": {
+          "x": 129.0,
+          "y": 68.2
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 124.8,
+          "y": 112.6
+        },
+        "muzzle": {
+          "x": 189.3,
+          "y": 88.1
+        },
+        "eject": {
+          "x": 141.1,
+          "y": 87.4
+        }
+      }
+    ]
+  },
+  "Revolver": {
+    "id": "santaclo_arms_revolver",
+    "weaponType": "Revolver",
+    "gripKind": "pistol",
+    "bodyVariant": "1h",
+    "image": "/assets/sprites/player/santaclo_arms_revolver.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 320,
+    "cellHeight": 200,
+    "width": 1280,
+    "height": 200,
+    "groundY": 200,
+    "anchorX": 48,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      2
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 126.0,
+          "y": 118.0
+        },
+        "muzzle": {
+          "x": 206.0,
+          "y": 96.0
+        },
+        "eject": {
+          "x": 142.0,
+          "y": 92.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 124.0,
+          "y": 118.0
+        },
+        "muzzle": {
+          "x": 204.0,
+          "y": 96.0
+        },
+        "eject": {
+          "x": 140.0,
+          "y": 92.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 118.4,
+          "y": 95.1
+        },
+        "muzzle": {
+          "x": 187.7,
+          "y": 49.5
+        },
+        "eject": {
+          "x": 125.6,
+          "y": 65.5
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 124.8,
+          "y": 112.6
+        },
+        "muzzle": {
+          "x": 203.1,
+          "y": 85.1
+        },
+        "eject": {
+          "x": 139.0,
+          "y": 85.6
+        }
+      }
+    ]
+  },
+  "Magnum": {
+    "id": "santaclo_arms_magnum",
+    "weaponType": "Magnum",
+    "gripKind": "pistol",
+    "bodyVariant": "1h",
+    "image": "/assets/sprites/player/santaclo_arms_magnum.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 320,
+    "cellHeight": 200,
+    "width": 1280,
+    "height": 200,
+    "groundY": 200,
+    "anchorX": 48,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      2
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 126.0,
+          "y": 118.0
+        },
+        "muzzle": {
+          "x": 208.0,
+          "y": 96.0
+        },
+        "eject": {
+          "x": 142.0,
+          "y": 90.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 124.0,
+          "y": 118.0
+        },
+        "muzzle": {
+          "x": 206.0,
+          "y": 96.0
+        },
+        "eject": {
+          "x": 140.0,
+          "y": 90.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 117.5,
+          "y": 92.7
+        },
+        "muzzle": {
+          "x": 187.1,
+          "y": 44.0
+        },
+        "eject": {
+          "x": 123.0,
+          "y": 60.9
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 124.7,
+          "y": 111.3
+        },
+        "muzzle": {
+          "x": 204.5,
+          "y": 82.2
+        },
+        "eject": {
+          "x": 138.2,
+          "y": 82.0
+        }
+      }
+    ]
+  },
+  "SilencedPistol": {
+    "id": "santaclo_arms_silencedpistol",
+    "weaponType": "SilencedPistol",
+    "gripKind": "pistol",
+    "bodyVariant": "1h",
+    "image": "/assets/sprites/player/santaclo_arms_silencedpistol.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 320,
+    "cellHeight": 200,
+    "width": 1280,
+    "height": 200,
+    "groundY": 200,
+    "anchorX": 48,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      2
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 126.0,
+          "y": 118.0
+        },
+        "muzzle": {
+          "x": 241.0,
+          "y": 98.0
+        },
+        "eject": {
+          "x": 142.0,
+          "y": 94.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 124.0,
+          "y": 118.0
+        },
+        "muzzle": {
+          "x": 239.0,
+          "y": 98.0
+        },
+        "eject": {
+          "x": 140.0,
+          "y": 94.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 121.4,
+          "y": 109.0
+        },
+        "muzzle": {
+          "x": 233.2,
+          "y": 75.1
+        },
+        "eject": {
+          "x": 134.4,
+          "y": 83.2
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 125.0,
+          "y": 115.3
+        },
+        "muzzle": {
+          "x": 239.2,
+          "y": 91.3
+        },
+        "eject": {
+          "x": 140.1,
+          "y": 90.8
+        }
+      }
+    ]
+  },
+  "MachinePistol": {
+    "id": "santaclo_arms_machinepistol",
+    "weaponType": "MachinePistol",
+    "gripKind": "pistol",
+    "bodyVariant": "1h",
+    "image": "/assets/sprites/player/santaclo_arms_machinepistol.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 320,
+    "cellHeight": 200,
+    "width": 1280,
+    "height": 200,
+    "groundY": 200,
+    "anchorX": 48,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      2
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 126.0,
+          "y": 118.0
+        },
+        "muzzle": {
+          "x": 213.0,
+          "y": 98.0
+        },
+        "eject": {
+          "x": 136.0,
+          "y": 92.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 124.0,
+          "y": 118.0
+        },
+        "muzzle": {
+          "x": 211.0,
+          "y": 98.0
+        },
+        "eject": {
+          "x": 134.0,
+          "y": 92.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 120.9,
+          "y": 105.2
+        },
+        "muzzle": {
+          "x": 203.1,
+          "y": 70.3
+        },
+        "eject": {
+          "x": 126.2,
+          "y": 77.8
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 125.0,
+          "y": 115.3
+        },
+        "muzzle": {
+          "x": 211.2,
+          "y": 92.3
+        },
+        "eject": {
+          "x": 134.0,
+          "y": 89.0
+        }
+      }
+    ]
+  },
+  "Uzi": {
+    "id": "santaclo_arms_uzi",
+    "weaponType": "Uzi",
+    "gripKind": "pistol",
+    "bodyVariant": "1h",
+    "image": "/assets/sprites/player/santaclo_arms_uzi.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 320,
+    "cellHeight": 200,
+    "width": 1280,
+    "height": 200,
+    "groundY": 200,
+    "anchorX": 48,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      2
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 126.0,
+          "y": 118.0
+        },
+        "muzzle": {
+          "x": 193.0,
+          "y": 96.0
+        },
+        "eject": {
+          "x": 138.0,
+          "y": 90.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 124.0,
+          "y": 118.0
+        },
+        "muzzle": {
+          "x": 191.0,
+          "y": 96.0
+        },
+        "eject": {
+          "x": 136.0,
+          "y": 90.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 120.9,
+          "y": 105.2
+        },
+        "muzzle": {
+          "x": 183.0,
+          "y": 71.8
+        },
+        "eject": {
+          "x": 127.8,
+          "y": 75.5
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 125.0,
+          "y": 115.3
+        },
+        "muzzle": {
+          "x": 191.1,
+          "y": 91.0
+        },
+        "eject": {
+          "x": 136.0,
+          "y": 86.9
+        }
+      }
+    ]
+  },
+  "SilencedUzi": {
+    "id": "santaclo_arms_silenceduzi",
+    "weaponType": "SilencedUzi",
+    "gripKind": "pistol",
+    "bodyVariant": "1h",
+    "image": "/assets/sprites/player/santaclo_arms_silenceduzi.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 320,
+    "cellHeight": 200,
+    "width": 1280,
+    "height": 200,
+    "groundY": 200,
+    "anchorX": 48,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      2
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 126.0,
+          "y": 118.0
+        },
+        "muzzle": {
+          "x": 238.0,
+          "y": 96.0
+        },
+        "eject": {
+          "x": 136.0,
+          "y": 90.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 124.0,
+          "y": 118.0
+        },
+        "muzzle": {
+          "x": 236.0,
+          "y": 96.0
+        },
+        "eject": {
+          "x": 134.0,
+          "y": 90.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 121.4,
+          "y": 109.0
+        },
+        "muzzle": {
+          "x": 229.9,
+          "y": 73.5
+        },
+        "eject": {
+          "x": 128.0,
+          "y": 80.0
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 125.0,
+          "y": 115.3
+        },
+        "muzzle": {
+          "x": 236.1,
+          "y": 89.4
+        },
+        "eject": {
+          "x": 134.0,
+          "y": 87.0
+        }
+      }
+    ]
+  },
+  "FlareGun": {
+    "id": "santaclo_arms_flaregun",
+    "weaponType": "FlareGun",
+    "gripKind": "pistol",
+    "bodyVariant": "1h",
+    "image": "/assets/sprites/player/santaclo_arms_flaregun.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 320,
+    "cellHeight": 200,
+    "width": 1280,
+    "height": 200,
+    "groundY": 200,
+    "anchorX": 48,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      2
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 126.0,
+          "y": 118.0
+        },
+        "muzzle": {
+          "x": 190.0,
+          "y": 98.0
+        },
+        "eject": {
+          "x": 144.0,
+          "y": 92.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 124.0,
+          "y": 118.0
+        },
+        "muzzle": {
+          "x": 188.0,
+          "y": 98.0
+        },
+        "eject": {
+          "x": 142.0,
+          "y": 92.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 119.5,
+          "y": 98.8
+        },
+        "muzzle": {
+          "x": 176.1,
+          "y": 63.0
+        },
+        "eject": {
+          "x": 130.1,
+          "y": 69.1
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 48,
+          "y": 118
+        },
+        "grip": {
+          "x": 124.8,
+          "y": 112.6
+        },
+        "muzzle": {
+          "x": 187.3,
+          "y": 88.2
+        },
+        "eject": {
+          "x": 141.0,
+          "y": 85.4
+        }
+      }
+    ]
+  },
+  "Assault": {
+    "id": "santaclo_arms_assault",
+    "weaponType": "Assault",
+    "gripKind": "rifle",
+    "bodyVariant": "2h",
+    "image": "/assets/sprites/player/santaclo_arms_assault.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 360,
+    "cellHeight": 240,
+    "width": 1440,
+    "height": 240,
+    "groundY": 240,
+    "anchorX": 92,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      2
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 126.0,
+          "y": 136.0
+        },
+        "muzzle": {
+          "x": 247.0,
+          "y": 124.0
+        },
+        "eject": {
+          "x": 158.0,
+          "y": 118.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 123.0,
+          "y": 136.0
+        },
+        "muzzle": {
+          "x": 244.0,
+          "y": 124.0
+        },
+        "eject": {
+          "x": 155.0,
+          "y": 118.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 119.9,
+          "y": 131.1
+        },
+        "muzzle": {
+          "x": 237.0,
+          "y": 98.3
+        },
+        "eject": {
+          "x": 148.3,
+          "y": 107.8
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 124.1,
+          "y": 134.9
+        },
+        "muzzle": {
+          "x": 244.6,
+          "y": 118.7
+        },
+        "eject": {
+          "x": 155.4,
+          "y": 115.8
+        }
+      }
+    ]
+  },
+  "Carbine": {
+    "id": "santaclo_arms_carbine",
+    "weaponType": "Carbine",
+    "gripKind": "rifle",
+    "bodyVariant": "2h",
+    "image": "/assets/sprites/player/santaclo_arms_carbine.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 360,
+    "cellHeight": 240,
+    "width": 1440,
+    "height": 240,
+    "groundY": 240,
+    "anchorX": 92,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      2
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 126.0,
+          "y": 136.0
+        },
+        "muzzle": {
+          "x": 247.0,
+          "y": 124.0
+        },
+        "eject": {
+          "x": 158.0,
+          "y": 120.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 123.0,
+          "y": 136.0
+        },
+        "muzzle": {
+          "x": 244.0,
+          "y": 124.0
+        },
+        "eject": {
+          "x": 155.0,
+          "y": 120.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 119.9,
+          "y": 131.1
+        },
+        "muzzle": {
+          "x": 237.0,
+          "y": 98.3
+        },
+        "eject": {
+          "x": 148.7,
+          "y": 109.8
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 124.1,
+          "y": 134.9
+        },
+        "muzzle": {
+          "x": 244.6,
+          "y": 118.7
+        },
+        "eject": {
+          "x": 155.5,
+          "y": 117.8
+        }
+      }
+    ]
+  },
+  "Sniper": {
+    "id": "santaclo_arms_sniper",
+    "weaponType": "Sniper",
+    "gripKind": "rifle",
+    "bodyVariant": "2h",
+    "image": "/assets/sprites/player/santaclo_arms_sniper.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 360,
+    "cellHeight": 240,
+    "width": 1440,
+    "height": 240,
+    "groundY": 240,
+    "anchorX": 92,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      2
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 126.0,
+          "y": 136.0
+        },
+        "muzzle": {
+          "x": 248.0,
+          "y": 122.0
+        },
+        "eject": {
+          "x": 157.0,
+          "y": 116.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 123.0,
+          "y": 136.0
+        },
+        "muzzle": {
+          "x": 245.0,
+          "y": 122.0
+        },
+        "eject": {
+          "x": 154.0,
+          "y": 116.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 119.7,
+          "y": 129.2
+        },
+        "muzzle": {
+          "x": 234.6,
+          "y": 86.1
+        },
+        "eject": {
+          "x": 144.9,
+          "y": 102.3
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 124.1,
+          "y": 133.8
+        },
+        "muzzle": {
+          "x": 244.8,
+          "y": 111.3
+        },
+        "eject": {
+          "x": 153.6,
+          "y": 111.6
+        }
+      }
+    ]
+  },
+  "Shotgun": {
+    "id": "santaclo_arms_shotgun",
+    "weaponType": "Shotgun",
+    "gripKind": "rifle",
+    "bodyVariant": "2h",
+    "image": "/assets/sprites/player/santaclo_arms_shotgun.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 360,
+    "cellHeight": 240,
+    "width": 1440,
+    "height": 240,
+    "groundY": 240,
+    "anchorX": 92,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      2
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 126.0,
+          "y": 136.0
+        },
+        "muzzle": {
+          "x": 234.0,
+          "y": 124.0
+        },
+        "eject": {
+          "x": 153.0,
+          "y": 120.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 123.0,
+          "y": 136.0
+        },
+        "muzzle": {
+          "x": 231.0,
+          "y": 124.0
+        },
+        "eject": {
+          "x": 150.0,
+          "y": 120.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 119.7,
+          "y": 129.7
+        },
+        "muzzle": {
+          "x": 222.3,
+          "y": 93.7
+        },
+        "eject": {
+          "x": 142.4,
+          "y": 108.0
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 124.1,
+          "y": 134.3
+        },
+        "muzzle": {
+          "x": 231.3,
+          "y": 116.7
+        },
+        "eject": {
+          "x": 150.2,
+          "y": 116.9
+        }
+      }
+    ]
+  },
+  "SawedOff": {
+    "id": "santaclo_arms_sawedoff",
+    "weaponType": "SawedOff",
+    "gripKind": "rifle",
+    "bodyVariant": "2h",
+    "image": "/assets/sprites/player/santaclo_arms_sawedoff.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 360,
+    "cellHeight": 240,
+    "width": 1440,
+    "height": 240,
+    "groundY": 240,
+    "anchorX": 92,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      2
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 126.0,
+          "y": 136.0
+        },
+        "muzzle": {
+          "x": 205.0,
+          "y": 124.0
+        },
+        "eject": {
+          "x": 146.0,
+          "y": 120.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 123.0,
+          "y": 136.0
+        },
+        "muzzle": {
+          "x": 202.0,
+          "y": 124.0
+        },
+        "eject": {
+          "x": 143.0,
+          "y": 120.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 119.6,
+          "y": 128.7
+        },
+        "muzzle": {
+          "x": 192.8,
+          "y": 96.6
+        },
+        "eject": {
+          "x": 134.7,
+          "y": 108.1
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 124.1,
+          "y": 133.8
+        },
+        "muzzle": {
+          "x": 202.0,
+          "y": 116.3
+        },
+        "eject": {
+          "x": 142.9,
+          "y": 116.4
+        }
+      }
+    ]
+  },
+  "DarkShotgun": {
+    "id": "santaclo_arms_darkshotgun",
+    "weaponType": "DarkShotgun",
+    "gripKind": "rifle",
+    "bodyVariant": "2h",
+    "image": "/assets/sprites/player/santaclo_arms_darkshotgun.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 360,
+    "cellHeight": 240,
+    "width": 1440,
+    "height": 240,
+    "groundY": 240,
+    "anchorX": 92,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      2
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 126.0,
+          "y": 136.0
+        },
+        "muzzle": {
+          "x": 216.0,
+          "y": 124.0
+        },
+        "eject": {
+          "x": 147.0,
+          "y": 120.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 123.0,
+          "y": 136.0
+        },
+        "muzzle": {
+          "x": 213.0,
+          "y": 124.0
+        },
+        "eject": {
+          "x": 144.0,
+          "y": 120.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 119.7,
+          "y": 129.2
+        },
+        "muzzle": {
+          "x": 204.1,
+          "y": 95.8
+        },
+        "eject": {
+          "x": 136.2,
+          "y": 108.6
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 124.1,
+          "y": 133.8
+        },
+        "muzzle": {
+          "x": 213.0,
+          "y": 115.5
+        },
+        "eject": {
+          "x": 143.9,
+          "y": 116.3
+        }
+      }
+    ]
+  },
+  "SMG": {
+    "id": "santaclo_arms_smg",
+    "weaponType": "SMG",
+    "gripKind": "rifle",
+    "bodyVariant": "2h",
+    "image": "/assets/sprites/player/santaclo_arms_smg.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 360,
+    "cellHeight": 240,
+    "width": 1440,
+    "height": 240,
+    "groundY": 240,
+    "anchorX": 92,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      2
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 126.0,
+          "y": 136.0
+        },
+        "muzzle": {
+          "x": 228.0,
+          "y": 122.0
+        },
+        "eject": {
+          "x": 151.0,
+          "y": 116.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 123.0,
+          "y": 136.0
+        },
+        "muzzle": {
+          "x": 225.0,
+          "y": 122.0
+        },
+        "eject": {
+          "x": 148.0,
+          "y": 116.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 120.0,
+          "y": 132.1
+        },
+        "muzzle": {
+          "x": 219.1,
+          "y": 104.0
+        },
+        "eject": {
+          "x": 142.0,
+          "y": 108.8
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 124.1,
+          "y": 134.9
+        },
+        "muzzle": {
+          "x": 225.5,
+          "y": 117.3
+        },
+        "eject": {
+          "x": 148.3,
+          "y": 114.0
+        }
+      }
+    ]
+  },
+  "MP50": {
+    "id": "santaclo_arms_mp50",
+    "weaponType": "MP50",
+    "gripKind": "rifle",
+    "bodyVariant": "2h",
+    "image": "/assets/sprites/player/santaclo_arms_mp50.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 360,
+    "cellHeight": 240,
+    "width": 1440,
+    "height": 240,
+    "groundY": 240,
+    "anchorX": 92,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      2
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 126.0,
+          "y": 136.0
+        },
+        "muzzle": {
+          "x": 222.0,
+          "y": 120.0
+        },
+        "eject": {
+          "x": 149.0,
+          "y": 114.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 123.0,
+          "y": 136.0
+        },
+        "muzzle": {
+          "x": 219.0,
+          "y": 120.0
+        },
+        "eject": {
+          "x": 146.0,
+          "y": 114.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 120.0,
+          "y": 132.1
+        },
+        "muzzle": {
+          "x": 212.8,
+          "y": 102.9
+        },
+        "eject": {
+          "x": 139.7,
+          "y": 107.1
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 124.1,
+          "y": 134.9
+        },
+        "muzzle": {
+          "x": 219.4,
+          "y": 115.5
+        },
+        "eject": {
+          "x": 146.3,
+          "y": 112.1
+        }
+      }
+    ]
+  },
+  "TommyGun": {
+    "id": "santaclo_arms_tommygun",
+    "weaponType": "TommyGun",
+    "gripKind": "rifle",
+    "bodyVariant": "2h",
+    "image": "/assets/sprites/player/santaclo_arms_tommygun.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 360,
+    "cellHeight": 240,
+    "width": 1440,
+    "height": 240,
+    "groundY": 240,
+    "anchorX": 92,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      2
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 126.0,
+          "y": 136.0
+        },
+        "muzzle": {
+          "x": 236.0,
+          "y": 122.0
+        },
+        "eject": {
+          "x": 153.0,
+          "y": 118.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 123.0,
+          "y": 136.0
+        },
+        "muzzle": {
+          "x": 233.0,
+          "y": 122.0
+        },
+        "eject": {
+          "x": 150.0,
+          "y": 118.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 119.9,
+          "y": 131.1
+        },
+        "muzzle": {
+          "x": 225.8,
+          "y": 98.2
+        },
+        "eject": {
+          "x": 143.4,
+          "y": 108.7
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 124.1,
+          "y": 134.9
+        },
+        "muzzle": {
+          "x": 233.5,
+          "y": 117.1
+        },
+        "eject": {
+          "x": 150.4,
+          "y": 116.0
+        }
+      }
+    ]
+  },
+  "M60": {
+    "id": "santaclo_arms_m60",
+    "weaponType": "M60",
+    "gripKind": "heavy",
+    "bodyVariant": "2h",
+    "image": "/assets/sprites/player/santaclo_arms_m60.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 360,
+    "cellHeight": 240,
+    "width": 1440,
+    "height": 240,
+    "groundY": 240,
+    "anchorX": 92,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      2
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 122.0,
+          "y": 168.0
+        },
+        "muzzle": {
+          "x": 244.0,
+          "y": 140.0
+        },
+        "eject": {
+          "x": 152.0,
+          "y": 130.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 119.0,
+          "y": 168.0
+        },
+        "muzzle": {
+          "x": 241.0,
+          "y": 140.0
+        },
+        "eject": {
+          "x": 149.0,
+          "y": 130.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 121.5,
+          "y": 163.3
+        },
+        "muzzle": {
+          "x": 236.8,
+          "y": 114.6
+        },
+        "eject": {
+          "x": 144.5,
+          "y": 120.7
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 121.2,
+          "y": 167.0
+        },
+        "muzzle": {
+          "x": 242.1,
+          "y": 134.8
+        },
+        "eject": {
+          "x": 149.8,
+          "y": 128.0
+        }
+      }
+    ]
+  },
+  "Flamethrower": {
+    "id": "santaclo_arms_flamethrower",
+    "weaponType": "Flamethrower",
+    "gripKind": "heavy",
+    "bodyVariant": "2h",
+    "image": "/assets/sprites/player/santaclo_arms_flamethrower.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 360,
+    "cellHeight": 240,
+    "width": 1440,
+    "height": 240,
+    "groundY": 240,
+    "anchorX": 92,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      2
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 122.0,
+          "y": 162.0
+        },
+        "muzzle": {
+          "x": 234.0,
+          "y": 138.0
+        },
+        "eject": {
+          "x": 148.0,
+          "y": 130.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 119.0,
+          "y": 162.0
+        },
+        "muzzle": {
+          "x": 231.0,
+          "y": 138.0
+        },
+        "eject": {
+          "x": 145.0,
+          "y": 130.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 117.9,
+          "y": 160.3
+        },
+        "muzzle": {
+          "x": 227.9,
+          "y": 128.5
+        },
+        "eject": {
+          "x": 141.6,
+          "y": 126.5
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 120.5,
+          "y": 161.5
+        },
+        "muzzle": {
+          "x": 232.0,
+          "y": 135.6
+        },
+        "eject": {
+          "x": 145.9,
+          "y": 129.1
+        }
+      }
+    ]
+  },
+  "GLauncher": {
+    "id": "santaclo_arms_glauncher",
+    "weaponType": "GLauncher",
+    "gripKind": "heavy",
+    "bodyVariant": "2h",
+    "image": "/assets/sprites/player/santaclo_arms_glauncher.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 360,
+    "cellHeight": 240,
+    "width": 1440,
+    "height": 240,
+    "groundY": 240,
+    "anchorX": 92,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      2
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 122.0,
+          "y": 155.0
+        },
+        "muzzle": {
+          "x": 228.0,
+          "y": 134.0
+        },
+        "eject": {
+          "x": 147.0,
+          "y": 128.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 119.0,
+          "y": 155.0
+        },
+        "muzzle": {
+          "x": 225.0,
+          "y": 134.0
+        },
+        "eject": {
+          "x": 144.0,
+          "y": 128.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 120.1,
+          "y": 149.1
+        },
+        "muzzle": {
+          "x": 218.7,
+          "y": 104.8
+        },
+        "eject": {
+          "x": 138.4,
+          "y": 117.1
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 121.1,
+          "y": 153.5
+        },
+        "muzzle": {
+          "x": 225.8,
+          "y": 127.0
+        },
+        "eject": {
+          "x": 144.6,
+          "y": 125.2
+        }
+      }
+    ]
+  },
+  "Lazer": {
+    "id": "santaclo_arms_lazer",
+    "weaponType": "Lazer",
+    "gripKind": "heavy",
+    "bodyVariant": "2h",
+    "image": "/assets/sprites/player/santaclo_arms_lazer.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 360,
+    "cellHeight": 240,
+    "width": 1440,
+    "height": 240,
+    "groundY": 240,
+    "anchorX": 92,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      2
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 122.0,
+          "y": 165.0
+        },
+        "muzzle": {
+          "x": 206.0,
+          "y": 136.0
+        },
+        "eject": {
+          "x": 138.0,
+          "y": 128.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 119.0,
+          "y": 165.0
+        },
+        "muzzle": {
+          "x": 203.0,
+          "y": 136.0
+        },
+        "eject": {
+          "x": 135.0,
+          "y": 128.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 119.1,
+          "y": 162.3
+        },
+        "muzzle": {
+          "x": 199.6,
+          "y": 124.7
+        },
+        "eject": {
+          "x": 131.2,
+          "y": 123.9
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 121.1,
+          "y": 164.0
+        },
+        "muzzle": {
+          "x": 204.0,
+          "y": 132.1
+        },
+        "eject": {
+          "x": 135.8,
+          "y": 126.5
+        }
+      }
+    ]
+  },
+  "Bazooka": {
+    "id": "santaclo_arms_bazooka",
+    "weaponType": "Bazooka",
+    "gripKind": "bazooka",
+    "bodyVariant": "2h",
+    "image": "/assets/sprites/player/santaclo_arms_bazooka.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 360,
+    "cellHeight": 240,
+    "width": 1440,
+    "height": 240,
+    "groundY": 240,
+    "anchorX": 92,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      2
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 122.0,
+          "y": 160.0
+        },
+        "muzzle": {
+          "x": 220.0,
+          "y": 118.0
+        },
+        "eject": {
+          "x": 46.0,
+          "y": 118.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 119.0,
+          "y": 160.0
+        },
+        "muzzle": {
+          "x": 217.0,
+          "y": 118.0
+        },
+        "eject": {
+          "x": 43.0,
+          "y": 118.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 120.5,
+          "y": 154.9
+        },
+        "muzzle": {
+          "x": 208.7,
+          "y": 95.0
+        },
+        "eject": {
+          "x": 37.9,
+          "y": 128.2
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 121.3,
+          "y": 158.5
+        },
+        "muzzle": {
+          "x": 217.0,
+          "y": 111.4
+        },
+        "eject": {
+          "x": 43.2,
+          "y": 120.5
+        }
+      }
+    ]
+  },
+  "Bow": {
+    "id": "santaclo_arms_bow",
+    "weaponType": "Bow",
+    "gripKind": "bow",
+    "bodyVariant": "2h",
+    "image": "/assets/sprites/player/santaclo_arms_bow.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 360,
+    "cellHeight": 240,
+    "width": 1440,
+    "height": 240,
+    "groundY": 240,
+    "anchorX": 92,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      2
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 168.0,
+          "y": 134.0
+        },
+        "muzzle": {
+          "x": 222.0,
+          "y": 134.0
+        },
+        "eject": {
+          "x": 112.0,
+          "y": 134.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 165.0,
+          "y": 134.0
+        },
+        "muzzle": {
+          "x": 219.0,
+          "y": 134.0
+        },
+        "eject": {
+          "x": 112.0,
+          "y": 134.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 161.8,
+          "y": 129.1
+        },
+        "muzzle": {
+          "x": 215.7,
+          "y": 125.4
+        },
+        "eject": {
+          "x": 112.0,
+          "y": 132.6
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 166.0,
+          "y": 132.7
+        },
+        "muzzle": {
+          "x": 220.0,
+          "y": 131.8
+        },
+        "eject": {
+          "x": 112.0,
+          "y": 133.7
+        }
+      }
+    ]
+  },
+  "Rifle": {
+    "id": "santaclo_arms_assault",
+    "weaponType": "Rifle",
+    "gripKind": "rifle",
+    "bodyVariant": "2h",
+    "image": "/assets/sprites/player/santaclo_arms_assault.png",
+    "cols": 4,
+    "rows": 1,
+    "totalFrames": 4,
+    "cellWidth": 360,
+    "cellHeight": 240,
+    "width": 1440,
+    "height": 240,
+    "groundY": 240,
+    "anchorX": 92,
+    "frameDurations": [
+      2,
+      2,
+      2,
+      2
+    ],
+    "anchors": [
+      {
+        "frame": 0,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 126.0,
+          "y": 136.0
+        },
+        "muzzle": {
+          "x": 247.0,
+          "y": 124.0
+        },
+        "eject": {
+          "x": 158.0,
+          "y": 118.0
+        }
+      },
+      {
+        "frame": 1,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 123.0,
+          "y": 136.0
+        },
+        "muzzle": {
+          "x": 244.0,
+          "y": 124.0
+        },
+        "eject": {
+          "x": 155.0,
+          "y": 118.0
+        }
+      },
+      {
+        "frame": 2,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 119.9,
+          "y": 131.1
+        },
+        "muzzle": {
+          "x": 237.0,
+          "y": 98.3
+        },
+        "eject": {
+          "x": 148.3,
+          "y": 107.8
+        }
+      },
+      {
+        "frame": 3,
+        "shoulder": {
+          "x": 92,
+          "y": 134
+        },
+        "grip": {
+          "x": 124.1,
+          "y": 134.9
+        },
+        "muzzle": {
+          "x": 244.6,
+          "y": 118.7
+        },
+        "eject": {
+          "x": 155.4,
+          "y": 115.8
+        }
+      }
+    ]
+  }
+}

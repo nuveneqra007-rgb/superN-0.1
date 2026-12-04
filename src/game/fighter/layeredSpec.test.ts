@@ -11,6 +11,7 @@ import {
   computeLayeredNinjaFirearmAnchorsWorld,
   GYMRAT_LAYERED_ARMS_META,
   NINJA_LAYERED_ARMS_META,
+  SANTACLO_LAYERED_ARMS_META,
 } from './layeredRenderer';
 
 function setPx(buf: Uint8Array, w: number, x: number, y: number, rgb: readonly [number, number, number]) {
@@ -171,6 +172,56 @@ test('F6 Todas las armas de fuego del Gymrat por capas (25 entradas): PNGs exist
         });
         const r = Math.hypot(a.muzzle.x - a.shoulder.x, a.muzzle.y - a.shoulder.y);
         assert.ok(Math.abs(r - rBase) < 0.01, `Radio shoulder->muzzle debe ser constante en Gymrat ${weaponKey} a ${deg}°`);
+      }
+    }
+  }
+});
+
+test('F6 Todas las armas de fuego de Santaclo por capas (25 entradas): PNGs existen, coinciden con meta y muzzle rota con precisión < 1px', () => {
+  const bodyPng = path.resolve(process.cwd(), 'public/assets/sprites/player/santaclo_aim_body.png');
+  const body2hPng = path.resolve(process.cwd(), 'public/assets/sprites/player/santaclo_aim_body_2h.png');
+  assert.ok(fs.existsSync(bodyPng) && fs.existsSync(body2hPng), 'Falta santaclo_aim_body / 2h');
+
+  const entries = Object.entries(SANTACLO_LAYERED_ARMS_META);
+  assert.ok(entries.length >= 25, `Se esperan al menos 25 entradas de armas de fuego para Santaclo, hay ${entries.length}`);
+
+  for (const [weaponKey, meta] of entries) {
+    const pngRel = meta.image.replace(/^\//, '');
+    const pngPath = path.resolve(process.cwd(), 'public', pngRel);
+    assert.ok(fs.existsSync(pngPath), `Falta PNG Santaclo para ${weaponKey}: ${pngPath}`);
+    const buf = fs.readFileSync(pngPath);
+    assert.equal(buf.readUInt32BE(16), meta.width, `width PNG != meta en Santaclo ${weaponKey}`);
+    assert.equal(buf.readUInt32BE(20), meta.height, `height PNG != meta en Santaclo ${weaponKey}`);
+
+    const base = computeLayeredNinjaFirearmAnchorsWorld({
+      charId: 'santaclo',
+      x: 400,
+      y: 460,
+      facingRight: true,
+      weaponType: weaponKey,
+      aimAngle: 0,
+      charH: 82,
+      bodyFrame: 0,
+      armFrame: 0,
+    });
+    assert.ok(base.shoulder.x < base.muzzle.x, `muzzle Santaclo debe estar delante del hombro en ${weaponKey}`);
+
+    const rBase = Math.hypot(base.muzzle.x - base.shoulder.x, base.muzzle.y - base.shoulder.y);
+    for (const deg of [-85, -45, 0, 45, 85]) {
+      for (const facingRight of [true, false]) {
+        const a = computeLayeredNinjaFirearmAnchorsWorld({
+          charId: 'santaclo',
+          x: 400,
+          y: 460,
+          facingRight,
+          weaponType: weaponKey,
+          aimAngle: (deg * Math.PI) / 180,
+          charH: 82,
+          bodyFrame: 0,
+          armFrame: 0,
+        });
+        const r = Math.hypot(a.muzzle.x - a.shoulder.x, a.muzzle.y - a.shoulder.y);
+        assert.ok(Math.abs(r - rBase) < 0.01, `Radio shoulder->muzzle debe ser constante en Santaclo ${weaponKey} a ${deg}°`);
       }
     }
   }

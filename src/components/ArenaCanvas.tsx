@@ -943,6 +943,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     gymratTwoHandSheets: Record<string, HTMLImageElement>;
     gymratSwordComboSheet: HTMLImageElement | null;
     gymratThrowSheets: Record<string, HTMLImageElement>;
+    santacloGrabSheet: HTMLImageElement | null;
+    santacloOneHandSheets: Record<string, HTMLImageElement>;
+    santacloTwoHandSheets: Record<string, HTMLImageElement>;
+    santacloSwordComboSheet: HTMLImageElement | null;
+    santacloThrowSheets: Record<string, HTMLImageElement>;
     ninjaMacheteAttackSheet: HTMLImageElement | null;
     ninjaKnifeAttackSheet: HTMLImageElement | null;
     ninjaBatonAttackSheet: HTMLImageElement | null;
@@ -1183,6 +1188,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       shooter.fsm === PlayerFSMState.Crouch || shooter.fsm === PlayerFSMState.CrouchSlide;
 
     const shooterCharId = getFighterCharId(shooter);
+    const isSantaHeavyArsenal = shooterCharId === 'santaclo';
     const muzzleWorld = isLayeredNinjaFirearm(shooterCharId, shooter.equippedWeapon)
       ? computeLayeredNinjaFirearmAnchorsWorld({
           charId: shooterCharId,
@@ -1191,7 +1197,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           facingRight,
           weaponType: shooter.equippedWeapon,
           aimAngle,
-          charH: 74,
+          charH: isSantaHeavyArsenal ? 82 : 74,
           bodyFrame: resolveNinjaAimBodyFrame(shooter),
           armFrame: resolveNinjaFirearmArmFrame(shooter),
         }).muzzle
@@ -1216,7 +1222,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       muzzleX: aimedMuzzleX,
       muzzleY: aimedMuzzleY,
       dir,
-      damageMultiplier: shooter.damageDealtModifier,
+      damageMultiplier: shooter.damageDealtModifier * (isSantaHeavyArsenal ? 1.15 : 1.0),
       nextEntityId: () => s.nextEntityId++,
       bulletColor,
       aimAngle,
@@ -3145,6 +3151,60 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     const gymratGrabSheet = new Image();
     gymratGrabSheet.src = '/assets/sprites/player/gymrat_grab.png';
 
+    const santacloGrabSheet = new Image();
+    santacloGrabSheet.src = '/assets/sprites/player/santaclo_grab.png';
+
+    const santacloSwordComboSheet = new Image();
+    santacloSwordComboSheet.src = '/assets/sprites/player/santaclo_steel_sword_combo.png';
+
+    const santacloOneHandSheets: Record<string, HTMLImageElement> = {};
+    for (const [wType, slug] of [
+      [WeaponType.Katana, 'katana'],
+      [WeaponType.Machete, 'machete'],
+      [WeaponType.Knife, 'knife'],
+      [WeaponType.Baton, 'baton'],
+      [WeaponType.ShockBaton, 'shockbaton'],
+      [WeaponType.Whip, 'whip'],
+      [WeaponType.CueStick, 'cuestick'],
+    ] as const) {
+      const img = new Image();
+      img.src = `/assets/sprites/player/santaclo_${slug}_attack.png`;
+      santacloOneHandSheets[wType] = img;
+    }
+
+    const santacloTwoHandSheets: Record<string, HTMLImageElement> = {};
+    for (const [wType, slug] of [
+      [WeaponType.Axe, 'axe'],
+      [WeaponType.Bat, 'bat'],
+      [WeaponType.LeadPipe, 'leadpipe'],
+      [WeaponType.Hammer, 'hammer'],
+      [WeaponType.Chainsaw, 'chainsaw'],
+      [WeaponType.Chain, 'chain'],
+      [WeaponType.Flagpole, 'flagpole'],
+      [WeaponType.Chair, 'chair'],
+      [WeaponType.Pipe, 'pipe'],
+      [WeaponType.Bottle, 'bottle'],
+      [WeaponType.Teapot, 'teapot'],
+      [WeaponType.Pillow, 'pillow'],
+    ] as const) {
+      const img = new Image();
+      img.src = `/assets/sprites/player/santaclo_${slug}_attack.png`;
+      santacloTwoHandSheets[wType] = img;
+    }
+
+    const santacloThrowSheets: Record<string, HTMLImageElement> = {};
+    for (const [wType, slug] of [
+      [WeaponType.Grenade, 'grenade'],
+      [WeaponType.Molotov, 'molotov'],
+      [WeaponType.C4, 'c4'],
+      [WeaponType.Baseball, 'baseball'],
+      [WeaponType.Mine, 'mine'],
+    ] as const) {
+      const img = new Image();
+      img.src = `/assets/sprites/player/santaclo_throw_${slug}.png`;
+      santacloThrowSheets[wType] = img;
+    }
+
     const gymratSwordComboSheet = new Image();
     gymratSwordComboSheet.src = '/assets/sprites/player/gymrat_steel_sword_combo.png';
 
@@ -3390,6 +3450,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       ninjaKatanaAttackSheet,
       layeredFirearmImages,
       gymratGrabSheet,
+      santacloGrabSheet,
+      santacloOneHandSheets,
+      santacloTwoHandSheets,
+      santacloSwordComboSheet,
+      santacloThrowSheets,
       gymratOneHandSheets,
       gymratTwoHandSheets,
       gymratSwordComboSheet,
@@ -7182,13 +7247,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               });
             }
           } else {
-            // Sistema unificado de avance 6x3 para Ninja (Taijutsu, 3 ticks/frame) y Gymrat (Iron Brawler, 4 ticks/frame)
+            // Sistema unificado de avance 6x3 para Ninja (3 ticks/frame), Gymrat y Santaclo (4 ticks/frame)
             p1.meleeAnimTimer++;
-            const p1SheetCfg = getCharacterSpritesheetDef(s.p1Faction || p1.faction || BotFaction.Santa);
-            const totalMeleeFrames = isSantaP1 ? (p1SheetCfg?.meleeTotalFramesPerRow || 3) : 6;
-            const exitMeleeFrame = isSantaP1 ? 2 : 4;
-            const maxComboSteps = isSantaP1 ? 1 : 2;
-            const ticksPerMeleeFrame = isGymratP1 ? 4 : 3;
+            const totalMeleeFrames = 6;
+            const exitMeleeFrame = 4;
+            const maxComboSteps = 2;
+            const ticksPerMeleeFrame = isGymratP1 || isSantaP1 ? 4 : 3;
 
             if (p1.meleeAnimTimer >= ticksPerMeleeFrame) {
                 p1.meleeAnimTimer = 0;
@@ -7233,12 +7297,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 }
               }
 
-            // Detección de impacto en los fotogramas activos de golpe
-            // Para Gymrat (Iron Brawler 6x3) y Ninja (Taijutsu 6x3): Frames 2 y 3 de su fila actual
-            // Para Santa: Frame 2 (idx 1) y Frame 3 (idx 2)
-            const isImpactActive = isSantaP1
-              ? (p1.meleeAnimFrame === 1 || p1.meleeAnimFrame === 2)
-              : (p1.meleeAnimFrame >= 2 && p1.meleeAnimFrame <= 3);
+            // Detección de impacto en los fotogramas activos de golpe (Frames 2 y 3 de la fila actual para los 3 protagonistas 6x3)
+            const isImpactActive = p1.meleeAnimFrame >= 2 && p1.meleeAnimFrame <= 3;
 
             if (!p1.meleeHasHit && isImpactActive) {
               p1.meleeHasHit = true;
@@ -13280,17 +13340,17 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           !p.isTwoHandAttacking &&
           (p.fsm === PlayerFSMState.MeleeAttack || p.isSliding || p.isChargingHeavy);
 
-        // -2.5 Animación de Atrapar / Grappling exclusiva del Gymrat (4 frames)
+        // -2.5 Animación de Atrapar / Grappling exclusiva de Gymrat y Santaclo (4 frames)
         if (
-          isGymratFighter &&
-          p.isGrappling &&
-          s.gymratGrabSheet &&
-          s.gymratGrabSheet.complete &&
-          s.gymratGrabSheet.naturalWidth > 0
+          ((isGymratFighter && s.gymratGrabSheet?.complete && s.gymratGrabSheet.naturalWidth > 0) ||
+            (isSantaFighter && s.santacloGrabSheet?.complete && s.santacloGrabSheet.naturalWidth > 0)) &&
+          p.isGrappling
         ) {
           const gt = p.grappleTicks || 0;
           const grabFrame = gt < 4 ? 0 : gt < 9 ? 1 : gt < 85 ? 2 : 3;
-          drawSheetFrame(ctx, s.gymratGrabSheet, 'gymrat_grab', grabFrame, 4, 1, drawX, drawY, charW, charH);
+          const grabSheet = isSantaFighter ? s.santacloGrabSheet! : s.gymratGrabSheet!;
+          const grabMetaKey = isSantaFighter ? 'santaclo_grab' : 'gymrat_grab';
+          drawSheetFrame(ctx, grabSheet, grabMetaKey, grabFrame, 4, 1, drawX, drawY, charW, charH);
         } else if (
           p.isThrowing &&
           activeThrowSheet &&
@@ -13315,6 +13375,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               ? s.ninjaThrowSheets[throwDisplayWeapon]
               : charId === 'gymrat'
               ? s.gymratThrowSheets[throwDisplayWeapon]
+              : charId === 'santaclo'
+              ? s.santacloThrowSheets[throwDisplayWeapon]
               : null;
           const useDedicatedNinjaThrow = Boolean(
             dedicatedNinjaThrowSheet &&
@@ -13530,17 +13592,22 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             ctx.restore();
           }
         } else if (p.isTwoHandAttacking) {
-          const gymrat2hKey = p.twoHandAttackWeapon || p.equippedWeapon;
-          const gymrat2hSheet = isGymratFighter ? s.gymratTwoHandSheets[gymrat2hKey] : null;
-          if (gymrat2hSheet && gymrat2hSheet.complete && gymrat2hSheet.naturalWidth > 0) {
-            const safeCol = Math.max(0, Math.min(5, p.twoHandAnimFrame || 0));
-            const cellW = gymrat2hSheet.naturalWidth / 6;
-            const cellH = gymrat2hSheet.naturalHeight;
+          const custom2hKey = p.twoHandAttackWeapon || p.equippedWeapon;
+          const custom2hSheet = isGymratFighter
+            ? s.gymratTwoHandSheets[custom2hKey]
+            : isSantaFighter
+            ? s.santacloTwoHandSheets[custom2hKey]
+            : null;
+          if (custom2hSheet && custom2hSheet.complete && custom2hSheet.naturalWidth > 0) {
+            const totalCols2h = isSantaFighter ? 5 : 6;
+            const safeCol = Math.max(0, Math.min(totalCols2h - 1, p.twoHandAnimFrame || 0));
+            const cellW = custom2hSheet.naturalWidth / totalCols2h;
+            const cellH = custom2hSheet.naturalHeight;
             const targetDrawW = charW * (400 / 280);
             const targetDrawX = -targetDrawW * 0.36;
             const prevSmooth = ctx.imageSmoothingEnabled;
             ctx.imageSmoothingEnabled = false;
-            ctx.drawImage(gymrat2hSheet, safeCol * cellW, 0, cellW, cellH, targetDrawX, drawY, targetDrawW, charH);
+            ctx.drawImage(custom2hSheet, safeCol * cellW, 0, cellW, cellH, targetDrawX, drawY, targetDrawW, charH);
             ctx.imageSmoothingEnabled = prevSmooth;
           } else {
           const twoHandSpecRender = resolveNinjaTwoHandAnimSpec({
@@ -13734,13 +13801,27 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           }
           }
         } else if (
-          (charId === 'ninja' || charId === 'gymrat') &&
+          (charId === 'ninja' || charId === 'gymrat' || charId === 'santaclo') &&
           p.equippedWeapon === WeaponType.Sword &&
           (p.isOneHandAttacking || p.isMeleeComboAttacking || p.isSliding || p.isChargingHeavy) &&
-          ((charId === 'gymrat' ? s.gymratSwordComboSheet : s.swordComboSheet)?.complete) &&
-          ((charId === 'gymrat' ? s.gymratSwordComboSheet : s.swordComboSheet)!.naturalWidth > 0)
+          ((charId === 'gymrat'
+            ? s.gymratSwordComboSheet
+            : charId === 'santaclo'
+            ? s.santacloSwordComboSheet
+            : s.swordComboSheet)?.complete) &&
+          ((charId === 'gymrat'
+            ? s.gymratSwordComboSheet
+            : charId === 'santaclo'
+            ? s.santacloSwordComboSheet
+            : s.swordComboSheet)!.naturalWidth > 0)
         ) {
-          const activeSwordSheet = (charId === 'gymrat' ? s.gymratSwordComboSheet : s.swordComboSheet)!;
+          const activeSwordSheet = (
+            charId === 'gymrat'
+              ? s.gymratSwordComboSheet
+              : charId === 'santaclo'
+              ? s.santacloSwordComboSheet
+              : s.swordComboSheet
+          )!;
           const swordCols = 4;
           const swordRows = 4;
           const sw = activeSwordSheet.naturalWidth / swordCols;
@@ -13764,25 +13845,29 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           }
           const sCol = sFrame % swordCols;
           const sRow = Math.floor(sFrame / swordCols);
-          const swordDrawW = charId === 'gymrat' ? charW * (420 / 280) : charW * (320 / 210);
+          const swordDrawW = charId === 'ninja' ? charW * (320 / 210) : charW * (420 / 280);
           const swordDrawH = charH;
-          const swordDrawX = charId === 'gymrat' ? -swordDrawW * 0.38 : -swordDrawW / 2 + 10;
+          const swordDrawX = charId === 'ninja' ? -swordDrawW / 2 + 10 : -swordDrawW * 0.38;
           const swordDrawY = drawY;
           const prevSmooth = ctx.imageSmoothingEnabled;
           ctx.imageSmoothingEnabled = false;
           ctx.drawImage(activeSwordSheet, sCol * sw, sRow * sh, sw, sh, swordDrawX, swordDrawY, swordDrawW, swordDrawH);
           ctx.imageSmoothingEnabled = prevSmooth;
         } else if (p.isOneHandAttacking) {
-          const gymrat1hSheet = isGymratFighter ? s.gymratOneHandSheets[p.equippedWeapon] : null;
-          if (gymrat1hSheet && gymrat1hSheet.complete && gymrat1hSheet.naturalWidth > 0) {
+          const custom1hSheet = isGymratFighter
+            ? s.gymratOneHandSheets[p.equippedWeapon]
+            : isSantaFighter
+            ? s.santacloOneHandSheets[p.equippedWeapon]
+            : null;
+          if (custom1hSheet && custom1hSheet.complete && custom1hSheet.naturalWidth > 0) {
             const safeCol = Math.max(0, Math.min(4, p.oneHandAnimFrame || 0));
-            const cellW = gymrat1hSheet.naturalWidth / 5;
-            const cellH = gymrat1hSheet.naturalHeight;
+            const cellW = custom1hSheet.naturalWidth / 5;
+            const cellH = custom1hSheet.naturalHeight;
             const targetDrawW = charW * (400 / 280);
             const targetDrawX = -targetDrawW * 0.36;
             const prevSmooth = ctx.imageSmoothingEnabled;
             ctx.imageSmoothingEnabled = false;
-            ctx.drawImage(gymrat1hSheet, safeCol * cellW, 0, cellW, cellH, targetDrawX, drawY, targetDrawW, charH);
+            ctx.drawImage(custom1hSheet, safeCol * cellW, 0, cellW, cellH, targetDrawX, drawY, targetDrawW, charH);
             ctx.imageSmoothingEnabled = prevSmooth;
           } else {
           const animSpecRender = resolveNinjaOneHandAnimSpec({
@@ -14029,9 +14114,13 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               }
             }
           } else if (isSantaFighter && activeMeleeSheet) {
-            // Santa Claus: Hoja de 6 frames horizontales contundentes
-            const safeFrame = Math.max(0, Math.min(5, p.meleeAnimFrame));
-            drawSheetFrame(ctx, activeMeleeSheet, 'santaclo_melee', safeFrame, 6, 1, drawX, drawY, charW, charH);
+            // Santa Claus ("Veterano Pesado"): Combo 6x3 de 3 golpes defensivos (Derechazo -> Patada Bota -> Remate Saco)
+            const meleeCols = 6;
+            const meleeRows = 3;
+            const safeRow = Math.max(0, Math.min(meleeRows - 1, p.meleeComboStep || 0));
+            const safeCol = Math.max(0, Math.min(meleeCols - 1, p.meleeAnimFrame || 0));
+            const frameIndex = safeRow * meleeCols + safeCol;
+            drawSheetFrame(ctx, activeMeleeSheet, 'santaclo_melee', frameIndex, meleeCols, meleeRows, drawX, drawY, charW, charH);
 
             if (isOneHandBluntWeapon(p.equippedWeapon)) {
               const wImg = s.weaponImages[p.equippedWeapon] || null;

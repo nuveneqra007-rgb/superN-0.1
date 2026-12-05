@@ -9,8 +9,9 @@ import { sounds } from '../game/SoundEffects';
 import { Volume2, VolumeX, ChevronRight, X } from 'lucide-react';
 import { CONTROLS_TEXT } from '../game/Controls';
 import { useMobileDevice } from '../hooks/useMobileDevice';
+import { CAMPAIGN_WORLDS, loadCampaignProgress } from '../game/CampaignData';
 
-export type GameMode = 'vsBot' | 'local1v1' | 'practice' | 'coop';
+export type GameMode = 'vsBot' | 'local1v1' | 'practice' | 'coop' | 'campaign';
 
 interface ModeSelectScreenProps {
   selectedMode: GameMode;
@@ -20,9 +21,10 @@ interface ModeSelectScreenProps {
 }
 
 interface PrimaryOption {
-  id: 'solo' | 'versus' | 'tutorial' | 'config';
+  id: 'campaign' | 'solo' | 'versus' | 'tutorial' | 'config';
   title: string;
   tag: string;
+  accent?: 'campaign';
   subOptions: {
     id: string;
     title: string;
@@ -38,8 +40,13 @@ export const ModeSelectScreen: React.FC<ModeSelectScreenProps> = ({
 }) => {
   const { isMobile } = useMobileDevice();
   const [muted, setMuted] = useState<boolean>(sounds.getMuted());
+  const campaignProgress = loadCampaignProgress();
   const [activePrimaryIdx, setActivePrimaryIdx] = useState<number>(
-    selectedMode === 'local1v1' || selectedMode === 'coop' ? 1 : 0
+    selectedMode === 'campaign'
+      ? 0
+      : selectedMode === 'local1v1' || selectedMode === 'coop'
+      ? 2
+      : 0
   );
   const [isSubMenuFocused, setIsSubMenuFocused] = useState<boolean>(false);
   const [activeSubIdx, setActiveSubIdx] = useState<number>(0);
@@ -51,6 +58,12 @@ export const ModeSelectScreen: React.FC<ModeSelectScreenProps> = ({
     setMuted(next);
     sounds.playPickup();
   }, [muted]);
+
+  const startCampaign = useCallback(() => {
+    sounds.playPickup();
+    onSelectMode('campaign');
+    onConfirmMode('campaign');
+  }, [onSelectMode, onConfirmMode]);
 
   const startSolo = useCallback(() => {
     sounds.playPickup();
@@ -76,12 +89,41 @@ export const ModeSelectScreen: React.FC<ModeSelectScreenProps> = ({
     onConfirmMode('coop');
   }, [onSelectMode, onConfirmMode]);
 
+  const completedWorldsCount = campaignProgress.completedWorldIds.length;
+  const nextWorldNumber = Math.min(CAMPAIGN_WORLDS.length, campaignProgress.unlockedWorldIndex + 1);
+
   const allPrimaryOptions: PrimaryOption[] = [
+    {
+      id: 'campaign',
+      title: 'CAMPAÑA · 7 MUNDOS',
+      tag: `${completedWorldsCount}/${CAMPAIGN_WORLDS.length}`,
+      accent: 'campaign',
+      subOptions: [
+        {
+          id: 'campaign-enter',
+          title:
+            completedWorldsCount > 0
+              ? `CONTINUAR (MUNDO ${nextWorldNumber})`
+              : 'INICIAR CAMPAÑA ARCADE',
+          action: startCampaign,
+        },
+        {
+          id: 'campaign-practice',
+          title: 'PRÁCTICA RÁPIDA',
+          action: startPractice,
+        },
+      ],
+    },
     {
       id: 'solo',
       title: '1 JUGADOR',
       tag: 'SOLO',
       subOptions: [
+        {
+          id: 'solo-campaign',
+          title: 'CAMPAÑA · 7 MUNDOS',
+          action: startCampaign,
+        },
         {
           id: 'solo-vs-bot',
           title: 'DUELO VS BOT (IA)',
@@ -225,7 +267,9 @@ export const ModeSelectScreen: React.FC<ModeSelectScreenProps> = ({
         setActiveSubIdx(0);
       } else if (key === ' ' || key === 'Enter') {
         e.preventDefault();
-        if (currentPrimary.id === 'solo') {
+        if (currentPrimary.id === 'campaign') {
+          startCampaign();
+        } else if (currentPrimary.id === 'solo') {
           startSolo();
         } else if (currentPrimary.id === 'versus') {
           startVersus();
@@ -248,6 +292,7 @@ export const ModeSelectScreen: React.FC<ModeSelectScreenProps> = ({
     currentPrimary,
     primaryOptions.length,
     activeModal,
+    startCampaign,
     startSolo,
     startVersus,
     onBackToLanding,
@@ -430,7 +475,8 @@ export const ModeSelectScreen: React.FC<ModeSelectScreenProps> = ({
                     sounds.playPickup();
                     setActivePrimaryIdx(idx);
                     setActiveSubIdx(0);
-                    if (opt.id === 'solo') startSolo();
+                    if (opt.id === 'campaign') startCampaign();
+                    else if (opt.id === 'solo') startSolo();
                     else if (opt.id === 'versus') startVersus();
                     else if (opt.id === 'tutorial') setActiveModal('tutorial');
                     else if (opt.id === 'config') setIsSubMenuFocused(true);
@@ -443,29 +489,45 @@ export const ModeSelectScreen: React.FC<ModeSelectScreenProps> = ({
                     }
                   }}
                   className={`group flex items-center justify-between gap-3 border-2 transition-colors duration-100 cursor-pointer active:translate-y-[2px] text-left ${
-                    isMobile ? 'px-3 py-2 min-h-[40px]' : 'px-4 py-3'
+                    isMobile ? 'px-3 py-2 min-h-[38px]' : 'px-4 py-3'
                   } ${
                     isSelected
-                      ? 'bg-[#161a20] border-[#f59e0b] text-[#fbbf24] shadow-[4px_4px_0_#000]'
+                      ? opt.accent === 'campaign'
+                        ? 'bg-[#1a1215] border-[#dc2626] text-[#fbbf24] shadow-[4px_4px_0_#000]'
+                        : 'bg-[#161a20] border-[#f59e0b] text-[#fbbf24] shadow-[4px_4px_0_#000]'
+                      : opt.accent === 'campaign'
+                      ? 'bg-[#140e10] border-[#7f1d1d] text-[#f3f4f6] hover:border-[#dc2626] hover:text-[#fbbf24] shadow-[3px_3px_0_#000]'
                       : 'bg-[#0d0f12] border-[#2f3640] text-[#9ca3af] hover:border-[#e5e7eb] hover:text-[#e5e7eb] shadow-[3px_3px_0_#000]'
                   }`}
                 >
                   <span className="flex items-center gap-2 min-w-0">
                     <span
-                      className={`text-xs sm:text-sm ${isSelected ? 'text-[#fbbf24]' : 'text-transparent'}`}
+                      className={`text-xs sm:text-sm ${
+                        isSelected
+                          ? opt.accent === 'campaign'
+                            ? 'text-[#dc2626]'
+                            : 'text-[#fbbf24]'
+                          : 'text-transparent'
+                      }`}
                       aria-hidden="true"
                     >
                       ►
                     </span>
                     <span
                       className={`font-black tracking-[0.14em] uppercase whitespace-nowrap ${
-                        isMobile ? 'text-[10px]' : 'text-xs sm:text-sm'
+                        isMobile ? 'text-[9px]' : 'text-xs sm:text-sm'
                       }`}
                     >
                       {opt.title}
                     </span>
                   </span>
-                  <span className="text-[7px] sm:text-[8px] tracking-widest text-[#6b7280] whitespace-nowrap">
+                  <span
+                    className={`text-[7px] sm:text-[8px] tracking-widest whitespace-nowrap ${
+                      opt.accent === 'campaign'
+                        ? 'text-[#dc2626] font-black'
+                        : 'text-[#6b7280]'
+                    }`}
+                  >
                     {opt.tag}
                   </span>
                 </button>

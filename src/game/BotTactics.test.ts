@@ -170,3 +170,80 @@ test('isProjectileThreatening solo detecta proyectiles dirigidos al bot', () => 
     false
   );
 });
+
+test('bot a corta distancia al mismo nivel NO hace pogo-jump y pelea activamente', () => {
+  const floorPlatforms = [{ x: 0, y: 501, w: 960, h: 40, isOneWay: false }];
+  // Incluso un arquetipo muy ágil (Assassin, flankJumpTendency 0.88) NO debe brincar en CQC
+  const bot = createPlayerState(2, 'Asesino', true, 400, 460, BotFaction.Assassin);
+  bot.onGround = true;
+  const rival = createPlayerState(3, 'Matón', true, 452, 460, BotFaction.Thug);
+  rival.onGround = true;
+
+  const ai = createBotFSMData(BotAIType.Ninja, 'hard', BotFaction.Assassin);
+  let jumpCount = 0;
+  let meleeCount = 0;
+  let dodgeCount = 0;
+
+  for (let tick = 0; tick < 120; tick++) {
+    // Simular pequeños brincos del rival (-30 px) que antes disparaban el pogo-jump
+    rival.y = tick % 20 < 8 ? 430 : 460;
+    rival.onGround = rival.y === 460;
+    const state = BotAI.evaluate(bot, ai, rival, false, 9999, { platforms: floorPlatforms });
+    const inp = BotAI.computeInput(bot, ai, rival, state, null, floorPlatforms);
+
+    if (inp.jump) jumpCount++;
+    if (inp.melee) meleeCount++;
+    if (state === BotAIState.Dodge) dodgeCount++;
+    assert.equal(inp.aimFacingRight, true, 'El bot debe encarar siempre al rival en CQC');
+  }
+
+  assert.equal(jumpCount, 0, 'En corta distancia al mismo nivel JAMÁS debe hacer pogo-jump');
+  assert.ok(meleeCount > 40 || dodgeCount > 0, 'Debe comprometerse activamente a melee o rodar');
+});
+
+test('bot nunca se queda paralizado en Idle cuando existe un enemigo vivo en la arena', () => {
+  const floorPlatforms = [{ x: 0, y: 501, w: 960, h: 40, isOneWay: false }];
+  const bot = createPlayerState(2, 'Matón', true, 60, 460, BotFaction.Thug);
+  bot.onGround = true;
+  // Enemigo muy lejos (> AI_DetectionRange * 1.45)
+  const farEnemy = createPlayerState(1, 'P1', false, 910, 460, BotFaction.Ninja);
+  farEnemy.isAlive = true;
+
+  const ai = createBotFSMData(BotAIType.Grunt, 'normal', BotFaction.Thug);
+  assert.equal(ai.currentState, BotAIState.Idle);
+
+  let idleTicks = 0;
+  let movingTicks = 0;
+  for (let tick = 0; tick < 90; tick++) {
+    const state = BotAI.evaluate(bot, ai, farEnemy, false, 9999, { platforms: floorPlatforms });
+    const inp = BotAI.computeInput(bot, ai, farEnemy, state, null, floorPlatforms);
+    if (state === BotAIState.Idle) idleTicks++;
+    if (Math.abs(inp.moveX) > 0.1) movingTicks++;
+  }
+
+  assert.equal(idleTicks, 0, 'No debe permanecer en Idle si existe un enemigo vivo');
+  assert.equal(movingTicks, 90, 'Debe patrullar/avanzar activamente sin congelarse');
+});
+
+test('compromiso CQC: tirador/sniper rueda para reposicionarse y nunca dispara de espalda', () => {
+  const floorPlatforms = [{ x: 0, y: 501, w: 960, h: 40, isOneWay: false }];
+  const sniper = createPlayerState(2, 'Francotirador', true, 480, 460, BotFaction.Sniper);
+  sniper.onGround = true;
+  sniper.equippedWeapon = WeaponType.Sniper;
+  sniper.ammo = 5;
+
+  const enemyLeft = createPlayerState(1, 'P1', false, 420, 460, BotFaction.Ninja);
+  enemyLeft.velocityX = 280; // moviéndose rápido hacia el bot
+  enemyLeft.onGround = true;
+
+  const ai = createBotFSMData(BotAIType.Sniper, 'hard', BotFaction.Sniper);
+  const state = BotAI.evaluate(sniper, ai, enemyLeft, false, 9999, { platforms: floorPlatforms });
+  const inp = BotAI.computeInput(sniper, ai, enemyLeft, state, null, floorPlatforms);
+
+  assert.equal(state, BotAIState.Dodge, 'Sniper en < 85px debe ejecutar rodada táctica para reposicionarse');
+  assert.equal(inp.crouch, true, 'La rodada táctica en suelo activa crouch + dirección');
+  assert.ok(inp.moveX > 0, 'Debe rodar alejándose del rival a su izquierda');
+  assert.equal(inp.jump, false, 'No debe saltar en CQC');
+  assert.equal(inp.aimFacingRight, false, 'Nunca debe orientar el arma de espalda al enemigo');
+});
+

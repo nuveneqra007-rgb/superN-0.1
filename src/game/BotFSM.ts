@@ -14,6 +14,7 @@ import {
   getBotTacticalProfile,
   getWeaponEffectiveRange,
   hasLineOfSight,
+  isCqcFirearm,
   stepSmoothedAimAngle,
 } from './BotTactics';
 import { GameConstants } from './GameConstants';
@@ -79,11 +80,13 @@ export interface BotFSMData {
   coverTicks: number;
   grenadeCooldown: number;
 
-  // Detección de bloqueo y separación
+  // Detección de bloqueo, separación y desempate CQC
   stuckTicks?: number;
   lastStuckX?: number;
   lastStuckY?: number;
   stepBackTicks?: number;
+  cqcStallTicks?: number;
+  dodgeDirX?: number;
 }
 
 export function createBotFSMData(
@@ -141,6 +144,8 @@ export function createBotFSMData(
     lastStuckX: undefined,
     lastStuckY: undefined,
     stepBackTicks: 0,
+    cqcStallTicks: 0,
+    dodgeDirX: 1,
   };
 }
 
@@ -182,20 +187,17 @@ export const BotAI = {
       ai.aimBurstBloom = Math.max(0, ai.aimBurstBloom - 0.008);
     }
 
-    // Actualizar patrón dinámico de movimiento / patrulla
+    // Actualizar patrón dinámico de movimiento / patrulla activa (sin congelarse en 'wait')
     ai.movementPatternTicks--;
     if (ai.movementPatternTicks <= 0) {
       const roll = Math.random();
-      if (roll < 0.58) {
+      if (roll < 0.68) {
         ai.movementPattern = 'advance';
-        ai.movementPatternTicks = 28 + Math.floor(Math.random() * 40);
-      } else if (roll < 0.86) {
+        ai.movementPatternTicks = 28 + Math.floor(Math.random() * 36);
+      } else {
         ai.movementPattern = 'circle';
         ai.strafeDirX = Math.random() < 0.5 ? 1 : -1;
-        ai.movementPatternTicks = 22 + Math.floor(Math.random() * 30);
-      } else {
-        ai.movementPattern = 'wait';
-        ai.movementPatternTicks = 12 + Math.floor(Math.random() * 14);
+        ai.movementPatternTicks = 20 + Math.floor(Math.random() * 26);
       }
     }
 
@@ -203,6 +205,7 @@ export const BotAI = {
       ai.currentState = BotAIState.Idle;
       ai.hasLineOfSight = false;
       ai.inEngageZone = false;
+      ai.cqcStallTicks = 0;
       return BotAIState.Idle;
     }
 
@@ -244,12 +247,32 @@ export const BotAI = {
       ai.inEngageZone = false;
     }
 
+    const absDx = Math.abs(dx);
+    const absDy = Math.abs(dy);
+    const inCqcRange = dist < 85 && absDy < 45;
+    const hasCleanCqcFirearm =
+      hasUsableFirearm &&
+      ai.hasLineOfSight &&
+      isCqcFirearm(bot.equippedWeapon) &&
+      wpnRange.minSafeDist <= 25;
+
+    // Contador anti-estancamiento frente a frente (< 72 px al mismo nivel)
+    if (dist < 72 && absDy < 48) {
+      const isActivelyResolvingCqc =
+        (ai.currentState === BotAIState.Attack && (ai.stepBackTicks ?? 0) <= 0 && ai.currentComboPause <= 0) ||
+        ai.currentState === BotAIState.Dodge;
+      ai.cqcStallTicks = isActivelyResolvingCqc ? 0 : (ai.cqcStallTicks ?? 0) + 1;
+    } else {
+      ai.cqcStallTicks = 0;
+    }
+
     let desiredState = BotAIState.Chase;
 
     // 1. Defensa reactiva / Dodge roll si viene proyectil real hacia el bot
     if (projectileIncoming && ai.dodgeCooldown <= 0 && ai.profile.dodgeMultiplier > 0.25) {
       if (Math.random() < ai.dodgeChance) {
         ai.dodgeCooldown = Math.max(24, 48 - (ai.reactionTicks <= 12 ? 14 : 0));
+        ai.dodgeDirX = dx >= 0 ? -1 : 1;
         ai.currentState = BotAIState.Dodge;
         ai.pendingState = null;
         ai.pendingTimer = 0;
@@ -259,9 +282,41 @@ export const BotAI = {
       }
     }
 
-    // 2. Combate Melee inminente (o si el enemigo está demasiado cerca para armas explosivas / sniper)
+    // 1B. Desempate forzado si dos luchadores llevan > 18 ticks trabados en distancia melee (< 72 px)
+    if ((ai.cqcStallTicks ?? 0) > 18) {
+      ai.cqcStallTicks = 0;
+      ai.stepBackTicks = 0;
+      ai.currentComboPause = 0;
+      ai.pendingState = null;
+      ai.pendingTimer = 0;
+      if (ai.dodgeCooldown <= 0 && (ai.profile.meleeAffinity <= 0.4 || Math.random() < 0.35)) {
+        // Tiradores ruedan para abrir espacio; brawlers ruedan cruzando al rival para flanquear
+        ai.dodgeDirX = ai.profile.meleeAffinity <= 0.4 ? (dx >= 0 ? -1 : 1) : (dx >= 0 ? 1 : -1);
+        ai.dodgeCooldown = 44;
+        ai.currentState = BotAIState.Dodge;
+        return BotAIState.Dodge;
+      }
+      ai.currentState = BotAIState.Attack;
+      return BotAIState.Attack;
+    }
+
+    // 2. Compromiso real en corta distancia (CQC < 85 px y mismo nivel):
+    //    - Si tiene escopeta/SMG/lanzallamas cargado con LOS limpia, puede disparar en Strafe.
+    //    - Si es tirador/sniper sin arma CQC y puede rodar, ejecuta rodada táctica para reposicionarse.
+    //    - En caso contrario, entra decidido a combate cuerpo a cuerpo (Attack).
     const tooCloseForRanged = hasUsableFirearm && dist < Math.max(46, wpnRange.minSafeDist * 0.55);
-    if (
+    if (inCqcRange && !hasCleanCqcFirearm) {
+      if (ai.profile.meleeAffinity <= 0.35 && hasUsableFirearm && ai.dodgeCooldown <= 0) {
+        ai.dodgeDirX = dx >= 0 ? -1 : 1;
+        ai.dodgeCooldown = 50;
+        ai.currentState = BotAIState.Dodge;
+        ai.pendingState = null;
+        ai.pendingTimer = 0;
+        return BotAIState.Dodge;
+      }
+      ai.pickupTicks = 0;
+      desiredState = BotAIState.Attack;
+    } else if (
       dist <= GameConstants.AI_MeleeRange &&
       (!hasUsableFirearm || tooCloseForRanged || ai.profile.meleeAffinity >= 0.72)
     ) {
@@ -315,14 +370,12 @@ export const BotAI = {
     ) {
       desiredState = BotAIState.Strafe;
     }
-    // 7. Aproximación / patrulla sin disparar mientras esté lejos o sin línea de visión
-    else if (dist <= GameConstants.AI_DetectionRange * 1.45) {
+    // 7. Patrulla / aproximación SIEMPRE activa mientras exista un enemigo vivo (cero Idle congelado)
+    else {
       desiredState = BotAIState.Chase;
-    } else {
-      desiredState = BotAIState.Idle;
     }
 
-    // Detección de atasco físico en Idle / Chase
+    // Detección de atasco físico en Chase / Pickup (nunca saltar si está pegado a un rival en CQC)
     if (
       target &&
       target.isAlive &&
@@ -334,7 +387,7 @@ export const BotAI = {
         ai.lastStuckY = bot.y;
       }
       ai.stuckTicks++;
-      if (ai.stuckTicks > 70) {
+      if (ai.stuckTicks > 48) {
         const moved = Math.hypot(bot.x - (ai.lastStuckX ?? bot.x), bot.y - (ai.lastStuckY ?? bot.y));
         if (moved < 12) {
           ai.strafeDirX = -ai.strafeDirX;
@@ -342,11 +395,32 @@ export const BotAI = {
             ai.pickupCooldown = 140;
             ai.pickupTicks = 0;
           }
-          ai.currentState = BotAIState.Chase;
           ai.pendingState = null;
           ai.pendingTimer = 0;
-          if (bot.onGround && target.y < bot.y - 15) {
-            ai.jumpCooldown = 0;
+
+          if (absDx < 95 && absDy < 48) {
+            // Pegado cuerpo a cuerpo contra otro luchador: atacar o rodar a través de él, JAMÁS saltar
+            if (ai.dodgeCooldown <= 0 && Math.random() < 0.45) {
+              ai.dodgeDirX = dx >= 0 ? 1 : -1;
+              ai.dodgeCooldown = 46;
+              ai.currentState = BotAIState.Dodge;
+            } else {
+              ai.stepBackTicks = 0;
+              ai.currentState = BotAIState.Attack;
+            }
+          } else {
+            ai.currentState = BotAIState.Chase;
+            const hasRealStepUp =
+              bot.onGround &&
+              target.y < bot.y - 55 &&
+              Boolean(
+                platforms &&
+                  platforms.length > 0 &&
+                  findPlatformStepToward(bot.x, bot.y, target.x, target.y, platforms).shouldJump
+              );
+            if (hasRealStepUp) {
+              ai.jumpCooldown = 0;
+            }
           }
         }
         ai.stuckTicks = 0;
@@ -359,9 +433,11 @@ export const BotAI = {
       ai.lastStuckY = bot.y;
     }
 
-    // Tiempo de reacción humano en transiciones tácticas (sin snap instantáneo al entrar en rango de disparo)
-    const isUrgentMelee = desiredState === BotAIState.Attack && dist < 44;
-    if (isUrgentMelee) {
+    // Transiciones urgentes inmediatas (salir de Idle al instante o comprometerse a melee en CQC)
+    const isUrgentTransition =
+      ai.currentState === BotAIState.Idle ||
+      (desiredState === BotAIState.Attack && inCqcRange);
+    if (isUrgentTransition) {
       ai.currentState = desiredState;
       ai.pendingState = null;
       ai.pendingTimer = 0;
@@ -441,9 +517,17 @@ export const BotAI = {
       bot.ammo > 0 &&
       ai.profile.firearmAffinity > 0;
 
+    // Reglas estrictas anti-pogo-jump:
+    //  1) Jamás saltar si el enemigo está cerca (< 95 px) y aproximadamente al mismo nivel (|dy| < 48).
+    //  2) Exigir una diferencia vertical real (< -55 px) con el rival claramente arriba o sobre plataforma.
+    const forbidCloseSameLevelJump =
+      target !== null && absDx < 95 && Math.abs(targetYDiff) < 48;
+    const targetClearlyAbove =
+      target !== null && targetYDiff < -55 && (target.onGround || targetYDiff < -85);
+
     switch (aiState) {
       case BotAIState.Idle:
-        moveX = Math.sin(ai.stateTicks * 0.05) > 0 ? 0.25 : -0.25;
+        moveX = Math.sin(ai.stateTicks * 0.05) > 0 ? 0.35 : -0.35;
         break;
 
       case BotAIState.Chase: {
@@ -451,24 +535,32 @@ export const BotAI = {
           moveX = target.x > bot.x ? -0.65 : 0.65;
         } else if (target) {
           const stepNav =
-            platforms && platforms.length > 0 && targetYDiff < -35
+            platforms && platforms.length > 0 && targetClearlyAbove
               ? findPlatformStepToward(bot.x, bot.y, target.x, target.y, platforms)
-              : { moveTargetX: target.x, shouldJump: targetYDiff < -25 };
+              : {
+                  moveTargetX: target.x,
+                  shouldJump:
+                    !platforms && targetClearlyAbove && !forbidCloseSameLevelJump && absDx < 140,
+                };
 
           const navDx = stepNav.moveTargetX - bot.x;
-          if (ai.movementPattern === 'wait' && !hasUsableFirearm) {
-            moveX = 0;
-          } else if (ai.movementPattern === 'circle' && absDx < 160 && !stepNav.shouldJump) {
-            moveX = ai.strafeDirX * 0.78;
+          if (ai.movementPattern === 'circle' && absDx < 160 && absDx >= 85 && !stepNav.shouldJump) {
+            moveX = ai.strafeDirX * 0.82;
           } else if (Math.abs(navDx) > 8) {
             moveX = navDx > 0 ? 1 : -1;
+          } else {
+            // Mantener avance táctico lateral en lugar de congelarse a 0
+            moveX = ai.strafeDirX * 0.65;
           }
 
-          if (bot.onGround && ai.jumpCooldown <= 0) {
-            if (stepNav.shouldJump || (ai.profile.flankJumpTendency > 0.7 && absDx < 170 && Math.random() < 0.04)) {
-              jump = true;
-              ai.jumpCooldown = 32;
-            }
+          if (
+            bot.onGround &&
+            ai.jumpCooldown <= 0 &&
+            !forbidCloseSameLevelJump &&
+            stepNav.shouldJump
+          ) {
+            jump = true;
+            ai.jumpCooldown = 64;
           }
         }
         break;
@@ -476,9 +568,9 @@ export const BotAI = {
 
       case BotAIState.Attack: {
         if (target) {
-          if (Math.abs(targetDx) < 14) {
+          if (Math.abs(targetDx) < 10 && (ai.cqcStallTicks ?? 0) < 10) {
             if (ai.stepBackTicks === undefined || ai.stepBackTicks <= 0) {
-              ai.stepBackTicks = 8;
+              ai.stepBackTicks = 4;
             }
           }
           if (ai.stepBackTicks && ai.stepBackTicks > 0) {
@@ -489,16 +581,28 @@ export const BotAI = {
           }
         }
         if (ai.currentComboPause > 0 && target) {
-          moveX = target.x > bot.x ? -0.8 : 0.8;
+          moveX = target.x > bot.x ? -0.75 : 0.75;
           melee = false;
         } else {
           melee = true;
-          if (absDx > GameConstants.AI_MeleeRange * 0.42) {
+          if (absDx > GameConstants.AI_MeleeRange * 0.38) {
             moveX = target && target.x > bot.x ? 1 : -1;
           }
-          if (bot.onGround && targetYDiff < -22 && ai.jumpCooldown <= 0) {
-            jump = true;
-            ai.jumpCooldown = 28;
+          // En combate melee JAMÁS saltar por pequeñas diferencias verticales (cero pogo-jump)
+          if (
+            bot.onGround &&
+            ai.jumpCooldown <= 0 &&
+            !forbidCloseSameLevelJump &&
+            targetClearlyAbove &&
+            platforms &&
+            platforms.length > 0 &&
+            target
+          ) {
+            const stepNav = findPlatformStepToward(bot.x, bot.y, target.x, target.y, platforms);
+            if (stepNav.shouldJump) {
+              jump = true;
+              ai.jumpCooldown = 68;
+            }
           }
         }
         break;
@@ -526,19 +630,20 @@ export const BotAI = {
             moveX = ai.strafeDirX * 0.62;
           }
 
-          // Tiradores de altura (Sniper, Soldier) buscan plataformas elevadas si están debajo
+          // Tiradores de altura (Sniper, Soldier) buscan plataformas elevadas solo si el rival está claramente arriba
           if (
             ai.profile.highGroundPreference &&
             platforms &&
             platforms.length > 0 &&
             bot.onGround &&
             ai.jumpCooldown <= 0 &&
-            targetYDiff < -25
+            !forbidCloseSameLevelJump &&
+            targetClearlyAbove
           ) {
             const stepNav = findPlatformStepToward(bot.x, bot.y, target.x, target.y, platforms);
             if (stepNav.shouldJump) {
               jump = true;
-              ai.jumpCooldown = 36;
+              ai.jumpCooldown = 70;
             }
           }
         } else {
@@ -575,7 +680,7 @@ export const BotAI = {
         }
 
         // Si el enemigo está demasiado cerca para un arma pesada/explosiva, golpe melee de emergencia
-        if (target && targetDist <= 42 && wpnRange.minSafeDist > 50 && bot.attackCooldown <= 0) {
+        if (target && targetDist <= 56 && wpnRange.minSafeDist > 50 && bot.attackCooldown <= 0) {
           fire = false;
           melee = true;
         }
@@ -599,10 +704,10 @@ export const BotAI = {
       case BotAIState.Dodge:
         if (bot.onGround) {
           crouch = true;
-          moveX = target && target.x > bot.x ? -1 : 1;
-        } else if (ai.jumpCooldown <= 0) {
-          jump = true;
-          ai.jumpCooldown = 30;
+          moveX = ai.dodgeDirX ?? (target && target.x > bot.x ? -1 : 1);
+        } else {
+          // En el aire no spamear salto durante dodge; desplazar lateralmente
+          moveX = ai.dodgeDirX ?? (target && target.x > bot.x ? -0.75 : 0.75);
         }
         break;
 
@@ -610,24 +715,44 @@ export const BotAI = {
         if (target) {
           moveX = target.x > bot.x ? -1 : 1;
         }
-        if (bot.onGround && ai.jumpCooldown <= 0 && targetYDiff < -20) {
-          jump = true;
-          ai.jumpCooldown = 40;
+        if (
+          bot.onGround &&
+          ai.jumpCooldown <= 0 &&
+          !forbidCloseSameLevelJump &&
+          targetClearlyAbove &&
+          platforms &&
+          platforms.length > 0 &&
+          target
+        ) {
+          const stepNav = findPlatformStepToward(bot.x, bot.y, target.x, target.y, platforms);
+          if (stepNav.shouldJump) {
+            jump = true;
+            ai.jumpCooldown = 72;
+          }
         }
         break;
 
       case BotAIState.Pickup:
         if (nearestWeaponPos) {
+          const wpnAbove = nearestWeaponPos.y - bot.y < -55;
           const stepNav =
-            platforms && platforms.length > 0 && nearestWeaponPos.y - bot.y < -30
+            platforms && platforms.length > 0 && wpnAbove
               ? findPlatformStepToward(bot.x, bot.y, nearestWeaponPos.x, nearestWeaponPos.y, platforms)
-              : { moveTargetX: nearestWeaponPos.x, shouldJump: nearestWeaponPos.y - bot.y < -20 };
+              : {
+                  moveTargetX: nearestWeaponPos.x,
+                  shouldJump: !platforms && wpnAbove && !forbidCloseSameLevelJump,
+                };
 
           const navDx = stepNav.moveTargetX - bot.x;
           moveX = Math.abs(navDx) > 4 ? (navDx > 0 ? 1 : -1) : 0;
-          if (bot.onGround && ai.jumpCooldown <= 0 && stepNav.shouldJump) {
+          if (
+            bot.onGround &&
+            ai.jumpCooldown <= 0 &&
+            !forbidCloseSameLevelJump &&
+            stepNav.shouldJump
+          ) {
             jump = true;
-            ai.jumpCooldown = 32;
+            ai.jumpCooldown = 60;
           }
           if (Math.hypot(nearestWeaponPos.x - bot.x, nearestWeaponPos.y - bot.y) < 28) {
             crouch = true;

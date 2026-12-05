@@ -8,8 +8,10 @@ import { ArenaCanvas } from './components/ArenaCanvas';
 import { ArsenalView } from './components/ArsenalView';
 import { MobileOrientationGuard } from './components/MobileOrientationGuard';
 import { PracticeProtagonistSelect } from './components/PracticeProtagonistSelect';
+import { CampaignSelectScreen } from './components/CampaignSelectScreen';
+import { getCampaignWorldByIndex, loadCampaignProgress } from './game/CampaignData';
 
-export type Screen = 'landing' | 'mode' | 'practice-select' | 'select' | 'world' | 'arena';
+export type Screen = 'landing' | 'mode' | 'practice-select' | 'campaign-select' | 'select' | 'world' | 'arena';
 export type { GameMode };
 
 const isAutostartRequested = (): boolean => {
@@ -33,6 +35,10 @@ export const App: React.FC = () => {
   );
   const [rounds, setRounds] = useState<number>(5);
   const [selectedWorldId, setSelectedWorldId] = useState<string | null>(autostart ? 'classic' : null);
+  const [campaignWorldIndex, setCampaignWorldIndex] = useState<number>(
+    () => loadCampaignProgress().unlockedWorldIndex
+  );
+  const [campaignRunKey, setCampaignRunKey] = useState<number>(0);
 
   useEffect(() => {
     if (screen !== 'arena' || showArsenal) {
@@ -60,13 +66,25 @@ export const App: React.FC = () => {
 
   const handleConfirmMode = (mode: GameMode) => {
     setGameMode(mode);
+    const isValidProtag =
+      playerFaction === BotFaction.Ninja ||
+      playerFaction === BotFaction.Gymrat ||
+      playerFaction === BotFaction.Santa;
+
+    if (mode === 'campaign') {
+      if (!isValidProtag) {
+        setPlayerFaction(BotFaction.Ninja);
+      }
+      const prog = loadCampaignProgress();
+      setCampaignWorldIndex(prog.unlockedWorldIndex);
+      setRounds(1);
+      transitionTo('campaign-select');
+      return;
+    }
+
     if (mode === 'practice') {
       setSelectedWorldId('training');
       setRounds(999);
-      const isValidProtag =
-        playerFaction === BotFaction.Ninja ||
-        playerFaction === BotFaction.Gymrat ||
-        playerFaction === BotFaction.Santa;
       if (!isValidProtag) {
         setPlayerFaction(BotFaction.Ninja);
       }
@@ -131,9 +149,37 @@ export const App: React.FC = () => {
     transitionTo('arena');
   };
 
+  const handleStartCampaignWorld = (worldIndex: number) => {
+    const world = getCampaignWorldByIndex(worldIndex);
+    setGameMode('campaign');
+    setCampaignWorldIndex(world.index);
+    setSelectedWorldId(world.worldId);
+    setBotFaction(world.boss.faction);
+    setRounds(1);
+    setCampaignRunKey((k) => k + 1);
+    transitionTo('arena');
+  };
+
+  const handleAdvanceCampaignWorld = (nextWorldIndex: number) => {
+    const world = getCampaignWorldByIndex(nextWorldIndex);
+    setIsTransitioning(true);
+    setTimeout(() => {
+      setCampaignWorldIndex(world.index);
+      setSelectedWorldId(world.worldId);
+      setBotFaction(world.boss.faction);
+      setCampaignRunKey((k) => k + 1);
+      setScreen('arena');
+      setIsTransitioning(false);
+    }, 260);
+  };
+
   const handleExitToWorldSelect = () => {
     if (gameMode === 'practice') {
       transitionTo('practice-select');
+      return;
+    }
+    if (gameMode === 'campaign') {
+      transitionTo('campaign-select');
       return;
     }
     transitionTo('select');
@@ -176,6 +222,14 @@ export const App: React.FC = () => {
             onConfirmEnter={handleEnterPracticeWithProtagonist}
             onBack={handleBackToMode}
           />
+        ) : screen === 'campaign-select' ? (
+          <CampaignSelectScreen
+            playerFaction={playerFaction}
+            onChangePlayerFaction={setPlayerFaction}
+            initialWorldIndex={campaignWorldIndex}
+            onStartWorld={handleStartCampaignWorld}
+            onBack={handleBackToMode}
+          />
         ) : screen === 'select' || screen === 'world' ? (
           <MainMenu
             gameMode={gameMode}
@@ -193,12 +247,15 @@ export const App: React.FC = () => {
           />
         ) : (
           <ArenaCanvas
+            key={gameMode === 'campaign' ? `campaign-${campaignWorldIndex}-${campaignRunKey}` : 'arena'}
             gameMode={gameMode}
             playerFaction={playerFaction}
             botFaction={botFaction}
             botSlots={botSlots}
             maxRounds={rounds}
             worldId={selectedWorldId || 'classic'}
+            campaignWorldIndex={gameMode === 'campaign' ? campaignWorldIndex : undefined}
+            onCampaignNextWorld={handleAdvanceCampaignWorld}
             onExitToMenu={handleExitToWorldSelect}
           />
         )}

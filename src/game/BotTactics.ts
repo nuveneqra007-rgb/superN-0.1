@@ -609,6 +609,28 @@ export function getWeaponEffectiveRange(weaponType: WeaponType): WeaponEffective
 }
 
 /**
+ * Determina si el arma de fuego equipada es apta para combate a quemarropa (CQC):
+ * escopetas, lanzallamas y subfusiles (SMG) de alta cadencia.
+ */
+export function isCqcFirearm(weaponType: WeaponType): boolean {
+  const w = WeaponDatabase[weaponType] || getWeapon(weaponType);
+  if (!w || w.category !== 'Firearm') return false;
+  const ballistic = getWeaponBallisticType(weaponType);
+  if (
+    ballistic === 'rocket' ||
+    ballistic === 'grenade_launcher' ||
+    ballistic === 'sniper_pierce' ||
+    ballistic === 'laser_beam'
+  ) {
+    return false;
+  }
+  if (ballistic === 'pellet_spread' || ballistic === 'flame_stream') {
+    return true;
+  }
+  return w.cooldownTicks <= 8 && w.magSize >= 18 && (w.range === 'Corto' || w.range === 'Medio');
+}
+
+/**
  * Comprueba intersección entre segmento (x1,y1)->(x2,y2) y un rectángulo AABB (Liang-Barsky).
  */
 export function segmentIntersectsRect(
@@ -701,8 +723,9 @@ export function computeBotAim(
   const predictedY = targetCenterY + target.velocityY * travelSec * leadFactor * 0.45;
 
   const predDx = predictedX - bot.x;
-  const effectiveFacingRight = Math.abs(rawDx) >= 10 ? aimFacingRight : (predDx >= 0);
-  const absDx = Math.max(14, Math.abs(predDx));
+  // Garantizar que el bot NUNCA dispare de espalda al rival por predicción de velocidad
+  const effectiveFacingRight = aimFacingRight;
+  const absDx = Math.max(14, Math.abs(Math.abs(rawDx) >= 4 ? predDx : rawDx));
 
   let dy = predictedY - muzzleOriginY;
 
@@ -729,6 +752,8 @@ export function computeBotAim(
 
 /**
  * Encuentra un punto de salto sobre una plataforma intermedia para alcanzar un objetivo elevado.
+ * Exige una diferencia vertical real (yDiff < -55) y una plataforma concreta alcanzable;
+ * jamás ordena saltar en el aire si no existe un escalón real.
  */
 export function findPlatformStepToward(
   botX: number,
@@ -738,19 +763,19 @@ export function findPlatformStepToward(
   platforms: PhysicsRect[]
 ): { moveTargetX: number; shouldJump: boolean } {
   const yDiff = goalY - botY;
-  // Si el objetivo está aproximadamente al mismo nivel o debajo, caminar directo
-  if (yDiff >= -35) {
+  // Si el objetivo está al mismo nivel, apenas saltando o debajo, caminar directo sin saltar
+  if (yDiff >= -55) {
     return { moveTargetX: goalX, shouldJump: false };
   }
 
-  // Buscar plataforma alcanzable de un salto por encima del bot (20..155 px arriba)
+  // Buscar plataforma alcanzable de un salto por encima del bot (24..165 px arriba)
   let bestPlat: PhysicsRect | null = null;
   let bestScore = Infinity;
 
   for (const p of platforms) {
     if (p.w < 40) continue;
     const heightAbove = botY - p.y;
-    if (heightAbove < 20 || heightAbove > 165) continue;
+    if (heightAbove < 24 || heightAbove > 165) continue;
 
     const clampedX = Math.max(p.x + 18, Math.min(p.x + p.w - 18, botX));
     const distFromBot = Math.abs(clampedX - botX);
@@ -763,7 +788,8 @@ export function findPlatformStepToward(
   }
 
   if (!bestPlat) {
-    return { moveTargetX: goalX, shouldJump: Math.abs(goalX - botX) < 160 };
+    // Sin plataforma superior real, aproximarse por el suelo en lugar de brincar en el sitio
+    return { moveTargetX: goalX, shouldJump: false };
   }
 
   // Punto de despegue óptimo sobre la plataforma elegida

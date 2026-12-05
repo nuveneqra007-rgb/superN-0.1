@@ -24,6 +24,8 @@ export interface BotInstance {
   currentTargetId?: number;
   targetEvalTicks?: number;
   sprite?: HTMLImageElement;
+  isBoss?: boolean;
+  bossTitle?: string;
   lastInput?: {
     melee: boolean;
     fire: boolean;

@@ -1,0 +1,450 @@
+// =============================================================
+// CampaignData.ts — Modo Campaña (Arcade por 7 Mundos)
+// Progresión oficial con escalado táctico y Jefes Finales por mundo
+// =============================================================
+
+import { BotFaction } from './BotData';
+import { WeaponType } from './WeaponData';
+
+export type CampaignDifficulty = 'easy' | 'normal' | 'hard' | 'expert';
+
+export interface CampaignEnemySpec {
+  faction: BotFaction;
+  difficulty: CampaignDifficulty;
+  weapon?: WeaponType;
+  hpMultiplier?: number;
+}
+
+export interface CampaignBossSpec {
+  name: string;
+  title: string;
+  faction: BotFaction;
+  hpMultiplier: number;
+  damageMultiplier: number;
+  difficulty: CampaignDifficulty;
+  weapon?: WeaponType;
+  grenades?: number;
+  badgeColor: string;
+  taunt: string;
+}
+
+export interface CampaignWorldDef {
+  index: number; // 0..6
+  worldNumber: number; // 1..7
+  worldId: string; // ID exacto en WorldData.ts (BATTLE_WORLDS)
+  name: string;
+  subtitle: string;
+  intensity: number; // 1..7 estrellas
+  maxSimultaneous: number; // Tope simultáneo en pantalla (<= 3 para 60 FPS en móvil)
+  stageEnemies: CampaignEnemySpec[];
+  boss: CampaignBossSpec;
+  baseClearScore: number;
+}
+
+export interface CampaignProgress {
+  unlockedWorldIndex: number; // Índice más alto desbloqueado (0..6)
+  completedWorldIds: string[];
+  bestScore: number;
+  currentStreak: number;
+  bestStreak: number;
+  worldBestScores: Record<string, number>;
+}
+
+export interface StorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem?(key: string): void;
+}
+
+export const CAMPAIGN_STORAGE_KEY = 'supern_campaign_progress_v1';
+export const CAMPAIGN_MAX_SIMULTANEOUS_BOTS = 3;
+
+export const CAMPAIGN_WORLDS: readonly CampaignWorldDef[] = [
+  {
+    index: 0,
+    worldNumber: 1,
+    worldId: 'classic',
+    name: 'Arena Clásica',
+    subtitle: 'Almacén industrial · Iniciación',
+    intensity: 1,
+    maxSimultaneous: 3,
+    stageEnemies: [
+      { faction: BotFaction.Thug, difficulty: 'easy', weapon: WeaponType.Fists },
+    ],
+    boss: {
+      name: 'EL CAPO CALLEJERO',
+      title: 'JEFE DEL ALMACÉN',
+      faction: BotFaction.Biker,
+      hpMultiplier: 1.35,
+      damageMultiplier: 1.05,
+      difficulty: 'normal',
+      weapon: WeaponType.Pistol,
+      grenades: 0,
+      badgeColor: '#dc2626',
+      taunt: '¡ESTE ALMACÉN TIENE DUEÑO!',
+    },
+    baseClearScore: 500,
+  },
+  {
+    index: 1,
+    worldNumber: 2,
+    worldId: 'puerto',
+    name: 'Puerto Maldito',
+    subtitle: 'Muelles nocturnos · Contrabando',
+    intensity: 2,
+    maxSimultaneous: 3,
+    stageEnemies: [
+      { faction: BotFaction.Gangster, difficulty: 'normal', weapon: WeaponType.Pistol },
+      { faction: BotFaction.Punk, difficulty: 'normal', weapon: WeaponType.Bat },
+    ],
+    boss: {
+      name: 'SARGENTO DEL MUELLE',
+      title: 'COMANDANTE PORTUARIO',
+      faction: BotFaction.Police,
+      hpMultiplier: 1.45,
+      damageMultiplier: 1.1,
+      difficulty: 'normal',
+      weapon: WeaponType.Revolver,
+      grenades: 1,
+      badgeColor: '#dc2626',
+      taunt: '¡NADIE SALE VIVO DEL MUELLE!',
+    },
+    baseClearScore: 900,
+  },
+  {
+    index: 2,
+    worldNumber: 3,
+    worldId: 'fundicion',
+    name: 'Fundición Roja',
+    subtitle: 'Acería ardiente · Prensa hidráulica',
+    intensity: 3,
+    maxSimultaneous: 3,
+    stageEnemies: [
+      { faction: BotFaction.Biker, difficulty: 'normal', weapon: WeaponType.LeadPipe },
+      { faction: BotFaction.Gangster, difficulty: 'normal', weapon: WeaponType.Uzi },
+      { faction: BotFaction.Punk, difficulty: 'normal', weapon: WeaponType.Machete },
+    ],
+    boss: {
+      name: 'FORJADOR BERSERKER',
+      title: 'COLOSO DEL HORNO',
+      faction: BotFaction.Boss_Berserker,
+      hpMultiplier: 1.6,
+      damageMultiplier: 1.15,
+      difficulty: 'hard',
+      weapon: WeaponType.Axe,
+      grenades: 1,
+      badgeColor: '#dc2626',
+      taunt: '¡ARDE EN LA FUNDICIÓN!',
+    },
+    baseClearScore: 1400,
+  },
+  {
+    index: 3,
+    worldNumber: 4,
+    worldId: 'cyberpunk',
+    name: 'Metro Neón',
+    subtitle: 'Andén subterráneo · Comando táctico',
+    intensity: 4,
+    maxSimultaneous: 3,
+    stageEnemies: [
+      { faction: BotFaction.MetroCop, difficulty: 'hard', weapon: WeaponType.SMG },
+      { faction: BotFaction.Agent, difficulty: 'hard', weapon: WeaponType.SilencedPistol },
+      { faction: BotFaction.Sniper, difficulty: 'hard', weapon: WeaponType.Carbine },
+    ],
+    boss: {
+      name: 'SOMBRA DEL ANDÉN',
+      title: 'ESPECTRO LETAL',
+      faction: BotFaction.Assassin,
+      hpMultiplier: 1.65,
+      damageMultiplier: 1.2,
+      difficulty: 'hard',
+      weapon: WeaponType.Katana,
+      grenades: 1,
+      badgeColor: '#dc2626',
+      taunt: '¡NO VERÁS EL CORTE VENIR!',
+    },
+    baseClearScore: 2000,
+  },
+  {
+    index: 4,
+    worldNumber: 5,
+    worldId: 'toxico',
+    name: 'Laboratorio Tóxico',
+    subtitle: 'Zona de cuarentena · Horda mutante',
+    intensity: 5,
+    maxSimultaneous: 3,
+    stageEnemies: [
+      { faction: BotFaction.Zombie, difficulty: 'hard', weapon: WeaponType.Fists },
+      { faction: BotFaction.Zombie, difficulty: 'hard', weapon: WeaponType.Pipe },
+      { faction: BotFaction.Soldier, difficulty: 'hard', weapon: WeaponType.Rifle },
+      { faction: BotFaction.Mutant, difficulty: 'hard', weapon: WeaponType.Hammer },
+    ],
+    boss: {
+      name: 'SUJETO ZERO',
+      title: 'EXPERIMENTO ALFA',
+      faction: BotFaction.Mutant,
+      hpMultiplier: 1.8,
+      damageMultiplier: 1.25,
+      difficulty: 'hard',
+      weapon: WeaponType.DarkShotgun,
+      grenades: 1,
+      badgeColor: '#dc2626',
+      taunt: '¡CONTENCIÓN ROTA!',
+    },
+    baseClearScore: 2800,
+  },
+  {
+    index: 5,
+    worldNumber: 6,
+    worldId: 'foso',
+    name: 'Foso "БОЙ!"',
+    subtitle: 'Coliseo clandestino · Élite armada',
+    intensity: 6,
+    maxSimultaneous: 3,
+    stageEnemies: [
+      { faction: BotFaction.Soldier, difficulty: 'hard', weapon: WeaponType.Assault },
+      { faction: BotFaction.Agent, difficulty: 'hard', weapon: WeaponType.MP50 },
+      { faction: BotFaction.Sniper, difficulty: 'hard', weapon: WeaponType.Sniper },
+      { faction: BotFaction.Cowboy, difficulty: 'hard', weapon: WeaponType.Magnum },
+    ],
+    boss: {
+      name: 'CAMPEÓN DEL FOSO',
+      title: 'INVICTO DEL COLISEO',
+      faction: BotFaction.Boss_Berserker,
+      hpMultiplier: 1.95,
+      damageMultiplier: 1.3,
+      difficulty: 'expert',
+      weapon: WeaponType.Assault,
+      grenades: 2,
+      badgeColor: '#dc2626',
+      taunt: '¡SOLO UNO SOBREVIVE EN EL FOSO!',
+    },
+    baseClearScore: 3700,
+  },
+  {
+    index: 6,
+    worldNumber: 7,
+    worldId: 'azotea',
+    name: 'Azotea Hotel',
+    subtitle: 'Clímax final · Escuadrón supremo',
+    intensity: 7,
+    maxSimultaneous: 3,
+    stageEnemies: [
+      { faction: BotFaction.Soldier, difficulty: 'hard', weapon: WeaponType.Assault },
+      { faction: BotFaction.Assassin, difficulty: 'hard', weapon: WeaponType.Katana },
+      { faction: BotFaction.Sniper, difficulty: 'hard', weapon: WeaponType.Sniper },
+      { faction: BotFaction.Agent, difficulty: 'hard', weapon: WeaponType.MP50 },
+      { faction: BotFaction.Mutant, difficulty: 'hard', weapon: WeaponType.Shotgun },
+    ],
+    boss: {
+      name: 'TITÁN BLINDADO',
+      title: 'JEFE FINAL SUPREMO',
+      faction: BotFaction.Boss_Tank,
+      hpMultiplier: 2.3,
+      damageMultiplier: 1.38,
+      difficulty: 'expert',
+      weapon: WeaponType.M60,
+      grenades: 2,
+      badgeColor: '#dc2626',
+      taunt: '¡PROTOCOLO DE EXTERMINIO ACTIVADO!',
+    },
+    baseClearScore: 5500,
+  },
+] as const;
+
+export function createDefaultCampaignProgress(): CampaignProgress {
+  return {
+    unlockedWorldIndex: 0,
+    completedWorldIds: [],
+    bestScore: 0,
+    currentStreak: 0,
+    bestStreak: 0,
+    worldBestScores: {},
+  };
+}
+
+function resolveStorage(storage?: StorageLike | null): StorageLike | null {
+  if (storage !== undefined) return storage;
+  if (typeof window !== 'undefined' && window.localStorage) {
+    return window.localStorage;
+  }
+  return null;
+}
+
+export function sanitizeCampaignProgress(raw: unknown): CampaignProgress {
+  const def = createDefaultCampaignProgress();
+  if (!raw || typeof raw !== 'object') return def;
+
+  const obj = raw as Partial<CampaignProgress>;
+  const validWorldIds = new Set(CAMPAIGN_WORLDS.map((w) => w.worldId));
+
+  const completedSet = new Set<string>();
+  if (Array.isArray(obj.completedWorldIds)) {
+    for (const id of obj.completedWorldIds) {
+      if (typeof id === 'string' && validWorldIds.has(id)) {
+        completedSet.add(id);
+      }
+    }
+  }
+
+  // Asegurar coherencia entre mundos completados y el índice desbloqueado
+  let highestCompletedIdx = -1;
+  for (const w of CAMPAIGN_WORLDS) {
+    if (completedSet.has(w.worldId)) {
+      highestCompletedIdx = Math.max(highestCompletedIdx, w.index);
+    }
+  }
+
+  const rawUnlocked =
+    typeof obj.unlockedWorldIndex === 'number' && Number.isFinite(obj.unlockedWorldIndex)
+      ? Math.floor(obj.unlockedWorldIndex)
+      : 0;
+  const maxIndex = CAMPAIGN_WORLDS.length - 1;
+  const unlockedWorldIndex = Math.max(
+    0,
+    Math.min(maxIndex, Math.max(rawUnlocked, Math.min(maxIndex, highestCompletedIdx + 1)))
+  );
+
+  const worldBestScores: Record<string, number> = {};
+  if (obj.worldBestScores && typeof obj.worldBestScores === 'object') {
+    for (const [k, v] of Object.entries(obj.worldBestScores)) {
+      if (validWorldIds.has(k) && typeof v === 'number' && Number.isFinite(v) && v >= 0) {
+        worldBestScores[k] = Math.floor(v);
+      }
+    }
+  }
+
+  const bestScore =
+    typeof obj.bestScore === 'number' && Number.isFinite(obj.bestScore) && obj.bestScore >= 0
+      ? Math.floor(obj.bestScore)
+      : 0;
+  const currentStreak =
+    typeof obj.currentStreak === 'number' && Number.isFinite(obj.currentStreak) && obj.currentStreak >= 0
+      ? Math.floor(obj.currentStreak)
+      : 0;
+  const bestStreak =
+    typeof obj.bestStreak === 'number' && Number.isFinite(obj.bestStreak) && obj.bestStreak >= 0
+      ? Math.max(currentStreak, Math.floor(obj.bestStreak))
+      : currentStreak;
+
+  return {
+    unlockedWorldIndex,
+    completedWorldIds: Array.from(completedSet),
+    bestScore,
+    currentStreak,
+    bestStreak,
+    worldBestScores,
+  };
+}
+
+export function loadCampaignProgress(storage?: StorageLike | null): CampaignProgress {
+  const store = resolveStorage(storage);
+  if (!store) return createDefaultCampaignProgress();
+  try {
+    const raw = store.getItem(CAMPAIGN_STORAGE_KEY);
+    if (!raw) return createDefaultCampaignProgress();
+    return sanitizeCampaignProgress(JSON.parse(raw));
+  } catch {
+    return createDefaultCampaignProgress();
+  }
+}
+
+export function saveCampaignProgress(progress: CampaignProgress, storage?: StorageLike | null): CampaignProgress {
+  const clean = sanitizeCampaignProgress(progress);
+  const store = resolveStorage(storage);
+  if (store) {
+    try {
+      store.setItem(CAMPAIGN_STORAGE_KEY, JSON.stringify(clean));
+    } catch {
+      // Ignorar errores de cuota/modo privado
+    }
+  }
+  return clean;
+}
+
+export function recordCampaignWorldClear(
+  worldIndex: number,
+  runScore: number,
+  storage?: StorageLike | null
+): CampaignProgress {
+  const current = loadCampaignProgress(storage);
+  const world = getCampaignWorldByIndex(worldIndex);
+  const score = Math.max(0, Math.floor(Number.isFinite(runScore) ? runScore : 0));
+
+  const completedSet = new Set(current.completedWorldIds);
+  completedSet.add(world.worldId);
+
+  const nextUnlocked = Math.min(CAMPAIGN_WORLDS.length - 1, Math.max(current.unlockedWorldIndex, world.index + 1));
+  const nextStreak = current.currentStreak + 1;
+  const nextBestStreak = Math.max(current.bestStreak, nextStreak);
+
+  const worldBestScores = {
+    ...current.worldBestScores,
+    [world.worldId]: Math.max(current.worldBestScores[world.worldId] ?? 0, score),
+  };
+
+  const totalCampaignScore = Object.values(worldBestScores).reduce((acc, v) => acc + v, 0);
+  const bestScore = Math.max(current.bestScore, totalCampaignScore, score);
+
+  return saveCampaignProgress(
+    {
+      unlockedWorldIndex: nextUnlocked,
+      completedWorldIds: Array.from(completedSet),
+      bestScore,
+      currentStreak: nextStreak,
+      bestStreak: nextBestStreak,
+      worldBestScores,
+    },
+    storage
+  );
+}
+
+export function recordCampaignDefeat(storage?: StorageLike | null): CampaignProgress {
+  const current = loadCampaignProgress(storage);
+  return saveCampaignProgress(
+    {
+      ...current,
+      currentStreak: 0,
+    },
+    storage
+  );
+}
+
+export function resetCampaignProgress(storage?: StorageLike | null): CampaignProgress {
+  const def = createDefaultCampaignProgress();
+  const store = resolveStorage(storage);
+  if (store) {
+    try {
+      if (store.removeItem) {
+        store.removeItem(CAMPAIGN_STORAGE_KEY);
+      } else {
+        store.setItem(CAMPAIGN_STORAGE_KEY, JSON.stringify(def));
+      }
+    } catch {
+      // Ignorar errores de almacenamiento
+    }
+  }
+  return def;
+}
+
+export function getCampaignWorldByIndex(index: number): CampaignWorldDef {
+  const clamped = Math.max(0, Math.min(CAMPAIGN_WORLDS.length - 1, Math.floor(index)));
+  return CAMPAIGN_WORLDS[clamped];
+}
+
+export function getCampaignWorldById(worldId: string): CampaignWorldDef | undefined {
+  return CAMPAIGN_WORLDS.find((w) => w.worldId === worldId);
+}
+
+export function isWorldUnlocked(progress: CampaignProgress, worldIndex: number): boolean {
+  if (worldIndex < 0 || worldIndex >= CAMPAIGN_WORLDS.length) return false;
+  return worldIndex <= progress.unlockedWorldIndex;
+}
+
+export function isWorldCompleted(progress: CampaignProgress, worldId: string): boolean {
+  return progress.completedWorldIds.includes(worldId);
+}
+
+export function isCampaignCompleted(progress: CampaignProgress): boolean {
+  return CAMPAIGN_WORLDS.every((w) => progress.completedWorldIds.includes(w.worldId));
+}

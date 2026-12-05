@@ -31,6 +31,8 @@ export interface GameSettings {
   cameraFollowStrength: number;  // 0.00 .. 1.00 (defecto 0.35)
   aimZoomAmount: number;         // 1.00 .. 1.25 (defecto 1.00)
   screenShakeIntensity: number;  // 0.00 .. 1.50 (defecto 1.00)
+  mobileCameraZoom: number;      // 1.00 .. 1.55 (defecto 1.35)
+  mobileCornerMargin: boolean;   // despeje de esquinas en bordes móvil (defecto true)
   mobileHud: MobileHudSettings;
 }
 
@@ -42,16 +44,18 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   cameraFollowStrength: 0.35,
   aimZoomAmount: 1.0,
   screenShakeIntensity: 1.0,
+  mobileCameraZoom: 1.35,
+  mobileCornerMargin: true,
   mobileHud: {
     mode: 'safe',
     buttonArrangement: 'grouped',
-    joystick: { xPct: 12, yPct: 74, scale: 1.0, opacity: 0.9 },
-    buttonsGroup: { xPct: 86, yPct: 72, scale: 1.0, opacity: 0.9 },
+    joystick: { xPct: 12, yPct: 74, scale: 1.0, opacity: 0.72 },
+    buttonsGroup: { xPct: 86, yPct: 72, scale: 1.0, opacity: 0.72 },
     individualButtons: {
-      triangle: { xPct: 86, yPct: 54, scale: 1.0, opacity: 0.9 },
-      square: { xPct: 79, yPct: 70, scale: 1.0, opacity: 0.9 },
-      circle: { xPct: 93, yPct: 70, scale: 1.0, opacity: 0.9 },
-      cross: { xPct: 86, yPct: 85, scale: 1.0, opacity: 0.9 },
+      triangle: { xPct: 86, yPct: 54, scale: 1.0, opacity: 0.72 },
+      square: { xPct: 79, yPct: 70, scale: 1.0, opacity: 0.72 },
+      circle: { xPct: 93, yPct: 70, scale: 1.0, opacity: 0.72 },
+      cross: { xPct: 86, yPct: 85, scale: 1.0, opacity: 0.72 },
     },
   },
 };
@@ -102,6 +106,11 @@ export function clampGameSettings(partial?: Partial<GameSettings> | null): GameS
     cameraFollowStrength: clamp(partial.cameraFollowStrength ?? def.cameraFollowStrength, 0, 1),
     aimZoomAmount: clamp(partial.aimZoomAmount ?? def.aimZoomAmount, 1.0, 1.25),
     screenShakeIntensity: clamp(partial.screenShakeIntensity ?? def.screenShakeIntensity, 0, 1.5),
+    mobileCameraZoom: clamp(partial.mobileCameraZoom ?? def.mobileCameraZoom, 1.0, 1.55),
+    mobileCornerMargin:
+      partial.mobileCornerMargin === undefined
+        ? def.mobileCornerMargin
+        : Boolean(partial.mobileCornerMargin),
     mobileHud: {
       mode: rawHud?.mode === 'custom' ? 'custom' : 'safe',
       buttonArrangement: rawHud?.buttonArrangement === 'individual' ? 'individual' : 'grouped',
@@ -144,6 +153,8 @@ export function saveGameSettings(settings: GameSettings): GameSettings {
 export interface CameraTransformInput {
   arenaWidth: number;
   arenaHeight: number;
+  viewportWidth?: number;
+  viewportHeight?: number;
   focusX: number;
   focusY: number;
   aimDirX: number;
@@ -151,6 +162,10 @@ export interface CameraTransformInput {
   isAiming: boolean;
   cameraFollowStrength: number;
   aimZoomAmount: number;
+  baseZoom?: number;
+  edgeOverscrollX?: number;
+  edgeOverscrollTop?: number;
+  edgeOverscrollBottom?: number;
   prevCamX: number;
   prevCamY: number;
   prevZoom: number;
@@ -162,14 +177,28 @@ export interface CameraTransformOutput {
   zoom: number;
 }
 
+function clampAxisWithCenterFallback(
+  value: number,
+  minVal: number,
+  maxVal: number,
+  fallbackCenter: number
+): number {
+  if (minVal > maxVal) return fallbackCenter;
+  return clamp(value, minVal, maxVal);
+}
+
 /**
- * Calcula zoom y paneo suave de cámara manteniéndola acotada estrictamente
- * dentro de los bordes de la arena (sin mostrar zonas negras externas).
+ * Calcula zoom y paneo suave de cámara.
+ * - En escritorio (baseZoom = 1, overscroll = 0) mantiene el encuadre acotado estrictamente a la arena.
+ * - En móvil soporta viewport panorámico real, zoom cercano de seguimiento y margen de overscroll
+ *   en esquinas para que los ataques en los bordes nunca queden tapados por los controles táctiles.
  */
 export function computeArenaCameraTransform(input: CameraTransformInput): CameraTransformOutput {
   const {
     arenaWidth,
     arenaHeight,
+    viewportWidth = arenaWidth,
+    viewportHeight = arenaHeight,
     focusX,
     focusY,
     aimDirX,
@@ -177,38 +206,72 @@ export function computeArenaCameraTransform(input: CameraTransformInput): Camera
     isAiming,
     cameraFollowStrength,
     aimZoomAmount,
+    baseZoom = 1.0,
+    edgeOverscrollX = 0,
+    edgeOverscrollTop = 0,
+    edgeOverscrollBottom = 0,
     prevCamX,
     prevCamY,
     prevZoom,
   } = input;
 
   const follow = clamp(cameraFollowStrength, 0, 1);
+  const clampedBaseZoom = clamp(baseZoom, 1.0, 1.55);
   const maxAimZoom = clamp(aimZoomAmount, 1.0, 1.25);
 
-  const desiredZoom = isAiming
+  const aimMultiplier = isAiming
     ? maxAimZoom
     : maxAimZoom > 1.001
     ? 1.0 + (maxAimZoom - 1.0) * 0.25 * follow
     : 1.0;
 
+  const desiredZoom = clamp(clampedBaseZoom * aimMultiplier, 1.0, 1.85);
   const lerpZoom = prevZoom + (desiredZoom - prevZoom) * 0.14;
-  const zoom = clamp(Math.abs(lerpZoom - 1) < 0.001 && desiredZoom === 1 ? 1 : lerpZoom, 1.0, 1.25);
+  const zoom = clamp(
+    Math.abs(lerpZoom - desiredZoom) < 0.001 ? desiredZoom : lerpZoom,
+    1.0,
+    1.85
+  );
 
-  const halfW = arenaWidth / (2 * zoom);
-  const halfH = arenaHeight / (2 * zoom);
+  const halfW = viewportWidth / (2 * zoom);
+  const halfH = viewportHeight / (2 * zoom);
+
+  const overscrollX = Math.max(0, edgeOverscrollX);
+  const overscrollTop = Math.max(0, edgeOverscrollTop);
+  const overscrollBottom = Math.max(0, edgeOverscrollBottom);
+
+  // Cuando hay cámara cercana o margen de esquinas activo (móvil), garantizamos
+  // un seguimiento fluido fuerte para que el personaje siempre se mantenga cómodo y visible.
+  const effectiveFollow =
+    clampedBaseZoom > 1.01 || overscrollX > 0 ? Math.max(follow, 0.88) : follow;
 
   const leadX = aimDirX * (isAiming ? 120 : 48) * follow;
   const leadY = aimDirY * (isAiming ? 65 : 20) * follow;
 
-  const targetX = arenaWidth / 2 + ((focusX + leadX) - arenaWidth / 2) * follow;
-  const targetY = arenaHeight / 2 + ((focusY + leadY) - arenaHeight / 2) * follow;
+  const targetX = arenaWidth / 2 + (focusX + leadX - arenaWidth / 2) * effectiveFollow;
+  const targetY = arenaHeight / 2 + (focusY + leadY - arenaHeight / 2) * effectiveFollow;
 
-  const clampedTargetX = clamp(targetX, halfW, arenaWidth - halfW);
-  const clampedTargetY = clamp(targetY, halfH, arenaHeight - halfH);
+  const minCamX = halfW - overscrollX;
+  const maxCamX = arenaWidth - halfW + overscrollX;
+  const minCamY = halfH - overscrollTop;
+  const maxCamY = arenaHeight - halfH + overscrollBottom;
 
-  const followRate = 0.08 + follow * 0.16;
-  const camX = clamp(prevCamX + (clampedTargetX - prevCamX) * followRate, halfW, arenaWidth - halfW);
-  const camY = clamp(prevCamY + (clampedTargetY - prevCamY) * followRate, halfH, arenaHeight - halfH);
+  const clampedTargetX = clampAxisWithCenterFallback(targetX, minCamX, maxCamX, arenaWidth / 2);
+  const clampedTargetY = clampAxisWithCenterFallback(targetY, minCamY, maxCamY, arenaHeight / 2);
+
+  const followRate = 0.08 + effectiveFollow * 0.16;
+  const camX = clampAxisWithCenterFallback(
+    prevCamX + (clampedTargetX - prevCamX) * followRate,
+    minCamX,
+    maxCamX,
+    arenaWidth / 2
+  );
+  const camY = clampAxisWithCenterFallback(
+    prevCamY + (clampedTargetY - prevCamY) * followRate,
+    minCamY,
+    maxCamY,
+    arenaHeight / 2
+  );
 
   return { camX, camY, zoom };
 }

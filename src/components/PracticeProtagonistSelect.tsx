@@ -1,48 +1,30 @@
 import React, { useEffect } from 'react';
-import { ArrowLeft, Play, Dumbbell, Shield, Flame } from 'lucide-react';
 import { BotFaction } from '../game/BotData';
+import { sounds } from '../game/SoundEffects';
+import { GameBackdrop } from './GameBackdrop';
+import { useMobileDevice } from '../hooks/useMobileDevice';
 
 interface PracticeProtagonistOption {
   faction: BotFaction;
   name: string;
-  subtitle: string;
   sprite: string;
-  accent: string;
-  borderActive: string;
-  glow: string;
-  badge: string;
 }
 
 const PROTAGONISTS: PracticeProtagonistOption[] = [
   {
     faction: BotFaction.Ninja,
     name: 'NINJA',
-    subtitle: 'Shinobi táctico · Combo Taijutsu y agilidad',
     sprite: '/assets/sprites/player/ninja.png',
-    accent: 'text-sky-400',
-    borderActive: 'border-sky-400 bg-sky-950/40',
-    glow: 'shadow-[0_0_28px_rgba(56,189,248,0.28)]',
-    badge: 'VELOZ',
   },
   {
     faction: BotFaction.Gymrat,
     name: 'GYMRAT',
-    subtitle: 'Luchador brutal · Agarre, fuerza y potencia',
     sprite: '/assets/sprites/player/gymrat.png',
-    accent: 'text-amber-400',
-    borderActive: 'border-amber-400 bg-amber-950/40',
-    glow: 'shadow-[0_0_28px_rgba(251,191,36,0.28)]',
-    badge: 'FUERZA',
   },
   {
     faction: BotFaction.Santa,
-    name: 'SANTACLO',
-    subtitle: 'Veterano pesado · Resistencia y armamento',
+    name: 'SANTA CLAUS',
     sprite: '/assets/sprites/player/santaclo.png',
-    accent: 'text-rose-400',
-    borderActive: 'border-rose-400 bg-rose-950/40',
-    glow: 'shadow-[0_0_28px_rgba(251,113,133,0.28)]',
-    badge: 'PESADO',
   },
 ];
 
@@ -59,6 +41,7 @@ export const PracticeProtagonistSelect: React.FC<PracticeProtagonistSelectProps>
   onConfirmEnter,
   onBack,
 }) => {
+  const { isMobile } = useMobileDevice();
   const activeIndex = Math.max(
     0,
     PROTAGONISTS.findIndex((p) => p.faction === selectedFaction)
@@ -69,17 +52,21 @@ export const PracticeProtagonistSelect: React.FC<PracticeProtagonistSelectProps>
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
         e.preventDefault();
+        sounds.playPickup();
         const next = PROTAGONISTS[(activeIndex + 1) % PROTAGONISTS.length];
         onSelectFaction(next.faction);
       } else if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
         e.preventDefault();
+        sounds.playPickup();
         const prev = PROTAGONISTS[(activeIndex - 1 + PROTAGONISTS.length) % PROTAGONISTS.length];
         onSelectFaction(prev.faction);
       } else if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
+        sounds.playPickup();
         onConfirmEnter(current.faction);
       } else if (e.key === 'Escape') {
         e.preventDefault();
+        sounds.playPickup();
         onBack();
       }
     };
@@ -88,107 +75,132 @@ export const PracticeProtagonistSelect: React.FC<PracticeProtagonistSelectProps>
   }, [activeIndex, current.faction, onSelectFaction, onConfirmEnter, onBack]);
 
   return (
-    <div className="w-full h-full flex flex-col items-center justify-between px-4 py-5 sm:py-8 bg-gradient-to-b from-neutral-950 via-neutral-900 to-neutral-950 text-neutral-100 select-none overflow-y-auto">
-      {/* Barra superior */}
-      <div className="w-full max-w-4xl flex items-center justify-between gap-3">
+    <div className="relative w-full h-dvh flex flex-col items-center justify-between font-pixel text-neutral-100 select-none overflow-hidden bg-neutral-950">
+      <GameBackdrop />
+
+      {/* Cabecera minimalista coherente con el resto del juego */}
+      <header
+        className={`relative z-10 w-full max-w-4xl flex items-center justify-between shrink-0 ${
+          isMobile ? 'px-3 pt-2 pb-1' : 'px-6 pt-5 pb-2'
+        }`}
+      >
         <button
           type="button"
-          onClick={onBack}
-          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-neutral-700 bg-neutral-900/90 hover:bg-neutral-800 active:scale-95 text-xs sm:text-sm font-bold tracking-wider uppercase transition"
+          onClick={() => {
+            sounds.playPickup();
+            onBack();
+          }}
+          className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 bg-black border-2 border-white hover:bg-white hover:text-black active:scale-95 text-[9px] sm:text-[10px] uppercase tracking-wider transition cursor-pointer whitespace-nowrap shrink-0"
         >
-          <ArrowLeft className="w-4 h-4" />
-          Volver
+          <span>{isMobile ? '◄ VOLVER' : '[ESC] VOLVER'}</span>
         </button>
 
-        <div className="text-right">
-          <p className="text-[11px] uppercase tracking-[0.22em] text-amber-400 font-bold">
-            Gimnasio de Práctica
-          </p>
-          <h1 className="text-lg sm:text-2xl font-black tracking-tight uppercase">
-            Elegir Protagonista
-          </h1>
-        </div>
-      </div>
+        <h1
+          className={`font-black tracking-[0.22em] uppercase text-white text-right whitespace-nowrap ${
+            isMobile ? 'text-xs' : 'text-sm sm:text-lg'
+          }`}
+        >
+          PRÁCTICA
+        </h1>
+      </header>
 
-      {/* Tarjetas de los 3 Protagonistas */}
-      <div className="w-full max-w-4xl my-4 sm:my-6">
-        <p className="text-center text-xs sm:text-sm text-neutral-400 mb-4 sm:mb-6">
-          Selecciona el protagonista que quieres probar en la arena de práctica (← / → y Enter, o toca una tarjeta).
-        </p>
-
-        <div className="grid grid-cols-3 gap-3 sm:gap-5">
+      {/* Tarjetas negras minimalistas: solo sprite y nombre */}
+      <main
+        className={`relative z-10 w-full max-w-4xl flex-1 min-h-0 flex items-center justify-center ${
+          isMobile ? 'px-3 py-1' : 'px-6 py-4'
+        }`}
+      >
+        <div
+          className={`w-full grid grid-cols-3 items-stretch ${
+            isMobile ? 'gap-2.5 max-w-2xl' : 'gap-5 sm:gap-7 max-w-3xl'
+          }`}
+        >
           {PROTAGONISTS.map((protag) => {
             const isSelected = protag.faction === current.faction;
             return (
               <button
                 key={protag.faction}
                 type="button"
-                onClick={() => onSelectFaction(protag.faction)}
-                onDoubleClick={() => onConfirmEnter(protag.faction)}
-                className={`group relative flex flex-col items-center justify-between rounded-xl border-2 p-3 sm:p-5 transition-all duration-150 cursor-pointer active:scale-[0.98] ${
+                data-testid={`practice-card-${protag.faction}`}
+                onClick={() => {
+                  sounds.playPickup();
+                  onSelectFaction(protag.faction);
+                }}
+                onDoubleClick={() => {
+                  sounds.playPickup();
+                  onConfirmEnter(protag.faction);
+                }}
+                className={`group relative flex flex-col items-center justify-between bg-black border-2 transition-transform transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-yellow-400 active:scale-[0.98] ${
+                  isMobile ? 'px-2 py-3 min-h-[155px]' : 'px-4 py-6 sm:py-8 min-h-[240px] sm:min-h-[290px]'
+                } ${
                   isSelected
-                    ? `${protag.borderActive} ${protag.glow} scale-[1.02]`
-                    : 'border-neutral-800 bg-neutral-900/70 hover:border-neutral-600 hover:bg-neutral-900'
+                    ? 'border-yellow-400 shadow-[0_0_24px_rgba(250,204,21,0.2)] scale-[1.02]'
+                    : 'border-neutral-800 hover:border-white/70'
                 }`}
               >
-                <span
-                  className={`text-[10px] sm:text-xs font-extrabold tracking-widest uppercase px-2 py-0.5 rounded-full border ${
-                    isSelected
-                      ? 'border-current bg-neutral-950/70 ' + protag.accent
-                      : 'border-neutral-700 text-neutral-400 bg-neutral-950/40'
+                <div
+                  className={`w-full flex-1 flex items-center justify-center ${
+                    isMobile ? 'h-20' : 'h-32 sm:h-40'
                   }`}
                 >
-                  {protag.badge}
-                </span>
-
-                <div className="my-3 sm:my-5 h-24 sm:h-36 flex items-center justify-center">
                   <img
                     src={protag.sprite}
                     alt={protag.name}
                     draggable={false}
+                    referrerPolicy="no-referrer"
                     style={{ imageRendering: 'pixelated' }}
-                    className={`h-20 sm:h-32 w-auto object-contain transition-transform duration-150 ${
-                      isSelected ? 'scale-110' : 'opacity-80 group-hover:opacity-100'
+                    className={`w-auto object-contain transition-transform duration-150 ${
+                      isMobile ? 'h-16' : 'h-24 sm:h-32'
+                    } ${
+                      isSelected ? 'scale-110' : 'opacity-75 group-hover:opacity-100'
                     }`}
                   />
                 </div>
 
-                <div className="text-center">
-                  <div className={`text-sm sm:text-xl font-black tracking-wider ${isSelected ? protag.accent : 'text-neutral-200'}`}>
+                <div
+                  className={`w-full border-t pt-2.5 mt-2 flex items-center justify-center gap-1.5 ${
+                    isSelected ? 'border-yellow-400/50' : 'border-neutral-900'
+                  }`}
+                >
+                  {isSelected && (
+                    <span className="text-yellow-400 text-[9px] sm:text-xs" aria-hidden="true">
+                      ►
+                    </span>
+                  )}
+                  <span
+                    className={`font-black tracking-wider uppercase whitespace-nowrap truncate ${
+                      isMobile ? 'text-[9px]' : 'text-[11px] sm:text-sm'
+                    } ${isSelected ? 'text-yellow-300' : 'text-neutral-300 group-hover:text-white'}`}
+                  >
                     {protag.name}
-                  </div>
-                  <p className="hidden sm:block text-xs text-neutral-400 mt-1 leading-snug">
-                    {protag.subtitle}
-                  </p>
+                  </span>
                 </div>
-
-                {isSelected && (
-                  <div className="mt-2 sm:mt-3 text-[10px] sm:text-xs font-bold uppercase tracking-widest text-neutral-200">
-                    ● Seleccionado
-                  </div>
-                )}
               </button>
             );
           })}
         </div>
-      </div>
+      </main>
 
-      {/* Botón principal de entrada */}
-      <div className="w-full max-w-4xl flex flex-col items-center gap-2">
+      {/* Acción principal única */}
+      <footer
+        className={`relative z-10 w-full max-w-4xl flex items-center justify-center shrink-0 ${
+          isMobile ? 'px-3 pb-2.5 pt-1' : 'px-6 pb-6 pt-2'
+        }`}
+      >
         <button
           type="button"
-          onClick={() => onConfirmEnter(current.faction)}
-          className="w-full sm:w-auto min-w-[260px] inline-flex items-center justify-center gap-2.5 px-8 py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-neutral-950 font-black text-sm sm:text-base tracking-wider uppercase shadow-lg shadow-amber-500/20 transition cursor-pointer"
+          data-testid="practice-enter-button"
+          onClick={() => {
+            sounds.playPickup();
+            onConfirmEnter(current.faction);
+          }}
+          className={`min-h-[44px] border-2 border-yellow-400 bg-yellow-400 hover:bg-yellow-300 active:scale-[0.98] text-black font-black tracking-[0.2em] uppercase transition cursor-pointer whitespace-nowrap shadow-[0_0_18px_rgba(250,204,21,0.28)] ${
+            isMobile ? 'px-8 py-2 text-[10px]' : 'px-12 py-3 text-xs sm:text-sm'
+          }`}
         >
-          <Play className="w-5 h-5 fill-current" />
-          Entrar a Práctica con {current.name}
+          ENTRAR
         </button>
-        <div className="flex items-center gap-4 text-[11px] text-neutral-500">
-          <span className="inline-flex items-center gap-1"><Dumbbell className="w-3.5 h-3.5" /> Armas ilimitadas</span>
-          <span className="inline-flex items-center gap-1"><Shield className="w-3.5 h-3.5" /> Bot dummy</span>
-          <span className="inline-flex items-center gap-1"><Flame className="w-3.5 h-3.5" /> Presiona Enter</span>
-        </div>
-      </div>
+      </footer>
     </div>
   );
 };

@@ -117,3 +117,54 @@ test('separateOverlappingFighters separa suavemente luchadores superpuestos en e
   }
   assert.ok(Math.abs(maton.x - p1.x) >= 21.5, `Separación insuficiente: ${Math.abs(maton.x - p1.x)}`);
 });
+
+test('computeArenaCameraTransform en móvil aplica zoom cercano y margen de esquinas para despejar controles', () => {
+  const clamped = clampGameSettings({ mobileCameraZoom: 2.4, mobileCornerMargin: false });
+  assert.equal(clamped.mobileCameraZoom, 1.55);
+  assert.equal(clamped.mobileCornerMargin, false);
+
+  // Teléfono panorámico (~20:9 => viewport lógico 1200x540), jugador en la esquina inferior izquierda (x=24, y=500)
+  let state = { camX: 480, camY: 270, zoom: 1.35 };
+  const viewW = 1200;
+  const viewH = 540;
+  const baseZoom = 1.35;
+  const overscrollX = Math.round((viewW / baseZoom) * 0.19);
+  const overscrollBottom = Math.round((viewH / baseZoom) * 0.16);
+
+  for (let i = 0; i < 50; i++) {
+    state = computeArenaCameraTransform({
+      arenaWidth: 960,
+      arenaHeight: 540,
+      viewportWidth: viewW,
+      viewportHeight: viewH,
+      focusX: 24,
+      focusY: 500,
+      aimDirX: -1,
+      aimDirY: 0,
+      isAiming: false,
+      cameraFollowStrength: 0.35,
+      aimZoomAmount: 1.0,
+      baseZoom,
+      edgeOverscrollX: overscrollX,
+      edgeOverscrollTop: 22,
+      edgeOverscrollBottom: overscrollBottom,
+      prevCamX: state.camX,
+      prevCamY: state.camY,
+      prevZoom: state.zoom,
+    });
+  }
+
+  assert.ok(Math.abs(state.zoom - 1.35) < 0.01);
+  // Posición en pantalla de la esquina izquierda (x=24): debe quedar despejada hacia el interior (>16% del ancho)
+  const playerScreenX = (24 - state.camX) * state.zoom + viewW / 2;
+  assert.ok(
+    playerScreenX / viewW > 0.16,
+    `La esquina izquierda quedó demasiado pegada al borde: ${(playerScreenX / viewW).toFixed(3)}`
+  );
+  // Posición vertical del suelo (y=500): debe elevarse por encima del borde inferior (<84% del alto)
+  const playerScreenY = (500 - state.camY) * state.zoom + viewH / 2;
+  assert.ok(
+    playerScreenY / viewH < 0.84,
+    `El borde inferior quedó demasiado bajo: ${(playerScreenY / viewH).toFixed(3)}`
+  );
+});

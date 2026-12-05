@@ -272,11 +272,11 @@ export const MobilePSPControls: React.FC<MobilePSPControlsProps> = ({
     },
   });
 
-  // Clases minimalistas monocromas y transparentes (Stealth Minimal Glass — cero arcoíris)
+  // Clases minimalistas monocromas y más translúcidas en reposo para despejar la visión en esquinas
   const minimalBtnBase =
-    'rounded-full border backdrop-blur-[2px] flex flex-col items-center justify-center transition-all duration-75 touch-none select-none';
-  const minimalIdle = 'bg-black/22 border-white/25 text-white/80 active:scale-95';
-  const minimalActive = 'bg-white/28 border-white/85 text-white scale-92';
+    'rounded-full border backdrop-blur-[1px] flex flex-col items-center justify-center transition-all duration-100 touch-none select-none';
+  const minimalIdle = 'bg-black/14 border-white/20 text-white/65 opacity-70 active:scale-95';
+  const minimalActive = 'bg-white/26 border-white/90 text-white opacity-100 scale-92';
 
   // ── Left Movement Cluster (Stick + Roll) ──
   const leftClusterNode = (
@@ -321,14 +321,18 @@ export const MobilePSPControls: React.FC<MobilePSPControlsProps> = ({
           if (stickPointerIdRef.current !== e.pointerId) return;
           resetMoveStick();
         }}
-        className={`relative w-28 h-28 rounded-full bg-black/20 backdrop-blur-[2px] border flex items-center justify-center touch-none pointer-events-auto select-none transition-colors ${
-          isSprinting ? 'border-white/70' : 'border-white/25'
+        className={`relative w-28 h-28 rounded-full backdrop-blur-[1px] border flex items-center justify-center touch-none pointer-events-auto select-none transition-all duration-100 ${
+          isSprinting
+            ? 'bg-black/22 border-white/75 opacity-100'
+            : knobPos.x !== 0 || knobPos.y !== 0
+            ? 'bg-black/18 border-white/45 opacity-95'
+            : 'bg-black/12 border-white/18 opacity-65'
         }`}
       >
         {/* Indicadores sutiles monocromos (Izq, Der, Abajo — sin arriba) */}
-        <ChevronLeft className="absolute left-1.5 w-3.5 h-3.5 text-white/35 pointer-events-none" />
-        <ChevronRight className="absolute right-1.5 w-3.5 h-3.5 text-white/35 pointer-events-none" />
-        <ChevronDown className="absolute bottom-1.5 w-3.5 h-3.5 text-white/30 pointer-events-none" />
+        <ChevronLeft className="absolute left-1.5 w-3.5 h-3.5 text-white/30 pointer-events-none" />
+        <ChevronRight className="absolute right-1.5 w-3.5 h-3.5 text-white/30 pointer-events-none" />
+        <ChevronDown className="absolute bottom-1.5 w-3.5 h-3.5 text-white/25 pointer-events-none" />
 
         {/* Anillo interior discreto */}
         <div className="w-14 h-14 rounded-full border border-white/10 pointer-events-none" />
@@ -338,13 +342,13 @@ export const MobilePSPControls: React.FC<MobilePSPControlsProps> = ({
           style={{
             transform: `translate(${knobPos.x}px, ${knobPos.y}px)`,
           }}
-          className={`absolute w-11 h-11 rounded-full border backdrop-blur-sm flex items-center justify-center pointer-events-none transition-colors ${
+          className={`absolute w-11 h-11 rounded-full border flex items-center justify-center pointer-events-none transition-colors ${
             isSprinting
-              ? 'bg-white/32 border-white/90'
-              : 'bg-white/16 border-white/45'
+              ? 'bg-white/30 border-white/90'
+              : 'bg-white/12 border-white/38'
           }`}
         >
-          <div className="w-3 h-3 rounded-full bg-white/60" />
+          <div className="w-2.5 h-2.5 rounded-full bg-white/55" />
         </div>
       </div>
     </div>
@@ -381,12 +385,12 @@ export const MobilePSPControls: React.FC<MobilePSPControlsProps> = ({
         if (aimPointerIdRef.current !== e.pointerId) return;
         releaseAimStick();
       }}
-      className={`relative w-[76px] h-[76px] rounded-full backdrop-blur-[2px] border flex items-center justify-center touch-none pointer-events-auto select-none transition-all duration-75 ${
+      className={`relative w-[76px] h-[76px] rounded-full backdrop-blur-[1px] border flex items-center justify-center touch-none pointer-events-auto select-none transition-all duration-100 ${
         isAimDragging
-          ? 'bg-black/35 border-white/85 scale-105'
+          ? 'bg-black/32 border-white/90 opacity-100 scale-105'
           : isAimHolding
-          ? 'bg-white/25 border-white/85 scale-95'
-          : 'bg-black/28 border-white/40'
+          ? 'bg-white/24 border-white/85 opacity-100 scale-95'
+          : 'bg-black/14 border-white/25 opacity-70'
       }`}
     >
       {/* Aro exterior sutil visible solo mientras arrastras para apuntar */}
@@ -406,13 +410,13 @@ export const MobilePSPControls: React.FC<MobilePSPControlsProps> = ({
         className={`w-10 h-10 rounded-full border flex flex-col items-center justify-center pointer-events-none transition-colors ${
           isAimDragging
             ? 'bg-white/28 border-white/90 text-white'
-            : 'bg-white/12 border-white/35 text-white/90'
+            : 'bg-white/10 border-white/30 text-white/80'
         }`}
       >
         <Crosshair className="w-5 h-5 stroke-[2]" />
       </div>
       {!isAimDragging && (
-        <span className="absolute -bottom-4 text-[7px] font-bold tracking-widest uppercase text-white/55 pointer-events-none whitespace-nowrap">
+        <span className="absolute -bottom-4 text-[7px] font-bold tracking-widest uppercase text-white/40 pointer-events-none whitespace-nowrap">
           Fuego · Mira
         </span>
       )}

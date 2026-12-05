@@ -169,6 +169,44 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 className="w-full accent-yellow-400 cursor-pointer"
               />
             </label>
+
+            {isMobile && (
+              <>
+                <label className="block space-y-1 pt-1 border-t border-white/10">
+                  <div className="flex items-center justify-between text-[9px] text-neutral-200">
+                    <span>ZOOM CÁMARA MÓVIL</span>
+                    <span className="font-mono-code tabular-nums text-cyan-300 font-bold">
+                      {settings.mobileCameraZoom.toFixed(2)}x
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={1.0}
+                    max={1.55}
+                    step={0.05}
+                    value={settings.mobileCameraZoom}
+                    aria-label="Zoom cámara móvil"
+                    onChange={(e) => updateField('mobileCameraZoom', parseFloat(e.target.value))}
+                    className="w-full accent-cyan-400 cursor-pointer"
+                  />
+                </label>
+
+                <div className="flex items-center justify-between pt-1.5 border-t border-white/10 gap-2">
+                  <span className="text-[9px] text-neutral-200">DESPEJE DE ESQUINAS</span>
+                  <button
+                    type="button"
+                    onClick={() => updateField('mobileCornerMargin', !settings.mobileCornerMargin)}
+                    className={`min-h-[36px] px-3 py-1 border text-[8px] font-pixel uppercase cursor-pointer transition whitespace-nowrap ${
+                      settings.mobileCornerMargin
+                        ? 'border-yellow-400 bg-yellow-400/15 text-yellow-300'
+                        : 'border-neutral-700 bg-neutral-900 text-neutral-400'
+                    }`}
+                  >
+                    {settings.mobileCornerMargin ? 'ACTIVO' : 'APAGADO'}
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
 

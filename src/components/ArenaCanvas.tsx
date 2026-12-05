@@ -725,6 +725,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     saveGameSettings(gameSettings);
   }, [gameSettings]);
 
+  const mobileViewportRef = useRef<{ w: number; h: number }>({
+    w: ARENA_WIDTH,
+    h: ARENA_HEIGHT,
+  });
+
   const cameraStateRef = useRef<{ camX: number; camY: number; zoom: number }>({
     camX: ARENA_WIDTH / 2,
     camY: ARENA_HEIGHT / 2,
@@ -739,16 +744,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     const updateBoxSize = () => {
       const rect = el.getBoundingClientRect();
       if (rect.width <= 10 || rect.height <= 10) return;
-      const availW = Math.max(240, Math.floor(rect.width - 4));
-      const availH = Math.max(135, Math.floor(rect.height - 4));
-      let fitW = availW;
-      let fitH = Math.floor((fitW * ARENA_HEIGHT) / ARENA_WIDTH);
-      if (fitH > availH) {
-        fitH = availH;
-        fitW = Math.floor((fitH * ARENA_WIDTH) / ARENA_HEIGHT);
-      }
+      const availW = Math.max(240, Math.floor(rect.width));
+      const availH = Math.max(135, Math.floor(rect.height));
+      const aspect = availW / availH;
+      const logicalH = ARENA_HEIGHT;
+      const logicalW = Math.max(720, Math.min(1440, Math.round(logicalH * aspect)));
+      mobileViewportRef.current = { w: logicalW, h: logicalH };
       setMobileArenaBox((prev) =>
-        prev.w === fitW && prev.h === fitH ? prev : { w: fitW, h: fitH }
+        prev.w === availW && prev.h === availH ? prev : { w: availW, h: availH }
       );
     };
 
@@ -12566,11 +12569,20 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
       ctx.setTransform(1, 0, 0, 1, 0, 0);
 
-      // Resolución única fija 16:9 (sin recorte de esquinas): en móvil se encuadra en zona segura exclusiva
-      if (canvas.width !== ARENA_WIDTH || canvas.height !== ARENA_HEIGHT) {
-        canvas.width = ARENA_WIDTH;
-        canvas.height = ARENA_HEIGHT;
+      // En escritorio mantenemos 16:9 clásico; en móvil adaptamos el lienzo al aspect ratio real
+      // para llenar toda la pantalla sin franjas negras y con pixel-art nítido.
+      const mobileActive = isMobileRef.current;
+      const viewW = mobileActive ? mobileViewportRef.current.w : ARENA_WIDTH;
+      const viewH = mobileActive ? mobileViewportRef.current.h : ARENA_HEIGHT;
+      if (canvas.width !== viewW || canvas.height !== viewH) {
+        canvas.width = viewW;
+        canvas.height = viewH;
       }
+
+      // Fondo exterior limpio para zonas de margen de esquinas (overscroll móvil)
+      ctx.fillStyle = '#05050a';
+      ctx.fillRect(0, 0, viewW, viewH);
+
       ctx.save();
 
       ctx.imageSmoothingEnabled = false;
@@ -12578,13 +12590,21 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       (ctx as any).mozImageSmoothingEnabled = false;
       (ctx as any).msImageSmoothingEnabled = false;
 
-      // Cámara dinámica (seguimiento + zoom al apuntar) y sacudida moduladas por Ajustes
+      // Cámara dinámica: en móvil aplica zoom cercano cómodo + margen extra en esquinas
       const gSet = gameSettingsRef.current;
       const aimDirX = s.p1.aimFacingRight ? Math.cos(s.p1.aimAngle || 0) : -Math.cos(s.p1.aimAngle || 0);
       const aimDirY = Math.sin(s.p1.aimAngle || 0);
+      const baseZoom = mobileActive ? gSet.mobileCameraZoom : 1.0;
+      const useCornerMargin = mobileActive && gSet.mobileCornerMargin;
+      const edgeOverscrollX = useCornerMargin ? Math.round((viewW / baseZoom) * 0.19) : 0;
+      const edgeOverscrollTop = useCornerMargin ? 22 : 0;
+      const edgeOverscrollBottom = useCornerMargin ? Math.round((viewH / baseZoom) * 0.16) : 0;
+
       const nextCam = computeArenaCameraTransform({
         arenaWidth: ARENA_WIDTH,
         arenaHeight: ARENA_HEIGHT,
+        viewportWidth: viewW,
+        viewportHeight: viewH,
         focusX: s.p1.x,
         focusY: s.p1.y,
         aimDirX,
@@ -12592,6 +12612,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         isAiming: Boolean(s.p1.isAiming),
         cameraFollowStrength: gSet.cameraFollowStrength,
         aimZoomAmount: gSet.aimZoomAmount,
+        baseZoom,
+        edgeOverscrollX,
+        edgeOverscrollTop,
+        edgeOverscrollBottom,
         prevCamX: cameraStateRef.current.camX,
         prevCamY: cameraStateRef.current.camY,
         prevZoom: cameraStateRef.current.zoom,
@@ -12606,12 +12630,21 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         shakeY = (Math.random() - 0.5) * shakeAmt * 2;
       }
 
-      ctx.translate(ARENA_WIDTH / 2, ARENA_HEIGHT / 2);
+      ctx.translate(viewW / 2, viewH / 2);
       ctx.scale(nextCam.zoom, nextCam.zoom);
       ctx.translate(
         -nextCam.camX + shakeX + s.camKickX * gSet.screenShakeIntensity,
         -nextCam.camY + shakeY + s.camKickY * gSet.screenShakeIntensity
       );
+
+      // Marco arquitectónico sutil fuera de los límites físicos de la arena (visible en overscroll de esquinas)
+      if (mobileActive) {
+        ctx.fillStyle = '#090910';
+        ctx.fillRect(-320, -160, 320, ARENA_HEIGHT + 360);
+        ctx.fillRect(ARENA_WIDTH, -160, 320, ARENA_HEIGHT + 360);
+        ctx.fillRect(-320, ARENA_HEIGHT, ARENA_WIDTH + 640, 220);
+        ctx.fillRect(-320, -160, ARENA_WIDTH + 640, 160);
+      }
 
       const worldCfg = s.worldConfig;
 
@@ -15105,31 +15138,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         s.floatingTexts.length = 0;
       }
 
-      // 13.5. DESTELLO DE CEGADORA Y TINTE SLO-MO
-      if ((s.slowMoTicks || 0) > 0) {
-        ctx.save();
-        ctx.fillStyle = 'rgba(6, 182, 212, 0.08)';
-        ctx.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
-        ctx.restore();
-      }
-      if (s.flashbangFlash > 0.01) {
-        ctx.save();
-        ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.92, s.flashbangFlash)})`;
-        ctx.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
-        ctx.restore();
-      }
-
-      // 14. ANUNCIO CENTRAL
-      if (s.announcement) {
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
-        ctx.fillRect(0, ARENA_HEIGHT / 2 - 32, ARENA_WIDTH, 64);
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(0, ARENA_HEIGHT / 2 - 32, ARENA_WIDTH, 64);
-        ctx.fillStyle = '#facc15';
-        ctx.font = '18px "Press Start 2P", monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(s.announcement, ARENA_WIDTH / 2, ARENA_HEIGHT / 2 + 7);
+      // 13.8. Borde arquitectónico nítido de la arena (claridad visual al acercarse a una esquina en móvil)
+      if (mobileActive) {
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
       }
 
       // 15. VISUALIZADOR DE HITBOXES (OPCIÓN MODO PRÁCTICA)
@@ -15195,8 +15208,38 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         ctx.restore();
       }
 
-      // 14.5. HUD de luchadores gestionado por FighterBar (React HTML sobre el canvas)
+      // 14.5. Restaurar transformación de cámara antes de efectos y anuncios en espacio de pantalla
       ctx.restore();
+
+      // 13.5. DESTELLO DE CEGADORA Y TINTE SLO-MO (espacio de pantalla completo)
+      if ((s.slowMoTicks || 0) > 0) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(6, 182, 212, 0.08)';
+        ctx.fillRect(0, 0, viewW, viewH);
+        ctx.restore();
+      }
+      if (s.flashbangFlash > 0.01) {
+        ctx.save();
+        ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.92, s.flashbangFlash)})`;
+        ctx.fillRect(0, 0, viewW, viewH);
+        ctx.restore();
+      }
+
+      // 14. ANUNCIO CENTRAL (siempre centrado en el viewport real)
+      if (s.announcement) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
+        ctx.fillRect(0, viewH / 2 - 32, viewW, 64);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(0, viewH / 2 - 32, viewW, 64);
+        ctx.fillStyle = '#facc15';
+        ctx.font = '18px "Press Start 2P", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(s.announcement, viewW / 2, viewH / 2 + 7);
+        ctx.restore();
+      }
+
       if (showDebugOverlayRef.current) {
         renderDebugOverlayBanner(ctx);
       }
@@ -15423,7 +15466,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             style={isMobile ? { width: mobileArenaBox.w, height: mobileArenaBox.h } : undefined}
             className={
               isMobile
-                ? 'relative border border-white/40 bg-black shrink-0'
+                ? 'relative w-full h-full bg-black shrink-0 overflow-hidden'
                 : 'relative border-2 border-white bg-black'
             }
           >

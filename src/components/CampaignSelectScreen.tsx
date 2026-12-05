@@ -52,7 +52,7 @@ const PLAYABLE_PROTAGONISTS: {
     faction: BotFaction.Santa,
     label: 'SANTACLO',
     tag: 'TANQUE',
-    sprite: '/assets/sprites/player/santa.png',
+    sprite: '/assets/sprites/player/santaclo.png',
   },
 ];
 

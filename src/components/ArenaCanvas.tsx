@@ -5246,12 +5246,41 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 });
               }
 
-              const supplyX = p1.x < 480 ? 540 : 420;
+              const supplyCandidates: Array<{ x: number; y: number }> =
+                s.weaponSlots && s.weaponSlots.length > 0
+                  ? s.weaponSlots.map((slot) => ({ x: slot.x, y: slot.y }))
+                  : s.worldConfig.weaponSpawns && s.worldConfig.weaponSpawns.length > 0
+                  ? s.worldConfig.weaponSpawns.map((pt) => ({ x: pt.x, y: pt.y }))
+                  : [];
+
+              const sortedSupplyPoints = [...supplyCandidates].sort(
+                (a, b) => Math.hypot(a.x - p1.x, a.y - p1.y) - Math.hypot(b.x - p1.x, b.y - p1.y)
+              );
+
+              const getNearestPlatformPoint = (offsetX: number): { x: number; y: number } => {
+                const platforms = s.platforms && s.platforms.length > 0 ? s.platforms : s.worldConfig.platforms;
+                const nearestPlat = [...platforms].sort((a, b) => {
+                  const ax = a.x + a.w * 0.5;
+                  const bx = b.x + b.w * 0.5;
+                  return Math.hypot(ax - p1.x, a.y - p1.y) - Math.hypot(bx - p1.x, b.y - p1.y);
+                })[0];
+                if (nearestPlat) {
+                  const minX = nearestPlat.x + Math.min(28, nearestPlat.w * 0.25);
+                  const maxX = nearestPlat.x + nearestPlat.w - Math.min(28, nearestPlat.w * 0.25);
+                  const clampedX = Math.max(minX, Math.min(maxX, p1.x + offsetX));
+                  return { x: clampedX, y: nearestPlat.y - 18 };
+                }
+                return { x: Math.max(80, Math.min(880, p1.x + offsetX)), y: Math.min(440, p1.y - 12) };
+              };
+
+              const medkitPos = sortedSupplyPoints[0] ?? getNearestPlatformPoint(-32);
+              const weaponPos = sortedSupplyPoints[1] ?? getNearestPlatformPoint(32);
+
               s.medkits.push({
                 id: s.nextEntityId++,
-                x: supplyX,
-                y: 472,
-                baseY: 472,
+                x: medkitPos.x,
+                y: medkitPos.y,
+                baseY: medkitPos.y,
                 bobTicks: 0,
               });
               const eligibleSupply = SpawnableWeaponsList.filter((w) => w !== WeaponType.Fists);
@@ -5261,9 +5290,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               s.worldWeapons.push({
                 id: s.nextEntityId++,
                 weaponType: bonusWeapon,
-                x: supplyX + (p1.x < 480 ? 46 : -46),
-                y: 472,
-                baseY: 472,
+                x: weaponPos.x,
+                y: weaponPos.y,
+                baseY: weaponPos.y,
                 bobTicks: 10,
                 ageTicks: 0,
                 maxLifeTicks: 1200,
@@ -15814,6 +15843,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         !showHudEditor &&
         !showPracticeArsenal &&
         !hudState.isMatchOver &&
+        !hudState.campaignOutcome &&
         !hudState.roundSummary && (
           <MobilePSPControls
             onVirtualKey={handleVirtualKey}

@@ -209,8 +209,8 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({ onEnter }) => {
                 <path d="M145 16 h25 v16 h-3 v3 h3 v11 h-8 v-12 h-10 v12 h-7 z M152 22 v6 h11 v-6 z" fillRule="evenodd" />
               </g>
 
-              {/* Letra "N" (194..232) destacada en rojo carmesí con bloque pixel grueso */}
-              <g fill="#ef4444">
+              {/* Letra "N" (194..232) destacada en rojo Superfighters (#dc2626) con bloque pixel grueso */}
+              <g fill="#dc2626">
                 <path d="M194 16 h9 v6 h6 v4 h6 v4 h7 v-14 h10 v30 h-10 v-6 h-6 v-4 h-6 v-4 h-7 v14 h-9 z" />
               </g>
 

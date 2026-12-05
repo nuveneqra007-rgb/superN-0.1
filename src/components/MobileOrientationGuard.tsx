@@ -45,23 +45,26 @@ export const MobileOrientationGuard: React.FC<MobileOrientationGuardProps> = ({ 
 
       {/* Overlay bloqueante cuando el móvil está en orientación vertical (Portrait) */}
       {isMobile && isPortrait && (
-        <div className="fixed inset-0 z-[100] bg-neutral-950/98 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center select-none">
+        <div className="fixed inset-0 z-[100] bg-[#0d0f12] flex flex-col items-center justify-center p-6 text-center select-none font-pixel">
           <div className="relative mb-6 flex items-center justify-center">
-            <div className="w-24 h-24 rounded-2xl bg-amber-500/10 border-2 border-amber-400/60 flex items-center justify-center shadow-[0_0_35px_rgba(245,158,11,0.25)]">
-              <Smartphone className="w-12 h-12 text-amber-300 animate-pulse -rotate-90 transition-transform duration-700" />
+            <div className="w-24 h-24 bg-[#161a20] border-2 border-[#f59e0b] flex items-center justify-center shadow-[4px_4px_0_#000]">
+              <Smartphone className="w-12 h-12 text-[#fbbf24] -rotate-90" />
             </div>
-            <RotateCw className="w-7 h-7 text-cyan-400 absolute -top-2 -right-2 animate-spin" style={{ animationDuration: '4s' }} />
+            <RotateCw className="w-6 h-6 text-[#e5e7eb] absolute -top-2 -right-2 animate-spin" style={{ animationDuration: '4s' }} />
           </div>
 
-          <h2 className="text-xl font-black tracking-wide text-white uppercase mb-2">
-            Gira tu teléfono en horizontal
+          <h2 className="text-sm sm:text-base font-black tracking-wider text-[#e5e7eb] uppercase mb-3">
+            GIRA TU TELÉFONO EN HORIZONTAL
           </h2>
-          <p className="text-xs sm:text-sm text-neutral-300 max-w-xs leading-relaxed mb-5">
-            <strong className="text-amber-300">superN</strong> está diseñado para jugarse en modo horizontal (Landscape) con controles estilo PSP en pantalla completa.
+          <p className="text-[9px] text-[#d1d5db] max-w-xs leading-relaxed mb-5">
+            <strong className="text-[#e5e7eb] drop-shadow-[2px_2px_0_#000]">
+              super<span className="text-[#dc2626]">N</span>
+            </strong>{' '}
+            está diseñado para jugarse en horizontal con controles táctiles en pantalla completa.
           </p>
 
-          <div className="px-4 py-2 rounded-xl bg-neutral-900 border border-neutral-700 text-[11px] font-mono-code text-cyan-300">
-            Al girarlo a horizontal se activará la pantalla completa
+          <div className="px-4 py-2 bg-[#161a20] border-2 border-[#2f3640] text-[8px] text-[#fbbf24] shadow-[3px_3px_0_#000]">
+            Al girarlo se activará la pantalla completa
           </div>
         </div>
       )}

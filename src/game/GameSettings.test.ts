@@ -42,6 +42,39 @@ test('clampGameSettings acota sensibilidades y diseño HUD dentro de rangos vál
   assert.equal(clamped.mobileHud.joystick.yPct, 93);
   assert.equal(clamped.mobileHud.joystick.scale, 1.35);
   assert.equal(clamped.mobileHud.joystick.opacity, 0.35);
+  // Compatibilidad hacia atrás: roll y swap faltantes en localStorage legacy se hidratan con defecto válido
+  assert.ok(clamped.mobileHud.individualButtons.roll);
+  assert.ok(clamped.mobileHud.individualButtons.swap);
+  assert.equal(
+    clamped.mobileHud.individualButtons.roll?.xPct,
+    DEFAULT_GAME_SETTINGS.mobileHud.individualButtons.roll?.xPct
+  );
+  assert.equal(
+    clamped.mobileHud.individualButtons.swap?.xPct,
+    DEFAULT_GAME_SETTINGS.mobileHud.individualButtons.swap?.xPct
+  );
+
+  // Cuando roll y swap se envían fuera de rango, también se acotan correctamente
+  const customRollSwap = clampGameSettings({
+    mobileHud: {
+      ...DEFAULT_GAME_SETTINGS.mobileHud,
+      mode: 'custom',
+      buttonArrangement: 'individual',
+      individualButtons: {
+        ...DEFAULT_GAME_SETTINGS.mobileHud.individualButtons,
+        roll: { xPct: -10, yPct: 120, scale: 2.5, opacity: 0.1 },
+        swap: { xPct: 110, yPct: 2, scale: 0.2, opacity: 1.9 },
+      },
+    },
+  });
+  assert.equal(customRollSwap.mobileHud.individualButtons.roll?.xPct, 5);
+  assert.equal(customRollSwap.mobileHud.individualButtons.roll?.yPct, 93);
+  assert.equal(customRollSwap.mobileHud.individualButtons.roll?.scale, 1.35);
+  assert.equal(customRollSwap.mobileHud.individualButtons.roll?.opacity, 0.35);
+  assert.equal(customRollSwap.mobileHud.individualButtons.swap?.xPct, 95);
+  assert.equal(customRollSwap.mobileHud.individualButtons.swap?.yPct, 12);
+  assert.equal(customRollSwap.mobileHud.individualButtons.swap?.scale, 0.75);
+  assert.equal(customRollSwap.mobileHud.individualButtons.swap?.opacity, 1.0);
 
   const def = createDefaultGameSettings();
   assert.equal(def.mobileHud.mode, DEFAULT_GAME_SETTINGS.mobileHud.mode);

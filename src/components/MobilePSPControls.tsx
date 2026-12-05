@@ -21,7 +21,7 @@ import {
   ChevronRight,
   ChevronDown,
 } from 'lucide-react';
-import { MobileHudSettings } from '../game/GameSettings';
+import { DEFAULT_GAME_SETTINGS, MobileHudSettings } from '../game/GameSettings';
 import {
   computeMobileAimFromStick,
   computeMobileMovementFromStick,
@@ -278,80 +278,121 @@ export const MobilePSPControls: React.FC<MobilePSPControlsProps> = ({
   const minimalIdle = 'bg-black/25 border-white/22 text-white/70 opacity-75 active:scale-95';
   const minimalActive = 'bg-white/26 border-white/90 text-white opacity-100 scale-92';
 
-  // ── Left Movement Cluster (Stick + Roll) ──
+  // ── Left Movement Controls (Stick + Roll) ──
+  const rollButtonNode = (
+    <button
+      type="button"
+      {...bindRollButton()}
+      aria-label="Rodar"
+      className={`w-11 h-11 pointer-events-auto ${minimalBtnBase} ${
+        pressedBtns.roll ? minimalActive : minimalIdle
+      }`}
+    >
+      <RotateCw className="w-4 h-4 stroke-[2.2]" />
+      <span className="text-[7px] font-bold tracking-wider uppercase opacity-75 mt-0.5">
+        Roll
+      </span>
+    </button>
+  );
+
+  // Pad de Movimiento Puro (solo Izq / Der / Sprint / Agachar — nunca salta ni mueve mira)
+  const moveStickOnlyNode = (
+    <div
+      ref={stickBaseRef}
+      data-testid="mobile-joystick"
+      onPointerDown={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+        stickPointerIdRef.current = e.pointerId;
+        processMoveStick(e.clientX, e.clientY);
+      }}
+      onPointerMove={(e) => {
+        if (stickPointerIdRef.current !== e.pointerId) return;
+        e.preventDefault();
+        processMoveStick(e.clientX, e.clientY);
+      }}
+      onPointerUp={(e) => {
+        if (stickPointerIdRef.current !== e.pointerId) return;
+        e.preventDefault();
+        resetMoveStick();
+      }}
+      onPointerCancel={(e) => {
+        if (stickPointerIdRef.current !== e.pointerId) return;
+        resetMoveStick();
+      }}
+      className={`relative w-28 h-28 rounded-full border flex items-center justify-center touch-none pointer-events-auto select-none transition-all duration-100 ${
+        isSprinting
+          ? 'bg-black/30 border-white/75 opacity-100'
+          : knobPos.x !== 0 || knobPos.y !== 0
+          ? 'bg-black/25 border-white/45 opacity-95'
+          : 'bg-black/22 border-white/20 opacity-70'
+      }`}
+    >
+      {/* Indicadores sutiles monocromos (Izq, Der, Abajo — sin arriba) */}
+      <ChevronLeft className="absolute left-1.5 w-3.5 h-3.5 text-white/30 pointer-events-none" />
+      <ChevronRight className="absolute right-1.5 w-3.5 h-3.5 text-white/30 pointer-events-none" />
+      <ChevronDown className="absolute bottom-1.5 w-3.5 h-3.5 text-white/25 pointer-events-none" />
+
+      {/* Anillo interior discreto */}
+      <div className="w-14 h-14 rounded-full border border-white/10 pointer-events-none" />
+
+      {/* Pulgar flotante monocromo */}
+      <div
+        style={{
+          transform: `translate(${knobPos.x}px, ${knobPos.y}px)`,
+        }}
+        className={`absolute w-11 h-11 rounded-full border flex items-center justify-center pointer-events-none transition-colors ${
+          isSprinting
+            ? 'bg-white/30 border-white/90'
+            : 'bg-white/12 border-white/38'
+        }`}
+      >
+        <div className="w-2.5 h-2.5 rounded-full bg-white/55" />
+      </div>
+    </div>
+  );
+
   const leftClusterNode = (
     <div className="relative flex flex-col items-start gap-2.5 pointer-events-none select-none touch-none">
       {/* Botón dedicado ROLL (minimalista, encima del stick izquierdo) */}
-      <button
-        type="button"
-        {...bindRollButton()}
-        aria-label="Rodar"
-        className={`ml-1 w-11 h-11 pointer-events-auto ${minimalBtnBase} ${
-          pressedBtns.roll ? minimalActive : minimalIdle
-        }`}
-      >
-        <RotateCw className="w-4 h-4 stroke-[2.2]" />
-        <span className="text-[7px] font-bold tracking-wider uppercase opacity-75 mt-0.5">
-          Roll
-        </span>
-      </button>
-
-      {/* Pad de Movimiento Puro (solo Izq / Der / Sprint / Agachar — nunca salta ni mueve mira) */}
-      <div
-        ref={stickBaseRef}
-        data-testid="mobile-joystick"
-        onPointerDown={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-          stickPointerIdRef.current = e.pointerId;
-          processMoveStick(e.clientX, e.clientY);
-        }}
-        onPointerMove={(e) => {
-          if (stickPointerIdRef.current !== e.pointerId) return;
-          e.preventDefault();
-          processMoveStick(e.clientX, e.clientY);
-        }}
-        onPointerUp={(e) => {
-          if (stickPointerIdRef.current !== e.pointerId) return;
-          e.preventDefault();
-          resetMoveStick();
-        }}
-        onPointerCancel={(e) => {
-          if (stickPointerIdRef.current !== e.pointerId) return;
-          resetMoveStick();
-        }}
-        className={`relative w-28 h-28 rounded-full border flex items-center justify-center touch-none pointer-events-auto select-none transition-all duration-100 ${
-          isSprinting
-            ? 'bg-black/30 border-white/75 opacity-100'
-            : knobPos.x !== 0 || knobPos.y !== 0
-            ? 'bg-black/25 border-white/45 opacity-95'
-            : 'bg-black/22 border-white/20 opacity-70'
-        }`}
-      >
-        {/* Indicadores sutiles monocromos (Izq, Der, Abajo — sin arriba) */}
-        <ChevronLeft className="absolute left-1.5 w-3.5 h-3.5 text-white/30 pointer-events-none" />
-        <ChevronRight className="absolute right-1.5 w-3.5 h-3.5 text-white/30 pointer-events-none" />
-        <ChevronDown className="absolute bottom-1.5 w-3.5 h-3.5 text-white/25 pointer-events-none" />
-
-        {/* Anillo interior discreto */}
-        <div className="w-14 h-14 rounded-full border border-white/10 pointer-events-none" />
-
-        {/* Pulgar flotante monocromo */}
-        <div
-          style={{
-            transform: `translate(${knobPos.x}px, ${knobPos.y}px)`,
-          }}
-          className={`absolute w-11 h-11 rounded-full border flex items-center justify-center pointer-events-none transition-colors ${
-            isSprinting
-              ? 'bg-white/30 border-white/90'
-              : 'bg-white/12 border-white/38'
-          }`}
-        >
-          <div className="w-2.5 h-2.5 rounded-full bg-white/55" />
-        </div>
-      </div>
+      <div className="ml-1">{rollButtonNode}</div>
+      {moveStickOnlyNode}
     </div>
+  );
+
+  // Botón ARMA / SWAP reutilizable (tanto en modo agrupado como individual)
+  const swapButtonNode = (
+    <button
+      type="button"
+      onPointerDown={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setPressedBtns((prev) => ({ ...prev, swap: true }));
+        triggerHaptic(8);
+        if (onCycleWeapon) {
+          onCycleWeapon();
+        } else {
+          onVirtualKey('KeyE', true);
+        }
+      }}
+      onPointerUp={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setPressedBtns((prev) => ({ ...prev, swap: false }));
+        if (!onCycleWeapon) onVirtualKey('KeyE', false);
+      }}
+      onPointerCancel={() => {
+        setPressedBtns((prev) => ({ ...prev, swap: false }));
+        if (!onCycleWeapon) onVirtualKey('KeyE', false);
+      }}
+      aria-label="Cambiar o recoger arma"
+      className={`w-9 h-9 pointer-events-auto ${minimalBtnBase} ${
+        pressedBtns.swap ? minimalActive : minimalIdle
+      }`}
+    >
+      <Repeat className="w-3.5 h-3.5 stroke-[2]" />
+    </button>
   );
 
   // ── Right Combat & 360° Aim Cluster ──
@@ -442,36 +483,7 @@ export const MobilePSPControls: React.FC<MobilePSPControlsProps> = ({
       </button>
 
       {/* ARMA / SWAP (esquina superior derecha discreta) */}
-      <button
-        type="button"
-        onPointerDown={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          setPressedBtns((prev) => ({ ...prev, swap: true }));
-          triggerHaptic(8);
-          if (onCycleWeapon) {
-            onCycleWeapon();
-          } else {
-            onVirtualKey('KeyE', true);
-          }
-        }}
-        onPointerUp={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          setPressedBtns((prev) => ({ ...prev, swap: false }));
-          if (!onCycleWeapon) onVirtualKey('KeyE', false);
-        }}
-        onPointerCancel={() => {
-          setPressedBtns((prev) => ({ ...prev, swap: false }));
-          if (!onCycleWeapon) onVirtualKey('KeyE', false);
-        }}
-        aria-label="Cambiar o recoger arma"
-        className={`absolute top-[22px] right-0 w-9 h-9 pointer-events-auto ${minimalBtnBase} ${
-          pressedBtns.swap ? minimalActive : minimalIdle
-        }`}
-      >
-        <Repeat className="w-3.5 h-3.5 stroke-[2]" />
-      </button>
+      <div className="absolute top-[22px] right-0">{swapButtonNode}</div>
 
       {/* SALTO (arco superior izquierdo del pulgar derecho) */}
       <button
@@ -508,26 +520,55 @@ export const MobilePSPControls: React.FC<MobilePSPControlsProps> = ({
     </div>
   );
 
-  // ── Modo personalizado libre sobre pantalla completa (Editor HUD) ──
+  // ── Modo personalizado libre sobre pantalla completa (Editor HUD 1:1) ──
   if (customHud && customHud.mode === 'custom') {
-    const individualSpecs: Array<{
-      id: 'triangle' | 'square' | 'circle' | 'cross';
+    const defInd = DEFAULT_GAME_SETTINGS.mobileHud.individualButtons;
+    const rollTransform = customHud.individualButtons.roll ?? defInd.roll!;
+    const swapTransform = customHud.individualButtons.swap ?? defInd.swap!;
+
+    const individualActionSpecs: Array<{
+      id: 'triangle' | 'square' | 'cross';
       keyCode: string;
       aria: string;
       label: string;
+      sizeClass: string;
       icon: React.ReactNode;
     }> = [
-      { id: 'triangle', keyCode: 'Comma', aria: 'Granada', label: 'Bomba', icon: <Bomb className="w-4 h-4" /> },
-      { id: 'square', keyCode: 'KeyN', aria: 'Combate Melee', label: 'Melee', icon: <Swords className="w-4 h-4" /> },
-      { id: 'circle', keyCode: 'KeyM', aria: 'Disparar o Apuntar', label: 'Fuego', icon: <Crosshair className="w-5 h-5" /> },
-      { id: 'cross', keyCode: 'KeyW', aria: 'Saltar', label: 'Salto', icon: <ArrowUp className="w-4 h-4" /> },
+      {
+        id: 'triangle',
+        keyCode: 'Comma',
+        aria: 'Granada',
+        label: 'Bomba',
+        sizeClass: 'w-11 h-11',
+        icon: <Bomb className="w-4 h-4 stroke-[2]" />,
+      },
+      {
+        id: 'square',
+        keyCode: 'KeyN',
+        aria: 'Combate Melee',
+        label: 'Melee',
+        sizeClass: 'w-14 h-14',
+        icon: <Swords className="w-5 h-5 stroke-[2]" />,
+      },
+      {
+        id: 'cross',
+        keyCode: 'KeyW',
+        aria: 'Saltar',
+        label: 'Salto',
+        sizeClass: 'w-12 h-12',
+        icon: <ArrowUp className="w-5 h-5 stroke-[2.2]" />,
+      },
     ];
+
+    const isGrouped = customHud.buttonArrangement === 'grouped';
+    const circleTransform = customHud.individualButtons.circle;
 
     return (
       <div
         data-testid="mobile-custom-hud-overlay"
         className="fixed inset-0 z-30 pointer-events-none select-none touch-none"
       >
+        {/* Izquierda: Stick + Roll juntos en Agrupado, o solo Stick en Individual */}
         <div
           style={{
             left: `${customHud.joystick.xPct}%`,
@@ -537,10 +578,10 @@ export const MobilePSPControls: React.FC<MobilePSPControlsProps> = ({
           }}
           className="fixed pointer-events-auto"
         >
-          {leftClusterNode}
+          {isGrouped ? leftClusterNode : moveStickOnlyNode}
         </div>
 
-        {customHud.buttonArrangement === 'grouped' ? (
+        {isGrouped ? (
           <div
             style={{
               left: `${customHud.buttonsGroup.xPct}%`,
@@ -554,24 +595,48 @@ export const MobilePSPControls: React.FC<MobilePSPControlsProps> = ({
           </div>
         ) : (
           <div data-testid="mobile-psp-buttons" className="contents">
-            {individualSpecs.map((btn) => {
+            {/* ROLL individual */}
+            <div
+              style={{
+                left: `${rollTransform.xPct}%`,
+                top: `${rollTransform.yPct}%`,
+                transform: `translate(-50%, -50%) scale(${rollTransform.scale})`,
+                opacity: rollTransform.opacity,
+              }}
+              className="fixed pointer-events-auto"
+            >
+              {rollButtonNode}
+            </div>
+
+            {/* FUEGO · MIRA 360° individual */}
+            <div
+              style={{
+                left: `${circleTransform.xPct}%`,
+                top: `${circleTransform.yPct}%`,
+                transform: `translate(-50%, -50%) scale(${circleTransform.scale})`,
+                opacity: circleTransform.opacity,
+              }}
+              className="fixed pointer-events-auto"
+            >
+              {fireAimStickNode}
+            </div>
+
+            {/* ARMA / SWAP individual */}
+            <div
+              style={{
+                left: `${swapTransform.xPct}%`,
+                top: `${swapTransform.yPct}%`,
+                transform: `translate(-50%, -50%) scale(${swapTransform.scale})`,
+                opacity: swapTransform.opacity,
+              }}
+              className="fixed pointer-events-auto"
+            >
+              {swapButtonNode}
+            </div>
+
+            {/* BOMBA, MELEE y SALTO individuales con tamaños 1:1 */}
+            {individualActionSpecs.map((btn) => {
               const t = customHud.individualButtons[btn.id];
-              if (btn.id === 'circle') {
-                return (
-                  <div
-                    key={btn.id}
-                    style={{
-                      left: `${t.xPct}%`,
-                      top: `${t.yPct}%`,
-                      transform: `translate(-50%, -50%) scale(${t.scale})`,
-                      opacity: t.opacity,
-                    }}
-                    className="fixed pointer-events-auto"
-                  >
-                    {fireAimStickNode}
-                  </div>
-                );
-              }
               return (
                 <button
                   key={btn.id}
@@ -584,12 +649,14 @@ export const MobilePSPControls: React.FC<MobilePSPControlsProps> = ({
                     transform: `translate(-50%, -50%) scale(${t.scale})`,
                     opacity: t.opacity,
                   }}
-                  className={`fixed pointer-events-auto w-12 h-12 ${minimalBtnBase} ${
+                  className={`fixed pointer-events-auto ${btn.sizeClass} ${minimalBtnBase} ${
                     pressedBtns[btn.id] ? minimalActive : minimalIdle
                   }`}
                 >
                   {btn.icon}
-                  <span className="text-[7px] font-bold uppercase opacity-75">{btn.label}</span>
+                  <span className="text-[7px] font-bold uppercase tracking-wider opacity-75 mt-0.5">
+                    {btn.label}
+                  </span>
                 </button>
               );
             })}

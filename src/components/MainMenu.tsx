@@ -381,11 +381,11 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
         <div className="text-center flex items-center gap-2.5 sm:flex-col sm:gap-0.5 min-w-0">
           <div
-            className={`font-black tracking-[0.22em] text-[#e5e7eb] whitespace-nowrap ${
+            className={`font-black tracking-[0.22em] text-[#e5e7eb] whitespace-nowrap drop-shadow-[3px_3px_0_#000] ${
               isMobile ? 'text-xs' : 'text-lg sm:text-xl'
             }`}
           >
-            super<span className="text-[#f59e0b]">N</span>
+            super<span className="text-[#dc2626] drop-shadow-[3px_3px_0_#000]">N</span>
           </div>
           <div
             className={`text-[#9ca3af] tracking-[0.18em] font-bold uppercase whitespace-nowrap ${

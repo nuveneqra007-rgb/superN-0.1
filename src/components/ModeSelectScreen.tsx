@@ -386,9 +386,9 @@ export const ModeSelectScreen: React.FC<ModeSelectScreenProps> = ({
             ◄ VOLVER
           </button>
 
-          <div className={`flex items-center font-black tracking-[0.22em] text-[#e5e7eb] ${isMobile ? 'text-xs' : 'text-base sm:text-lg'}`}>
+          <div className={`flex items-center font-black tracking-[0.22em] text-[#e5e7eb] drop-shadow-[3px_3px_0_#000] ${isMobile ? 'text-xs' : 'text-base sm:text-lg'}`}>
             <span>super</span>
-            <span className="text-[#f59e0b]">N</span>
+            <span className="text-[#dc2626] drop-shadow-[3px_3px_0_#000]">N</span>
           </div>
         </div>
 

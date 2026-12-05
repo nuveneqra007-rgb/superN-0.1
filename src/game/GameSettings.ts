@@ -3,7 +3,15 @@
 // Persistido en localStorage; lógica pura verificable con tests.
 // =============================================================
 
-export type MobileHudControlId = 'joystick' | 'buttonsGroup' | 'triangle' | 'square' | 'circle' | 'cross';
+export type MobileHudControlId =
+  | 'joystick'
+  | 'buttonsGroup'
+  | 'triangle'
+  | 'square'
+  | 'circle'
+  | 'cross'
+  | 'roll'
+  | 'swap';
 
 export interface HudElementTransform {
   xPct: number;
@@ -18,10 +26,12 @@ export interface MobileHudSettings {
   joystick: HudElementTransform;
   buttonsGroup: HudElementTransform;
   individualButtons: {
-    triangle: HudElementTransform;
-    square: HudElementTransform;
-    circle: HudElementTransform;
-    cross: HudElementTransform;
+    triangle: HudElementTransform; // Bomba / Granada
+    square: HudElementTransform;   // Melee
+    circle: HudElementTransform;   // Fuego · Mira 360°
+    cross: HudElementTransform;    // Salto
+    roll?: HudElementTransform;    // Roll (izquierda, opcional por compatibilidad legacy)
+    swap?: HudElementTransform;    // Arma / Recoger (derecha, opcional por compatibilidad legacy)
   };
 }
 
@@ -49,13 +59,15 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   mobileHud: {
     mode: 'safe',
     buttonArrangement: 'grouped',
-    joystick: { xPct: 12, yPct: 74, scale: 1.0, opacity: 0.72 },
-    buttonsGroup: { xPct: 86, yPct: 72, scale: 1.0, opacity: 0.72 },
+    joystick: { xPct: 12, yPct: 76, scale: 1.0, opacity: 0.78 },
+    buttonsGroup: { xPct: 86, yPct: 73, scale: 1.0, opacity: 0.78 },
     individualButtons: {
-      triangle: { xPct: 86, yPct: 54, scale: 1.0, opacity: 0.72 },
-      square: { xPct: 79, yPct: 70, scale: 1.0, opacity: 0.72 },
-      circle: { xPct: 93, yPct: 70, scale: 1.0, opacity: 0.72 },
-      cross: { xPct: 86, yPct: 85, scale: 1.0, opacity: 0.72 },
+      triangle: { xPct: 86, yPct: 50, scale: 1.0, opacity: 0.78 }, // Bomba
+      square: { xPct: 76, yPct: 78, scale: 1.0, opacity: 0.78 },   // Melee
+      circle: { xPct: 89, yPct: 76, scale: 1.0, opacity: 0.78 },   // Fuego · Mira 360°
+      cross: { xPct: 78, yPct: 58, scale: 1.0, opacity: 0.78 },    // Salto
+      roll: { xPct: 10, yPct: 52, scale: 1.0, opacity: 0.78 },     // Roll
+      swap: { xPct: 94, yPct: 56, scale: 1.0, opacity: 0.78 },     // Arma
     },
   },
 };
@@ -73,6 +85,8 @@ export function createDefaultGameSettings(): GameSettings {
         square: { ...DEFAULT_GAME_SETTINGS.mobileHud.individualButtons.square },
         circle: { ...DEFAULT_GAME_SETTINGS.mobileHud.individualButtons.circle },
         cross: { ...DEFAULT_GAME_SETTINGS.mobileHud.individualButtons.cross },
+        roll: { ...DEFAULT_GAME_SETTINGS.mobileHud.individualButtons.roll! },
+        swap: { ...DEFAULT_GAME_SETTINGS.mobileHud.individualButtons.swap! },
       },
     },
   };
@@ -121,6 +135,8 @@ export function clampGameSettings(partial?: Partial<GameSettings> | null): GameS
         square: sanitizeTransform(rawHud?.individualButtons?.square, def.mobileHud.individualButtons.square),
         circle: sanitizeTransform(rawHud?.individualButtons?.circle, def.mobileHud.individualButtons.circle),
         cross: sanitizeTransform(rawHud?.individualButtons?.cross, def.mobileHud.individualButtons.cross),
+        roll: sanitizeTransform(rawHud?.individualButtons?.roll, def.mobileHud.individualButtons.roll!),
+        swap: sanitizeTransform(rawHud?.individualButtons?.swap, def.mobileHud.individualButtons.swap!),
       },
     },
   };

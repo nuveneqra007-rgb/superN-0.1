@@ -1,12 +1,27 @@
 // =============================================================
 // MobileHudEditor.tsx — Editor visual arrastrable en vivo (Móvil)
-// Permite mover libremente el Joystick y los 4 botones PSP por
-// toda la pantalla, alternar modo agrupado o individual, y
-// ajustar tamaño (escala) y opacidad en tiempo real.
+// Paridad 1:1 con los controles Twin-Thumb Minimal (monocromos y
+// transparentes con los mismos iconos de lucide-react):
+//  - Izquierda: Stick de Movimiento + botón Roll
+//  - Derecha: Stick Fuego · Mira 360° + Melee, Salto, Bomba y Arma
+// Soporta arrastre libre, escala, opacidad, modo Agrupado o
+// Individual y restablecimiento por defecto.
 // =============================================================
 
 import React, { useRef, useState } from 'react';
 import {
+  Crosshair,
+  Swords,
+  ArrowUp,
+  Bomb,
+  RotateCw,
+  Repeat,
+  ChevronLeft,
+  ChevronRight,
+  ChevronDown,
+} from 'lucide-react';
+import {
+  DEFAULT_GAME_SETTINGS,
   HudElementTransform,
   MobileHudControlId,
   MobileHudSettings,
@@ -20,17 +35,39 @@ interface MobileHudEditorProps {
   onCancel: () => void;
 }
 
+type IndividualControlKey = 'triangle' | 'square' | 'circle' | 'cross' | 'roll' | 'swap';
+
 const CONTROL_LABELS: Record<MobileHudControlId, string> = {
-  joystick: 'JOYSTICK',
-  buttonsGroup: 'BOTONERA PSP',
-  triangle: '△ BOMBA',
-  square: '□ MELEE',
-  circle: '○ FUEGO',
-  cross: '✕ SALTO',
+  joystick: 'STICK MOVIMIENTO',
+  buttonsGroup: 'BLOQUE DERECHO',
+  circle: 'FUEGO · MIRA 360°',
+  square: 'MELEE',
+  cross: 'SALTO',
+  triangle: 'BOMBA',
+  roll: 'ROLL',
+  swap: 'ARMA',
 };
 
 function clampPct(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
+}
+
+function hydrateLayout(layout: MobileHudSettings): MobileHudSettings {
+  const defInd = DEFAULT_GAME_SETTINGS.mobileHud.individualButtons;
+  return {
+    mode: 'custom',
+    buttonArrangement: layout.buttonArrangement,
+    joystick: { ...layout.joystick },
+    buttonsGroup: { ...layout.buttonsGroup },
+    individualButtons: {
+      triangle: { ...layout.individualButtons.triangle },
+      square: { ...layout.individualButtons.square },
+      circle: { ...layout.individualButtons.circle },
+      cross: { ...layout.individualButtons.cross },
+      roll: { ...(layout.individualButtons.roll ?? defInd.roll!) },
+      swap: { ...(layout.individualButtons.swap ?? defInd.swap!) },
+    },
+  };
 }
 
 export const MobileHudEditor: React.FC<MobileHudEditorProps> = ({
@@ -39,18 +76,7 @@ export const MobileHudEditor: React.FC<MobileHudEditorProps> = ({
   onResetSafe,
   onCancel,
 }) => {
-  const [draft, setDraft] = useState<MobileHudSettings>(() => ({
-    mode: 'custom',
-    buttonArrangement: initialLayout.buttonArrangement,
-    joystick: { ...initialLayout.joystick },
-    buttonsGroup: { ...initialLayout.buttonsGroup },
-    individualButtons: {
-      triangle: { ...initialLayout.individualButtons.triangle },
-      square: { ...initialLayout.individualButtons.square },
-      circle: { ...initialLayout.individualButtons.circle },
-      cross: { ...initialLayout.individualButtons.cross },
-    },
-  }));
+  const [draft, setDraft] = useState<MobileHudSettings>(() => hydrateLayout(initialLayout));
   const [selectedId, setSelectedId] = useState<MobileHudControlId>('joystick');
   const dragStateRef = useRef<{
     id: MobileHudControlId;
@@ -64,7 +90,10 @@ export const MobileHudEditor: React.FC<MobileHudEditorProps> = ({
   const getTransform = (id: MobileHudControlId): HudElementTransform => {
     if (id === 'joystick') return draft.joystick;
     if (id === 'buttonsGroup') return draft.buttonsGroup;
-    return draft.individualButtons[id];
+    return (
+      draft.individualButtons[id] ??
+      DEFAULT_GAME_SETTINGS.mobileHud.individualButtons[id]!
+    );
   };
 
   const updateTransform = (id: MobileHudControlId, patch: Partial<HudElementTransform>) => {
@@ -75,11 +104,14 @@ export const MobileHudEditor: React.FC<MobileHudEditorProps> = ({
       if (id === 'buttonsGroup') {
         return { ...prev, buttonsGroup: { ...prev.buttonsGroup, ...patch } };
       }
+      const prevBtn =
+        prev.individualButtons[id] ??
+        DEFAULT_GAME_SETTINGS.mobileHud.individualButtons[id]!;
       return {
         ...prev,
         individualButtons: {
           ...prev.individualButtons,
-          [id]: { ...prev.individualButtons[id], ...patch },
+          [id]: { ...prevBtn, ...patch },
         },
       };
     });
@@ -110,7 +142,7 @@ export const MobileHudEditor: React.FC<MobileHudEditorProps> = ({
       const dxPct = ((e.clientX - ds.startX) / vw) * 100;
       const dyPct = ((e.clientY - ds.startY) / vh) * 100;
       updateTransform(id, {
-        xPct: Math.round(clampPct(ds.origXPct + dxPct, 6, 94) * 10) / 10,
+        xPct: Math.round(clampPct(ds.origXPct + dxPct, 5, 95) * 10) / 10,
         yPct: Math.round(clampPct(ds.origYPct + dyPct, 14, 92) * 10) / 10,
       });
     },
@@ -140,46 +172,116 @@ export const MobileHudEditor: React.FC<MobileHudEditorProps> = ({
 
   const handleResetDefault = () => {
     const def = createDefaultGameSettings().mobileHud;
-    setDraft({
-      ...def,
-      mode: 'safe',
-    });
+    setDraft(hydrateLayout({ ...def, buttonArrangement: draft.buttonArrangement }));
+    if (draft.buttonArrangement === 'grouped' && selectedId !== 'joystick') {
+      setSelectedId('buttonsGroup');
+    }
     onResetSafe();
   };
 
+  // Estilos monocromos transparentes 1:1 con MobilePSPControls (cero arcoíris, cero backdrop-blur)
+  const minimalBtnBase =
+    'rounded-full border border-white/25 bg-black/25 text-white/80 flex flex-col items-center justify-center pointer-events-none select-none';
+
+  const renderMoveStickVisual = (withRoll: boolean) => (
+    <div className="relative flex flex-col items-start gap-2.5 pointer-events-none select-none">
+      {withRoll && (
+        <div className={`ml-1 w-11 h-11 ${minimalBtnBase}`}>
+          <RotateCw className="w-4 h-4 stroke-[2.2]" />
+          <span className="text-[7px] font-bold tracking-wider uppercase opacity-75 mt-0.5">
+            Roll
+          </span>
+        </div>
+      )}
+
+      <div className="relative w-28 h-28 rounded-full border border-white/25 bg-black/25 flex items-center justify-center">
+        <ChevronLeft className="absolute left-1.5 w-3.5 h-3.5 text-white/35" />
+        <ChevronRight className="absolute right-1.5 w-3.5 h-3.5 text-white/35" />
+        <ChevronDown className="absolute bottom-1.5 w-3.5 h-3.5 text-white/30" />
+        <div className="w-14 h-14 rounded-full border border-white/15" />
+        <div className="absolute w-11 h-11 rounded-full border border-white/40 bg-white/12 flex items-center justify-center">
+          <div className="w-2.5 h-2.5 rounded-full bg-white/55" />
+        </div>
+      </div>
+    </div>
+  );
+
+  const renderFireAimStickVisual = () => (
+    <div className="relative w-[76px] h-[76px] rounded-full border border-white/30 bg-black/25 flex items-center justify-center pointer-events-none select-none">
+      <div className="w-10 h-10 rounded-full border border-white/35 bg-white/10 text-white/85 flex items-center justify-center">
+        <Crosshair className="w-5 h-5 stroke-[2]" />
+      </div>
+      <span className="absolute -bottom-4 text-[7px] font-bold tracking-widest uppercase text-white/45 whitespace-nowrap">
+        Fuego · Mira
+      </span>
+    </div>
+  );
+
   const individualSpecs: Array<{
-    id: 'triangle' | 'square' | 'circle' | 'cross';
-    symbol: string;
-    label: string;
-    border: string;
-    text: string;
+    id: IndividualControlKey;
+    sizeClass: string;
+    label?: string;
+    icon: React.ReactNode;
+    isFireStick?: boolean;
   }> = [
-    { id: 'triangle', symbol: '△', label: 'Bomba', border: 'border-emerald-400', text: 'text-emerald-300' },
-    { id: 'square', symbol: '□', label: 'Melee', border: 'border-pink-400', text: 'text-pink-300' },
-    { id: 'circle', symbol: '○', label: 'Fuego', border: 'border-rose-400', text: 'text-rose-300' },
-    { id: 'cross', symbol: '✕', label: 'Salto', border: 'border-sky-400', text: 'text-sky-300' },
+    {
+      id: 'roll',
+      sizeClass: 'w-11 h-11',
+      label: 'Roll',
+      icon: <RotateCw className="w-4 h-4 stroke-[2.2]" />,
+    },
+    {
+      id: 'triangle',
+      sizeClass: 'w-11 h-11',
+      label: 'Bomba',
+      icon: <Bomb className="w-4 h-4 stroke-[2]" />,
+    },
+    {
+      id: 'swap',
+      sizeClass: 'w-9 h-9',
+      icon: <Repeat className="w-3.5 h-3.5 stroke-[2]" />,
+    },
+    {
+      id: 'cross',
+      sizeClass: 'w-12 h-12',
+      label: 'Salto',
+      icon: <ArrowUp className="w-5 h-5 stroke-[2.2]" />,
+    },
+    {
+      id: 'square',
+      sizeClass: 'w-14 h-14',
+      label: 'Melee',
+      icon: <Swords className="w-5 h-5 stroke-[2]" />,
+    },
+    {
+      id: 'circle',
+      sizeClass: '',
+      icon: null,
+      isFireStick: true,
+    },
   ];
 
   return (
     <div
       data-testid="mobile-hud-editor"
-      className="fixed inset-0 z-50 bg-black/55 select-none touch-none overflow-hidden font-pixel"
+      className="fixed inset-0 z-50 bg-black/60 select-none touch-none overflow-hidden font-pixel"
     >
-      {/* Barra superior compacta de edición */}
-      <div className="fixed top-1.5 left-1/2 -translate-x-1/2 z-50 w-[96%] max-w-2xl bg-black/95 border-2 border-white px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 shadow-2xl">
+      {/* Barra superior compacta estilo Superfighters */}
+      <div className="fixed top-1.5 left-1/2 -translate-x-1/2 z-50 w-[97%] max-w-3xl bg-[#161a20] border-2 border-[#e5e7eb] px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 shadow-[4px_4px_0_#000]">
         <div className="flex items-center gap-2">
-          <span className="text-[8px] text-yellow-400 uppercase font-bold whitespace-nowrap">
+          <span className="text-[7px] sm:text-[8px] text-[#fbbf24] uppercase font-black whitespace-nowrap">
             {CONTROL_LABELS[selectedId]}
           </span>
           <button
+            type="button"
             onClick={toggleArrangement}
-            className="px-2 py-1 bg-neutral-900 active:bg-neutral-700 text-cyan-300 border border-cyan-400/70 text-[7px] cursor-pointer whitespace-nowrap"
+            className="px-2 py-1 bg-[#0d0f12] hover:border-[#e5e7eb] active:translate-y-[2px] text-[#e5e7eb] border-2 border-[#f59e0b] text-[7px] cursor-pointer whitespace-nowrap"
           >
-            {draft.buttonArrangement === 'grouped' ? 'BOTONES: GRUPO' : 'BOTONES: SUELTOS'}
+            {draft.buttonArrangement === 'grouped' ? 'MODO: AGRUPADO' : 'MODO: INDIVIDUAL'}
           </button>
         </div>
 
-        <div className="flex items-center gap-3 text-[7px] text-neutral-200">
+        <div className="flex items-center gap-2.5 text-[7px] text-[#e5e7eb]">
           <label className="flex items-center gap-1.5 whitespace-nowrap">
             <span>TAMAÑO</span>
             <input
@@ -190,9 +292,9 @@ export const MobileHudEditor: React.FC<MobileHudEditorProps> = ({
               value={activeTransform.scale}
               aria-label="Tamaño del control"
               onChange={(e) => updateTransform(selectedId, { scale: parseFloat(e.target.value) })}
-              className="w-16 accent-yellow-400 cursor-pointer"
+              className="w-16 accent-[#f59e0b] cursor-pointer"
             />
-            <span className="font-mono-code tabular-nums text-yellow-300 w-7">
+            <span className="font-mono-code tabular-nums text-[#fbbf24] w-7">
               {Math.round(activeTransform.scale * 100)}%
             </span>
           </label>
@@ -207,9 +309,9 @@ export const MobileHudEditor: React.FC<MobileHudEditorProps> = ({
               value={activeTransform.opacity}
               aria-label="Opacidad del control"
               onChange={(e) => updateTransform(selectedId, { opacity: parseFloat(e.target.value) })}
-              className="w-16 accent-cyan-400 cursor-pointer"
+              className="w-16 accent-[#f59e0b] cursor-pointer"
             />
-            <span className="font-mono-code tabular-nums text-cyan-300 w-7">
+            <span className="font-mono-code tabular-nums text-[#fbbf24] w-7">
               {Math.round(activeTransform.opacity * 100)}%
             </span>
           </label>
@@ -217,21 +319,24 @@ export const MobileHudEditor: React.FC<MobileHudEditorProps> = ({
 
         <div className="flex items-center gap-1.5">
           <button
+            type="button"
             onClick={handleResetDefault}
-            className="px-2 py-1 bg-neutral-900 active:bg-neutral-700 text-amber-300 border border-amber-400/70 text-[7px] cursor-pointer whitespace-nowrap"
+            className="px-2 py-1 bg-[#0d0f12] hover:bg-[#2f3640] active:translate-y-[2px] text-[#fbbf24] border-2 border-[#2f3640] text-[7px] cursor-pointer whitespace-nowrap"
           >
             RESTABLECER
           </button>
           <button
+            type="button"
             onClick={onCancel}
-            className="px-2 py-1 bg-neutral-900 active:bg-neutral-700 text-neutral-300 border border-white/50 text-[7px] cursor-pointer whitespace-nowrap"
+            className="px-2 py-1 bg-[#0d0f12] hover:bg-[#2f3640] active:translate-y-[2px] text-[#d1d5db] border-2 border-[#2f3640] text-[7px] cursor-pointer whitespace-nowrap"
           >
             CANCELAR
           </button>
           <button
+            type="button"
             onClick={() => onSave({ ...draft, mode: 'custom' })}
             data-testid="hud-editor-save"
-            className="px-2.5 py-1 bg-emerald-500 active:bg-emerald-400 text-black font-bold border border-white text-[7px] cursor-pointer whitespace-nowrap"
+            className="px-2.5 py-1 bg-[#f59e0b] hover:bg-[#fbbf24] active:translate-y-[2px] text-[#0d0f12] font-black border-2 border-[#e5e7eb] text-[7px] cursor-pointer whitespace-nowrap shadow-[2px_2px_0_#000]"
           >
             GUARDAR
           </button>
@@ -239,11 +344,11 @@ export const MobileHudEditor: React.FC<MobileHudEditorProps> = ({
       </div>
 
       {/* Indicación discreta centrada */}
-      <div className="fixed bottom-1.5 left-1/2 -translate-x-1/2 pointer-events-none text-[7px] text-white/80 bg-black/75 px-2.5 py-0.5 border border-white/25 whitespace-nowrap">
-        ARRASTRA EL JOYSTICK O LOS BOTONES A CUALQUIER ZONA DE LA PANTALLA
+      <div className="fixed bottom-1.5 left-1/2 -translate-x-1/2 pointer-events-none text-[7px] text-[#e5e7eb] bg-[#0d0f12]/90 px-2.5 py-1 border-2 border-[#2f3640] whitespace-nowrap">
+        ARRASTRA CUALQUIER CONTROL PARA REUBICARLO · TOCA UNO PARA AJUSTAR TAMAÑO U OPACIDAD
       </div>
 
-      {/* Control 1: Joystick Arrastrable */}
+      {/* Control Izquierdo: Stick Movimiento (+ Roll cuando está en modo Agrupado) */}
       <div
         data-testid="hud-editor-joystick"
         {...startDrag('joystick')}
@@ -253,17 +358,14 @@ export const MobileHudEditor: React.FC<MobileHudEditorProps> = ({
           transform: `translate(-50%, -50%) scale(${draft.joystick.scale})`,
           opacity: draft.joystick.opacity,
         }}
-        className={`fixed cursor-move touch-none rounded-full p-1 ${
-          selectedId === 'joystick' ? 'ring-2 ring-yellow-400' : 'ring-1 ring-white/40'
+        className={`fixed cursor-move touch-none p-1.5 border-2 border-dashed ${
+          selectedId === 'joystick' ? 'border-[#fbbf24]' : 'border-white/25'
         }`}
       >
-        <div className="relative w-24 h-24 rounded-full bg-neutral-900/80 border-2 border-white/40 flex items-center justify-center">
-          <div className="w-14 h-14 rounded-full border border-white/20" />
-          <div className="absolute w-11 h-11 rounded-full bg-neutral-700/90 border-2 border-white/50" />
-        </div>
+        {renderMoveStickVisual(draft.buttonArrangement === 'grouped')}
       </div>
 
-      {/* Control 2: Botonera PSP (Agrupada o Individual) */}
+      {/* Controles Derechos (y Roll/Arma sueltos en Individual) */}
       {draft.buttonArrangement === 'grouped' ? (
         <div
           data-testid="hud-editor-buttons-group"
@@ -274,32 +376,42 @@ export const MobileHudEditor: React.FC<MobileHudEditorProps> = ({
             transform: `translate(-50%, -50%) scale(${draft.buttonsGroup.scale})`,
             opacity: draft.buttonsGroup.opacity,
           }}
-          className={`fixed cursor-move touch-none p-1 rounded-xl ${
-            selectedId === 'buttonsGroup' ? 'ring-2 ring-yellow-400' : 'ring-1 ring-white/40'
+          className={`fixed cursor-move touch-none p-1.5 border-2 border-dashed ${
+            selectedId === 'buttonsGroup' ? 'border-[#fbbf24]' : 'border-white/25'
           }`}
         >
-          <div className="relative w-32 h-32 pointer-events-none">
-            <div className="absolute top-0 left-1/2 -translate-x-1/2 w-11 h-11 rounded-full border-2 border-emerald-400 bg-neutral-900/80 flex flex-col items-center justify-center">
-              <span className="text-sm font-black text-emerald-300 leading-none">△</span>
-              <span className="text-[6px] font-mono-code text-white/80 uppercase">Bomba</span>
+          {/* Arco satelital derecho 1:1 con MobilePSPControls */}
+          <div className="relative w-[198px] h-[176px] pointer-events-none select-none">
+            <div className={`absolute top-0 right-[34px] w-11 h-11 ${minimalBtnBase}`}>
+              <Bomb className="w-4 h-4 stroke-[2]" />
+              <span className="text-[7px] font-bold uppercase tracking-wider opacity-75">Bomba</span>
             </div>
-            <div className="absolute top-1/2 left-0 -translate-y-1/2 w-11 h-11 rounded-full border-2 border-pink-400 bg-neutral-900/80 flex flex-col items-center justify-center">
-              <span className="text-sm font-black text-pink-300 leading-none">□</span>
-              <span className="text-[6px] font-mono-code text-white/80 uppercase">Melee</span>
+
+            <div className={`absolute top-[22px] right-0 w-9 h-9 ${minimalBtnBase}`}>
+              <Repeat className="w-3.5 h-3.5 stroke-[2]" />
             </div>
-            <div className="absolute top-1/2 right-0 -translate-y-1/2 w-11 h-11 rounded-full border-2 border-rose-400 bg-neutral-900/80 flex flex-col items-center justify-center">
-              <span className="text-sm font-black text-rose-300 leading-none">○</span>
-              <span className="text-[6px] font-mono-code text-white/80 uppercase">Fuego</span>
+
+            <div className={`absolute top-[30px] left-[22px] w-12 h-12 ${minimalBtnBase}`}>
+              <ArrowUp className="w-5 h-5 stroke-[2.2]" />
+              <span className="text-[7px] font-bold uppercase tracking-wider opacity-75">Salto</span>
             </div>
-            <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-11 h-11 rounded-full border-2 border-sky-400 bg-neutral-900/80 flex flex-col items-center justify-center">
-              <span className="text-sm font-black text-sky-300 leading-none">✕</span>
-              <span className="text-[6px] font-mono-code text-white/80 uppercase">Salto</span>
+
+            <div className={`absolute bottom-[14px] left-0 w-14 h-14 ${minimalBtnBase}`}>
+              <Swords className="w-5 h-5 stroke-[2]" />
+              <span className="text-[7px] font-bold uppercase tracking-wider opacity-75 mt-0.5">
+                Melee
+              </span>
+            </div>
+
+            <div className="absolute bottom-[16px] right-[14px]">
+              {renderFireAimStickVisual()}
             </div>
           </div>
         </div>
       ) : (
         individualSpecs.map((btn) => {
-          const t = draft.individualButtons[btn.id];
+          const t = getTransform(btn.id);
+          const isSelected = selectedId === btn.id;
           return (
             <div
               key={btn.id}
@@ -311,16 +423,22 @@ export const MobileHudEditor: React.FC<MobileHudEditorProps> = ({
                 transform: `translate(-50%, -50%) scale(${t.scale})`,
                 opacity: t.opacity,
               }}
-              className={`fixed cursor-move touch-none rounded-full p-0.5 ${
-                selectedId === btn.id ? 'ring-2 ring-yellow-400' : 'ring-1 ring-white/40'
+              className={`fixed cursor-move touch-none rounded-full p-1 border-2 border-dashed ${
+                isSelected ? 'border-[#fbbf24]' : 'border-white/25'
               }`}
             >
-              <div
-                className={`w-12 h-12 rounded-full border-2 ${btn.border} bg-neutral-900/85 flex flex-col items-center justify-center pointer-events-none`}
-              >
-                <span className={`text-sm font-black ${btn.text} leading-none`}>{btn.symbol}</span>
-                <span className="text-[6px] font-mono-code text-white/80 uppercase">{btn.label}</span>
-              </div>
+              {btn.isFireStick ? (
+                renderFireAimStickVisual()
+              ) : (
+                <div className={`${btn.sizeClass} ${minimalBtnBase}`}>
+                  {btn.icon}
+                  {btn.label && (
+                    <span className="text-[7px] font-bold uppercase tracking-wider opacity-75 mt-0.5">
+                      {btn.label}
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
           );
         })

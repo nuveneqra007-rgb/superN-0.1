@@ -152,6 +152,12 @@ import {
 } from '../game/NinjaMacheteAnim';
 import { SettingsModal } from './SettingsModal';
 import { MobileHudEditor } from './MobileHudEditor';
+import {
+  renderMapStaticToCache,
+  renderMapAmbientLayer,
+  renderPixelCrate,
+  renderPixelBarrel,
+} from '../game/world/mapRenderer';
 
 export interface TutorialStepInfo {
   title: string;
@@ -12714,9 +12720,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
       const worldCfg = s.worldConfig;
 
-      // 1-3. CACHÉ OFFSCREEN DE ESCENARIO ESTÁTICO (cielo, gradientes, tuberías, luces, props y plataformas fijas)
+      // 1-3. CACHÉ OFFSCREEN DE ESCENARIO ESTÁTICO (arquitectura pixel-art y plataformas fijas vía mapRenderer)
       const bgImgReady = Boolean(s.bgImage && s.bgImage.complete && s.bgImage.naturalWidth > 0);
-      const bgCacheKey = `${worldCfg.id}|${bgImgReady ? s.bgImage!.src : 'proc'}|${s.platforms.length}|${worldCfg.props.length}`;
+      const bgCacheKey = `${worldCfg.id}|${bgImgReady ? s.bgImage!.src : 'proc'}|${s.platforms.length}|${worldCfg.props.length}|${worldCfg.hazards.length}`;
       if (!staticBgCacheRef.current.canvas || staticBgCacheRef.current.key !== bgCacheKey) {
         const offscreen = staticBgCacheRef.current.canvas ?? document.createElement('canvas');
         if (offscreen.width !== ARENA_WIDTH || offscreen.height !== ARENA_HEIGHT) {
@@ -12725,460 +12731,24 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         }
         const bctx = offscreen.getContext('2d');
         if (bctx) {
-          bctx.setTransform(1, 0, 0, 1, 0, 0);
-          bctx.clearRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
-          bctx.imageSmoothingEnabled = false;
-
-          // 1. CIELO Y PARALLAX POR MUNDO
-          if (worldCfg.id === 'desert') {
-            const skyGrad = bctx.createLinearGradient(0, 0, 0, ARENA_HEIGHT);
-            skyGrad.addColorStop(0, '#38bdf8');
-            skyGrad.addColorStop(0.55, '#93c5fd');
-            skyGrad.addColorStop(1, '#fef08a');
-            bctx.fillStyle = skyGrad;
-            bctx.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
-
-            bctx.fillStyle = 'rgba(254, 240, 138, 0.4)';
-            bctx.beginPath();
-            bctx.arc(820, 110, 48, 0, Math.PI * 2);
-            bctx.fill();
-            bctx.fillStyle = '#fffbeb';
-            bctx.beginPath();
-            bctx.arc(820, 110, 24, 0, Math.PI * 2);
-            bctx.fill();
-
-            bctx.fillStyle = '#9a7b56';
-            bctx.beginPath();
-            bctx.moveTo(0, 360);
-            bctx.lineTo(80, 260);
-            bctx.lineTo(190, 350);
-            bctx.lineTo(310, 240);
-            bctx.lineTo(460, 370);
-            bctx.lineTo(600, 250);
-            bctx.lineTo(750, 360);
-            bctx.lineTo(870, 270);
-            bctx.lineTo(960, 350);
-            bctx.lineTo(960, ARENA_HEIGHT);
-            bctx.lineTo(0, ARENA_HEIGHT);
-            bctx.closePath();
-            bctx.fill();
-
-            bctx.fillStyle = '#c28847';
-            bctx.beginPath();
-            bctx.moveTo(140, 390);
-            bctx.lineTo(260, 280);
-            bctx.lineTo(380, 390);
-            bctx.closePath();
-            bctx.fill();
-
-            bctx.beginPath();
-            bctx.moveTo(640, 390);
-            bctx.lineTo(750, 300);
-            bctx.lineTo(860, 390);
-            bctx.closePath();
-            bctx.fill();
-
-            bctx.fillStyle = '#e09848';
-            bctx.beginPath();
-            bctx.moveTo(0, 410);
-            bctx.bezierCurveTo(200, 360, 400, 430, 600, 380);
-            bctx.bezierCurveTo(750, 350, 880, 420, 960, 390);
-            bctx.lineTo(960, ARENA_HEIGHT);
-            bctx.lineTo(0, ARENA_HEIGHT);
-            bctx.closePath();
-            bctx.fill();
-          } else if (worldCfg.id === 'industrial') {
-            const skyGrad = bctx.createLinearGradient(0, 0, 0, ARENA_HEIGHT);
-            skyGrad.addColorStop(0, '#0f172a');
-            skyGrad.addColorStop(0.65, '#1e293b');
-            skyGrad.addColorStop(1, '#334155');
-            bctx.fillStyle = skyGrad;
-            bctx.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
-
-            bctx.fillStyle = '#131b28';
-            bctx.fillRect(40, 160, 120, 300);
-            bctx.fillRect(200, 120, 160, 340);
-            bctx.fillRect(480, 180, 140, 280);
-            bctx.fillRect(720, 140, 180, 320);
-
-            const drawChimney = (cx: number, cy: number, w: number, h: number) => {
-              bctx.fillStyle = '#cbd5e1';
-              bctx.fillRect(cx, cy, w, h);
-              bctx.fillStyle = '#dc2626';
-              for (let y = cy + 10; y < cy + h; y += 30) {
-                bctx.fillRect(cx, y, w, 15);
-              }
-              bctx.fillStyle = 'rgba(148, 163, 184, 0.2)';
-              bctx.beginPath();
-              bctx.arc(cx + w / 2, cy - 10, 12, 0, Math.PI * 2);
-              bctx.fill();
-            };
-            drawChimney(840, 50, 26, 120);
-            drawChimney(905, 30, 22, 140);
-
-            bctx.strokeStyle = '#1e293b';
-            bctx.lineWidth = 2;
-            for (let x = 80; x < ARENA_WIDTH; x += 160) {
-              bctx.strokeRect(x, 80, 120, 120);
-              bctx.beginPath();
-              bctx.moveTo(x, 80);
-              bctx.lineTo(x + 120, 200);
-              bctx.moveTo(x + 120, 80);
-              bctx.lineTo(x, 200);
-              bctx.stroke();
-            }
-          } else if (bgImgReady && s.bgImage) {
-            bctx.drawImage(s.bgImage, 0, 0, ARENA_WIDTH, ARENA_HEIGHT);
-          } else {
-            const bgGrad = bctx.createLinearGradient(0, 0, 0, ARENA_HEIGHT);
-            bgGrad.addColorStop(0, '#060911');
-            bgGrad.addColorStop(0.65, '#0c121e');
-            bgGrad.addColorStop(1, '#111927');
-            bctx.fillStyle = bgGrad;
-            bctx.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
-
-            bctx.strokeStyle = 'rgba(30, 41, 59, 0.35)';
-            bctx.lineWidth = 1;
-            for (let x = 0; x < ARENA_WIDTH; x += 32) {
-              bctx.beginPath();
-              bctx.moveTo(x, 0);
-              bctx.lineTo(x, ARENA_HEIGHT);
-              bctx.stroke();
-            }
-            for (let y = 0; y < ARENA_HEIGHT; y += 32) {
-              bctx.beginPath();
-              bctx.moveTo(0, y);
-              bctx.lineTo(ARENA_WIDTH, y);
-              bctx.stroke();
-            }
-
-            bctx.strokeStyle = 'rgba(51, 65, 85, 0.35)';
-            bctx.lineWidth = 2;
-            for (let bx = 30; bx < ARENA_WIDTH; bx += 150) {
-              bctx.strokeRect(bx, 60, 120, 80);
-              bctx.beginPath();
-              bctx.moveTo(bx, 60);
-              bctx.lineTo(bx + 120, 140);
-              bctx.moveTo(bx + 120, 60);
-              bctx.lineTo(bx, 140);
-              bctx.stroke();
-            }
-
-            const drawSuperPipe = (px: number, py: number, pw: number, ph: number, isVert: boolean) => {
-              bctx.save();
-              const pGrad = isVert
-                ? bctx.createLinearGradient(px, py, px + pw, py)
-                : bctx.createLinearGradient(px, py, px, py + ph);
-              pGrad.addColorStop(0, '#0f172a');
-              pGrad.addColorStop(0.25, '#334155');
-              pGrad.addColorStop(0.5, '#64748b');
-              pGrad.addColorStop(0.75, '#334155');
-              pGrad.addColorStop(1, '#090d16');
-              bctx.fillStyle = pGrad;
-              bctx.fillRect(px, py, pw, ph);
-
-              bctx.strokeStyle = '#020617';
-              bctx.lineWidth = 1.5;
-              bctx.strokeRect(px, py, pw, ph);
-
-              if (isVert) {
-                for (let ry = py + 30; ry < py + ph - 10; ry += 70) {
-                  bctx.fillStyle = '#475569';
-                  bctx.fillRect(px - 3, ry, pw + 6, 8);
-                  bctx.strokeRect(px - 3, ry, pw + 6, 8);
-                  bctx.fillStyle = '#94a3b8';
-                  bctx.fillRect(px, ry + 2, 3, 3);
-                  bctx.fillRect(px + pw - 3, ry + 2, 3, 3);
-                }
-              } else {
-                for (let rx = px + 40; rx < px + pw - 10; rx += 100) {
-                  bctx.fillStyle = '#475569';
-                  bctx.fillRect(rx, py - 3, 10, ph + 6);
-                  bctx.strokeRect(rx, py - 3, 10, ph + 6);
-                  bctx.fillStyle = '#94a3b8';
-                  bctx.fillRect(rx + 3, py, 3, 3);
-                  bctx.fillRect(rx + 3, py + ph - 3, 3, 3);
-                }
-              }
-              bctx.restore();
-            };
-
-            drawSuperPipe(0, 110, ARENA_WIDTH, 26, false);
-            drawSuperPipe(0, 255, ARENA_WIDTH, 18, false);
-            drawSuperPipe(140, 30, 22, 290, true);
-            drawSuperPipe(480, 30, 22, 290, true);
-            drawSuperPipe(810, 30, 22, 290, true);
-
-            const drawPipeJoint = (jx: number, jy: number, jsize: number) => {
-              bctx.fillStyle = '#334155';
-              bctx.strokeStyle = '#020617';
-              bctx.lineWidth = 1.5;
-              bctx.fillRect(jx, jy, jsize, jsize);
-              bctx.strokeRect(jx, jy, jsize, jsize);
-              bctx.fillStyle = '#64748b';
-              bctx.beginPath();
-              bctx.arc(jx + jsize / 2, jy + jsize / 2, jsize * 0.28, 0, Math.PI * 2);
-              bctx.fill();
-            };
-            drawPipeJoint(137, 107, 28);
-            drawPipeJoint(477, 107, 28);
-            drawPipeJoint(807, 107, 28);
-            drawPipeJoint(138, 251, 26);
-            drawPipeJoint(478, 251, 26);
-            drawPipeJoint(808, 251, 26);
-
-            const drawPressureGauge = (gx: number, gy: number) => {
-              bctx.save();
-              bctx.fillStyle = '#b45309';
-              bctx.beginPath();
-              bctx.arc(gx, gy, 14, 0, Math.PI * 2);
-              bctx.fill();
-              bctx.fillStyle = '#f8fafc';
-              bctx.beginPath();
-              bctx.arc(gx, gy, 11, 0, Math.PI * 2);
-              bctx.fill();
-              bctx.strokeStyle = '#0f172a';
-              bctx.lineWidth = 1;
-              bctx.stroke();
-              bctx.fillStyle = '#0f172a';
-              bctx.fillRect(gx - 7, gy - 1, 2, 2);
-              bctx.fillRect(gx + 5, gy - 1, 2, 2);
-              bctx.fillRect(gx - 1, gy - 7, 2, 2);
-              bctx.strokeStyle = '#ef4444';
-              bctx.lineWidth = 1.5;
-              bctx.beginPath();
-              bctx.moveTo(gx, gy);
-              bctx.lineTo(gx + 5, gy - 6);
-              bctx.stroke();
-              bctx.restore();
-            };
-            drawPressureGauge(310, 123);
-            drawPressureGauge(650, 123);
-
-            const drawValve = (vx: number, vy: number) => {
-              bctx.save();
-              bctx.strokeStyle = '#dc2626';
-              bctx.lineWidth = 3;
-              bctx.beginPath();
-              bctx.arc(vx, vy, 11, 0, Math.PI * 2);
-              bctx.stroke();
-              bctx.beginPath();
-              bctx.moveTo(vx - 11, vy);
-              bctx.lineTo(vx + 11, vy);
-              bctx.moveTo(vx, vy - 11);
-              bctx.lineTo(vx, vy + 11);
-              bctx.stroke();
-              bctx.fillStyle = '#fef08a';
-              bctx.beginPath();
-              bctx.arc(vx, vy, 3, 0, Math.PI * 2);
-              bctx.fill();
-              bctx.restore();
-            };
-            drawValve(230, 123);
-            drawValve(730, 123);
-
-            const drawLamp = (lx: number) => {
-              bctx.strokeStyle = '#475569';
-              bctx.lineWidth = 1.5;
-              bctx.beginPath();
-              bctx.moveTo(lx, 0);
-              bctx.lineTo(lx, 70);
-              bctx.stroke();
-
-              bctx.fillStyle = '#334155';
-              bctx.beginPath();
-              bctx.moveTo(lx - 12, 85);
-              bctx.lineTo(lx + 12, 85);
-              bctx.lineTo(lx + 6, 70);
-              bctx.lineTo(lx - 6, 70);
-              bctx.closePath();
-              bctx.fill();
-
-              const lightGrad = bctx.createRadialGradient(lx, 85, 2, lx, 220, 150);
-              lightGrad.addColorStop(0, 'rgba(250, 204, 21, 0.16)');
-              lightGrad.addColorStop(1, 'rgba(250, 204, 21, 0)');
-              bctx.fillStyle = lightGrad;
-              bctx.beginPath();
-              bctx.moveTo(lx - 12, 85);
-              bctx.lineTo(lx - 90, 320);
-              bctx.lineTo(lx + 90, 320);
-              bctx.lineTo(lx + 12, 85);
-              bctx.closePath();
-              bctx.fill();
-            };
-
-            drawLamp(220);
-            drawLamp(480);
-            drawLamp(740);
-          }
-
-          // 2. PROPS DECORATIVOS SIN COLISIÓN (pre-renderizados en caché)
-          for (let pi = 0; pi < worldCfg.props.length; pi++) {
-            const prop = worldCfg.props[pi];
-            bctx.save();
-            bctx.translate(prop.x, prop.y);
-            const scale = prop.scale || 1;
-            bctx.scale(scale, scale);
-
-            if (prop.type === 'cactus') {
-              bctx.fillStyle = '#15803d';
-              bctx.fillRect(-6, -38, 12, 38);
-              bctx.fillRect(-16, -26, 10, 6);
-              bctx.fillRect(-16, -34, 6, 12);
-              bctx.fillRect(6, -20, 10, 6);
-              bctx.fillRect(10, -28, 6, 12);
-            } else if (prop.type === 'dry_tree') {
-              bctx.fillStyle = '#78350f';
-              bctx.fillRect(-8, -48, 16, 48);
-              bctx.fillRect(-22, -48, 14, 8);
-              bctx.fillRect(8, -48, 14, 8);
-              bctx.fillStyle = '#65a30d';
-              bctx.beginPath();
-              bctx.ellipse(0, -56, 36, 14, 0, 0, Math.PI * 2);
-              bctx.fill();
-            } else if (prop.type === 'cow_skull') {
-              bctx.fillStyle = '#fef08a';
-              bctx.beginPath();
-              bctx.arc(0, -8, 8, 0, Math.PI * 2);
-              bctx.fill();
-              bctx.strokeStyle = '#ca8a04';
-              bctx.lineWidth = 2.5;
-              bctx.beginPath();
-              bctx.moveTo(-6, -10);
-              bctx.quadraticCurveTo(-18, -18, -16, -6);
-              bctx.moveTo(6, -10);
-              bctx.quadraticCurveTo(18, -18, 16, -6);
-              bctx.stroke();
-            } else if (prop.type === 'dry_bush') {
-              bctx.fillStyle = '#92400e';
-              bctx.beginPath();
-              bctx.arc(0, -6, 9, 0, Math.PI * 2);
-              bctx.fill();
-            } else if (prop.type === 'arrow_sign') {
-              bctx.fillStyle = '#78350f';
-              bctx.fillRect(-3, -24, 6, 24);
-              bctx.fillStyle = '#b45309';
-              bctx.fillRect(-14, -28, 28, 12);
-              bctx.fillStyle = '#fef3c7';
-              bctx.font = 'bold 9px monospace';
-              bctx.fillText('→', -4, -19);
-            } else if (prop.type === 'lockers') {
-              bctx.fillStyle = '#334155';
-              bctx.fillRect(-18, -42, 36, 42);
-              bctx.fillStyle = '#1e293b';
-              bctx.fillRect(-15, -38, 14, 34);
-              bctx.fillRect(1, -38, 14, 34);
-            } else if (prop.type === 'warning_board') {
-              bctx.fillStyle = '#eab308';
-              bctx.fillRect(-12, -24, 24, 18);
-              bctx.fillStyle = '#0f172a';
-              bctx.font = 'bold 9px monospace';
-              bctx.fillText('⚠️', -8, -11);
-            } else if (prop.type === 'box_stack') {
-              bctx.fillStyle = '#b45309';
-              bctx.fillRect(-12, -22, 24, 22);
-              bctx.fillRect(-6, -38, 16, 16);
-            }
-            bctx.restore();
-          }
-
-          // 3. PLATAFORMAS ESTÁTICAS (pre-renderizadas; las cintas animadas se dibujan por frame)
-          for (let pli = 0; pli < s.platforms.length; pli++) {
-            const plat = s.platforms[pli];
-            if (plat.theme === 'hazard_stripe' || plat.label === 'CONVEYOR') continue;
-
-            if (plat.theme === 'desert_earth') {
-              bctx.fillStyle = '#78461f';
-              bctx.fillRect(plat.x, plat.y, plat.w, plat.h);
-              bctx.fillStyle = '#fef08a';
-              bctx.fillRect(plat.x, plat.y, plat.w, 3);
-              bctx.fillStyle = '#e6b566';
-              bctx.fillRect(plat.x, plat.y + 3, plat.w, 4);
-              bctx.fillStyle = '#d49b4b';
-              for (let px = plat.x + 4; px < plat.x + plat.w; px += 14) {
-                bctx.beginPath();
-                bctx.arc(px, plat.y + 7, 3, 0, Math.PI);
-                bctx.fill();
-              }
-            } else if (plat.theme === 'industrial_metal') {
-              bctx.fillStyle = '#1e293b';
-              bctx.fillRect(plat.x, plat.y, plat.w, plat.h);
-              bctx.fillStyle = '#64748b';
-              bctx.fillRect(plat.x, plat.y, plat.w, 4);
-              bctx.fillStyle = '#cbd5e1';
-              bctx.fillRect(plat.x, plat.y, plat.w, 1.5);
-              bctx.fillStyle = '#94a3b8';
-              for (let rx = plat.x + 8; rx < plat.x + plat.w; rx += 20) {
-                bctx.beginPath();
-                bctx.arc(rx, plat.y + plat.h / 2, 1.5, 0, Math.PI * 2);
-                bctx.fill();
-              }
-            } else {
-              bctx.fillStyle = '#1e293b';
-              bctx.fillRect(plat.x, plat.y, plat.w, plat.h);
-              bctx.fillStyle = '#64748b';
-              bctx.fillRect(plat.x, plat.y, plat.w, 4);
-              bctx.fillStyle = '#cbd5e1';
-              bctx.fillRect(plat.x, plat.y, plat.w, 1.5);
-              bctx.strokeStyle = '#0f172a';
-              bctx.lineWidth = 1;
-              for (let bx = plat.x + 30; bx < plat.x + plat.w; bx += 30) {
-                bctx.beginPath();
-                bctx.moveTo(bx, plat.y);
-                bctx.lineTo(bx, plat.y + plat.h);
-                bctx.stroke();
-              }
-            }
-          }
+          renderMapStaticToCache(
+            bctx,
+            worldCfg,
+            ARENA_WIDTH,
+            ARENA_HEIGHT,
+            bgImgReady ? s.bgImage : null
+          );
         }
         staticBgCacheRef.current = { canvas: offscreen, key: bgCacheKey };
       }
 
+      ctx.imageSmoothingEnabled = false;
       if (staticBgCacheRef.current.canvas) {
         ctx.drawImage(staticBgCacheRef.current.canvas, 0, 0);
       }
 
-      // 3B. PLATAFORMAS ANIMADAS (solo cintas transportadoras / hazard_stripe dinámicas)
-      for (let pli = 0; pli < s.platforms.length; pli++) {
-        const plat = s.platforms[pli];
-        if (plat.theme !== 'hazard_stripe' && plat.label !== 'CONVEYOR') continue;
-
-        ctx.fillStyle = '#1e293b';
-        ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
-
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(plat.x, plat.y, plat.w, plat.h);
-        ctx.clip();
-
-        const offset = (s.worldTick * 2) % 24;
-        ctx.fillStyle = '#f97316';
-        for (let sx = plat.x - 24; sx < plat.x + plat.w + 24; sx += 24) {
-          ctx.beginPath();
-          ctx.moveTo(sx + offset, plat.y);
-          ctx.lineTo(sx + 12 + offset, plat.y);
-          ctx.lineTo(sx + offset, plat.y + plat.h);
-          ctx.lineTo(sx - 12 + offset, plat.y + plat.h);
-          ctx.closePath();
-          ctx.fill();
-        }
-
-        if (plat.label === 'CONVEYOR') {
-          ctx.fillStyle = '#f8fafc';
-          ctx.font = 'bold 10px monospace';
-          const chevOffset = (s.worldTick * 3) % 40;
-          for (let cx = plat.x + chevOffset; cx < plat.x + plat.w; cx += 40) {
-            ctx.fillText('>>>', cx, plat.y + 13);
-          }
-        }
-        ctx.restore();
-
-        ctx.fillStyle = '#fed7aa';
-        ctx.fillRect(plat.x, plat.y, plat.w, 2);
-        ctx.strokeStyle = '#475569';
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(plat.x, plat.y, plat.w, plat.h);
-      }
+      // 3B. CAPA AMBIENTAL LIGERA POR FRAME (fillRect puro: cintas con rodillos, agua, chispas, burbujas, AC, saco, polvo)
+      renderMapAmbientLayer(ctx, worldCfg, s.worldTick, mobileActive);
 
       // 3.5. ESTANTE DE ARMAS INTERACTIVO (MODO PRÁCTICA - EL GIMNASIO)
       if (gameMode === 'practice') {
@@ -13285,57 +12855,25 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         ctx.fill();
       });
 
-      // 5. CAJAS DESTRUCTIBLES (DESIERTO)
-      s.crates.forEach((crate) => {
-        ctx.fillStyle = '#b45309';
-        ctx.fillRect(crate.x, crate.y, crate.w, crate.h);
+      // 5. CAJAS DESTRUCTIBLES (PIXEL-ART SUPERFIGHTERS)
+      for (let ci = 0; ci < s.crates.length; ci++) {
+        const crate = s.crates[ci];
+        renderPixelCrate(ctx, crate.x, crate.y, crate.w, crate.h, crate.health, crate.maxHealth);
+      }
 
-        ctx.strokeStyle = '#78350f';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(crate.x, crate.y, crate.w, crate.h);
-
-        // Tablas cruzadas en X
-        ctx.beginPath();
-        ctx.moveTo(crate.x, crate.y);
-        ctx.lineTo(crate.x + crate.w, crate.y + crate.h);
-        ctx.moveTo(crate.x + crate.w, crate.y);
-        ctx.lineTo(crate.x, crate.y + crate.h);
-        ctx.stroke();
-
-        // Barra de vida si está dañada
-        if (crate.health < crate.maxHealth) {
-          ctx.fillStyle = '#1e293b';
-          ctx.fillRect(crate.x, crate.y - 6, crate.w, 4);
-          ctx.fillStyle = '#f59e0b';
-          ctx.fillRect(crate.x, crate.y - 6, (crate.health / crate.maxHealth) * crate.w, 4);
-        }
-      });
-
-      // 6. BARRILES EXPLOSIVOS (ZONA INDUSTRIAL)
-      s.barrels.forEach((barrel) => {
-        // Tambor de acero rojo
-        ctx.fillStyle = '#dc2626';
-        ctx.fillRect(barrel.x, barrel.y, barrel.w, barrel.h);
-
-        // Rebordes metálicos oscuros
-        ctx.fillStyle = '#991b1b';
-        ctx.fillRect(barrel.x, barrel.y, barrel.w, 4);
-        ctx.fillRect(barrel.x, barrel.y + barrel.h / 2 - 2, barrel.w, 4);
-        ctx.fillRect(barrel.x, barrel.y + barrel.h - 4, barrel.w, 4);
-
-        // Icono de peligro de fuego
-        ctx.fillStyle = '#fef08a';
-        ctx.font = 'bold 11px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText('🔥', barrel.x + barrel.w / 2, barrel.y + barrel.h / 2 + 3);
-
-        if (barrel.health < barrel.maxHealth) {
-          ctx.fillStyle = '#1e293b';
-          ctx.fillRect(barrel.x, barrel.y - 6, barrel.w, 4);
-          ctx.fillStyle = '#ef4444';
-          ctx.fillRect(barrel.x, barrel.y - 6, (barrel.health / barrel.maxHealth) * barrel.w, 4);
-        }
-      });
+      // 6. BARRILES EXPLOSIVOS (PIXEL-ART SUPERFIGHTERS)
+      for (let bi = 0; bi < s.barrels.length; bi++) {
+        const barrel = s.barrels[bi];
+        renderPixelBarrel(
+          ctx,
+          barrel.x,
+          barrel.y,
+          barrel.w,
+          barrel.h,
+          barrel.health,
+          barrel.maxHealth
+        );
+      }
 
       // 7. BOTIQUINES (+35 HP)
       s.medkits.forEach((med) => {

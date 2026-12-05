@@ -254,9 +254,18 @@ export const ArsenalView: React.FC<ArsenalViewProps> = ({
                 {isPracticePicker ? 'ESTANTE DE ARMAS · MODO PRÁCTICA' : 'ARSENAL TÁCTICO & BASE DE DATOS'}
               </h1>
               <p className="text-[10px] sm:text-[11px] text-neutral-400 font-mono-code truncate">
-                {isPracticePicker
-                  ? 'Selecciona y equipa cualquiera de las 53 armas con munición infinita'
-                  : `Superfighters Deluxe / superN — ${allWeapons.length} Armas Catalogadas`}
+                {isPracticePicker ? (
+                  'Selecciona y equipa cualquiera de las 53 armas con munición infinita'
+                ) : (
+                  <>
+                    Superfighters Deluxe /{' '}
+                    <span className="text-[#e5e7eb] font-bold">
+                      super
+                      <span className="text-[#dc2626] drop-shadow-[1px_1px_0_#000]">N</span>
+                    </span>{' '}
+                    — {allWeapons.length} Armas Catalogadas
+                  </>
+                )}
               </p>
             </div>
           </div>

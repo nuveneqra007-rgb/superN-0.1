@@ -54,7 +54,7 @@ test('F7.1 spawnShellCasing y stepShellCasings rebotan contra plataformas, dispa
   assert.ok(casings[0].bounces >= 1, 'El casquillo debe haber rebotado al menos una vez');
   assert.ok(casings[0].y <= 340, 'El casquillo no atraviesa la plataforma');
 
-  // Pool cap
+  // Pool cap PC (70)
   for (let i = 0; i < MAX_SHELL_CASINGS + 25; i++) {
     spawnShellCasing(casings, {
       x: 200,
@@ -65,6 +65,39 @@ test('F7.1 spawnShellCasing y stepShellCasings rebotan contra plataformas, dispa
     });
   }
   assert.equal(casings.length, MAX_SHELL_CASINGS, 'El pool de casquillos nunca supera MAX_SHELL_CASINGS');
+
+  // Pool cap móvil (35) + settled detiene movimiento/colisiones
+  const mobileCasings: ShellCasing[] = [];
+  for (let i = 0; i < 60; i++) {
+    spawnShellCasing(mobileCasings, {
+      x: 180,
+      y: 300,
+      facingRight: true,
+      weaponType: WeaponType.Uzi,
+      rng: fixedRng,
+      maxCasings: 35,
+    });
+  }
+  assert.equal(mobileCasings.length, 35, 'En móvil el pool de casquillos nunca supera 35');
+
+  const settledTest: ShellCasing[] = [];
+  spawnShellCasing(settledTest, {
+    x: 200,
+    y: 335,
+    facingRight: true,
+    weaponType: WeaponType.Pistol,
+    rng: fixedRng,
+  });
+  for (let tick = 0; tick < 180; tick++) {
+    stepShellCasings(settledTest, platforms, 1 / 60);
+  }
+  assert.equal(settledTest[0].settled, true, 'El casquillo entra en estado settled');
+  const frozenX = settledTest[0].x;
+  const frozenY = settledTest[0].y;
+  // Incluso sin plataformas, un casquillo settled no recalcula física ni colisiones
+  stepShellCasings(settledTest, [], 1 / 60);
+  assert.equal(settledTest[0].x, frozenX);
+  assert.equal(settledTest[0].y, frozenY);
 });
 
 test('F7.2-F7.3 Calibración de CameraKick, HitStop/KO y Flinch visual', () => {

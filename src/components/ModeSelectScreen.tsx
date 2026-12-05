@@ -1,17 +1,12 @@
 // ==============================================================================
-// ModeSelectScreen.tsx — Selección de Modo de Juego Estilo Duck Game / Retro Arcade
-// Diseño:
-//   1. Columna de opciones flotante a la izquierda (texto puro pixel art, sin tarjetas).
-//   2. Escenario estático y detallado de fondo (Puerto Maldito / Metro Cero) con personajes
-//      en posición idle (Ninja vs Rival), plataformas industriales, grúa y contenedores.
-//   3. Capa atmosférica con viñeta y gradiente para contraste del texto.
-//   4. Menú secundario flotante contextual en columna derecha para sub-opciones.
-//   5. Barra de navegación inferior con badges pixelados y créditos en la esquina izquierda.
+// ModeSelectScreen.tsx — Selección de Modo de Juego Estilo SUPERFIGHTERS
+// Estética arcade industrial oscura (#0d0f12 / #161a20), bordes pixel de 2px,
+// acento táctico ámbar (#f59e0b / #fbbf24), cero glows neón ni glassmorphism.
 // ==============================================================================
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { sounds } from '../game/SoundEffects';
-import { Volume2, VolumeX, BookOpen, Settings, Swords, ChevronRight, X } from 'lucide-react';
+import { Volume2, VolumeX, ChevronRight, X } from 'lucide-react';
 import { CONTROLS_TEXT } from '../game/Controls';
 import { useMobileDevice } from '../hooks/useMobileDevice';
 
@@ -27,7 +22,7 @@ interface ModeSelectScreenProps {
 interface PrimaryOption {
   id: 'solo' | 'versus' | 'tutorial' | 'config';
   title: string;
-  badge?: string;
+  tag: string;
   subOptions: {
     id: string;
     title: string;
@@ -44,7 +39,7 @@ export const ModeSelectScreen: React.FC<ModeSelectScreenProps> = ({
   const { isMobile } = useMobileDevice();
   const [muted, setMuted] = useState<boolean>(sounds.getMuted());
   const [activePrimaryIdx, setActivePrimaryIdx] = useState<number>(
-    selectedMode === 'local1v1' || selectedMode === 'coop' ? 1 : selectedMode === 'practice' ? 0 : 0
+    selectedMode === 'local1v1' || selectedMode === 'coop' ? 1 : 0
   );
   const [isSubMenuFocused, setIsSubMenuFocused] = useState<boolean>(false);
   const [activeSubIdx, setActiveSubIdx] = useState<number>(0);
@@ -57,41 +52,35 @@ export const ModeSelectScreen: React.FC<ModeSelectScreenProps> = ({
     sounds.playPickup();
   }, [muted]);
 
-  // Ejecutar modo 1 Jugador
   const startSolo = useCallback(() => {
     sounds.playPickup();
     onSelectMode('vsBot');
     onConfirmMode('vsBot');
   }, [onSelectMode, onConfirmMode]);
 
-  // Ejecutar modo Práctica (Gimnasio)
   const startPractice = useCallback(() => {
     sounds.playPickup();
     onSelectMode('practice');
     onConfirmMode('practice');
   }, [onSelectMode, onConfirmMode]);
 
-  // Ejecutar modo 2 Jugadores 1v1
   const startVersus = useCallback(() => {
     sounds.playPickup();
     onSelectMode('local1v1');
     onConfirmMode('local1v1');
   }, [onSelectMode, onConfirmMode]);
 
-  // Ejecutar modo 2 Jugadores Cooperativo Supervivencia (Horda)
   const startCoop = useCallback(() => {
     sounds.playPickup();
     onSelectMode('coop');
     onConfirmMode('coop');
   }, [onSelectMode, onConfirmMode]);
 
-  // Definición de las opciones y sus sub-menús contextuales
-  // En dispositivos móviles solo se muestra el modo 1 Jugador (vs Bot y Práctica)
   const allPrimaryOptions: PrimaryOption[] = [
     {
       id: 'solo',
       title: '1 JUGADOR',
-      badge: 'SOLO',
+      tag: 'SOLO',
       subOptions: [
         {
           id: 'solo-vs-bot',
@@ -100,7 +89,7 @@ export const ModeSelectScreen: React.FC<ModeSelectScreenProps> = ({
         },
         {
           id: 'solo-practice',
-          title: 'MODO PRÁCTICA (GIMNASIO)',
+          title: 'MODO PRÁCTICA',
           action: startPractice,
         },
       ],
@@ -108,7 +97,7 @@ export const ModeSelectScreen: React.FC<ModeSelectScreenProps> = ({
     {
       id: 'versus',
       title: '2 JUGADORES',
-      badge: 'VERSUS',
+      tag: 'LOCAL',
       subOptions: [
         {
           id: 'vs-local',
@@ -125,7 +114,7 @@ export const ModeSelectScreen: React.FC<ModeSelectScreenProps> = ({
     {
       id: 'tutorial',
       title: 'TUTORIAL',
-      badge: 'GUÍA',
+      tag: 'GUÍA',
       subOptions: [
         {
           id: 'tut-moves',
@@ -137,7 +126,7 @@ export const ModeSelectScreen: React.FC<ModeSelectScreenProps> = ({
         },
         {
           id: 'tut-weapons',
-          title: 'COMBOS & ARMAS',
+          title: 'COMBOS Y ARMAS',
           action: () => {
             sounds.playPickup();
             setActiveModal('tutorial');
@@ -148,11 +137,11 @@ export const ModeSelectScreen: React.FC<ModeSelectScreenProps> = ({
     {
       id: 'config',
       title: 'CONFIGURACIÓN',
-      badge: 'AJUSTES',
+      tag: 'AJUSTES',
       subOptions: [
         {
           id: 'cfg-sound',
-          title: muted ? 'AUDIO SFX: [ OFF ]' : 'AUDIO SFX: [ ON ]',
+          title: muted ? 'SONIDO SFX: NO' : 'SONIDO SFX: SÍ',
           action: toggleSound,
         },
         {
@@ -174,12 +163,10 @@ export const ModeSelectScreen: React.FC<ModeSelectScreenProps> = ({
 
   const currentPrimary = primaryOptions[activePrimaryIdx] ?? primaryOptions[0];
 
-  // Navegación por teclado arcade (estilo Duck Game)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const key = e.key;
 
-      // Si hay un modal abierto, cerrarlo con Escape o Espacio/Enter
       if (activeModal) {
         if (key === 'Escape' || key === ' ' || key === 'Enter') {
           e.preventDefault();
@@ -200,7 +187,6 @@ export const ModeSelectScreen: React.FC<ModeSelectScreenProps> = ({
         return;
       }
 
-      // Columna secundaria activa
       if (isSubMenuFocused) {
         if (key === 'ArrowUp' || key === 'w' || key === 'W') {
           e.preventDefault();
@@ -222,7 +208,6 @@ export const ModeSelectScreen: React.FC<ModeSelectScreenProps> = ({
         return;
       }
 
-      // Columna primaria activa
       if (key === 'ArrowUp' || key === 'w' || key === 'W') {
         e.preventDefault();
         sounds.playPickup();
@@ -240,7 +225,6 @@ export const ModeSelectScreen: React.FC<ModeSelectScreenProps> = ({
         setActiveSubIdx(0);
       } else if (key === ' ' || key === 'Enter') {
         e.preventDefault();
-        // Acción directa al aceptar la opción primaria
         if (currentPrimary.id === 'solo') {
           startSolo();
         } else if (currentPrimary.id === 'versus') {
@@ -270,260 +254,174 @@ export const ModeSelectScreen: React.FC<ModeSelectScreenProps> = ({
   ]);
 
   return (
-    <div className="relative w-full h-dvh flex flex-col justify-between font-pixel select-none overflow-hidden text-neutral-100">
-      {/* ─────────────────────────────────────────────────────────────
-          CAPA 1: FONDO PARALLAX DE CIUDAD + ESCENARIO ESTÁTICO (PUERTO MALDITO)
-          ───────────────────────────────────────────────────────────── */}
-      {/* Cielo nocturno carmesí profundo */}
-      <div
-        className="absolute inset-0 pointer-events-none -z-30"
-        style={{
-          background:
-            'radial-gradient(ellipse at 60% 40%, #1A0505 0%, #120409 38%, #090614 75%, #04030a 100%)',
-        }}
-      />
-
-      {/* Parallax de la ciudad al fondo */}
-      <svg
-        className="absolute bottom-0 left-0 w-full h-[55vh] min-h-[300px] pointer-events-none -z-20 opacity-60"
-        viewBox="0 0 1200 400"
-        preserveAspectRatio="none"
-        style={{ shapeRendering: 'crispEdges' }}
-      >
-        <defs>
-          <linearGradient id="skylineFarGradMode" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#120c1d" />
-            <stop offset="100%" stopColor="#06050e" />
-          </linearGradient>
-          <linearGradient id="skylineMidGradMode" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#1a080e" />
-            <stop offset="100%" stopColor="#080408" />
-          </linearGradient>
-        </defs>
-
-        {/* Siluetas de rascacielos lejanos con balizas rojas */}
-        <g fill="url(#skylineFarGradMode)">
-          <rect x="0" y="90" width="75" height="310" />
-          <rect x="150" y="60" width="95" height="340" />
-          <line x1="197" y1="15" x2="197" y2="35" stroke="#251c3d" strokeWidth="2" />
-          <circle cx="197" cy="15" r="3" fill="#ef4444" className="animate-beacon" />
-          <rect x="365" y="80" width="110" height="320" />
-          <rect x="520" y="40" width="160" height="360" />
-          <circle cx="600" cy="2" r="3.5" fill="#ef4444" className="animate-beacon" />
-          <rect x="830" y="75" width="105" height="325" />
-          <rect x="1055" y="50" width="145" height="350" />
-          <circle cx="1120" cy="20" r="3" fill="#ef4444" className="animate-beacon" />
-        </g>
-
-        {/* Ventanas ámbar parpadeantes */}
-        <g fill="#f59e0b">
-          <rect x="165" y="90" width="5" height="8" opacity="0.75" />
-          <rect x="210" y="120" width="5" height="8" opacity="0.65" />
-          <rect x="400" y="110" width="6" height="6" opacity="0.8" />
-          <rect x="580" y="80" width="6" height="8" opacity="0.7" />
-          <rect x="620" y="80" width="6" height="8" opacity="0.6" />
-          <rect x="850" y="100" width="6" height="8" opacity="0.7" />
-          <rect x="1105" y="120" width="5" height="8" opacity="0.7" />
-        </g>
-
-        {/* Grúa industrial a la derecha */}
-        <g stroke="#2d0b13" strokeWidth="2.5">
-          <line x1="1060" y1="360" x2="1080" y2="150" />
-          <line x1="1100" y1="360" x2="1080" y2="150" />
-          <line x1="1020" y1="150" x2="1170" y2="150" strokeWidth="3.5" />
-          <line x1="1140" y1="150" x2="1140" y2="240" stroke="#fca5a5" strokeWidth="1.5" strokeDasharray="3 3" />
-        </g>
-      </svg>
-
-      {/* ─────────────────────────────────────────────────────────────
-          CAPA 2: ESCENARIO ESTÁTICO DE COMBATE (PUERTO MALDITO / MUELLE TÁCTICO)
-          ───────────────────────────────────────────────────────────── */}
-      <div className="absolute inset-0 pointer-events-none -z-10 flex items-end justify-end">
-        {/* Gráficos vectoriales del escenario de plataformas en la mitad derecha */}
+    <div className="relative w-full h-dvh max-h-dvh flex flex-col justify-between font-pixel select-none overflow-hidden bg-[#0d0f12] text-[#e5e7eb] sf-grid-bg">
+      {/* Silueta industrial de fondo (acero oscuro plano, sin brillos neón) */}
+      <div className="absolute inset-0 pointer-events-none z-0 flex items-end justify-end overflow-hidden">
         <svg
-          className="w-full h-full max-h-[85vh]"
+          className="w-full h-full max-h-[82vh] opacity-65"
           viewBox="0 0 1000 600"
           preserveAspectRatio="xMaxYMax slice"
           style={{ shapeRendering: 'crispEdges' }}
         >
-          <defs>
-            <linearGradient id="dockBeam" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#2c141d" />
-              <stop offset="100%" stopColor="#120609" />
-            </linearGradient>
-            <linearGradient id="crateMetal" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stopColor="#78350f" />
-              <stop offset="50%" stopColor="#b45309" />
-              <stop offset="100%" stopColor="#451a03" />
-            </linearGradient>
-          </defs>
-
-          {/* Muelle principal / Suelo de combate */}
-          <rect x="340" y="520" width="660" height="80" fill="url(#dockBeam)" />
-          {/* Franja de advertencia industrial (Hazard stripes) */}
-          <line x1="340" y1="520" x2="1000" y2="520" stroke="#facc15" strokeWidth="4" />
-          <g stroke="#1a080e" strokeWidth="6">
-            <line x1="360" y1="520" x2="380" y2="530" />
-            <line x1="410" y1="520" x2="430" y2="530" />
-            <line x1="460" y1="520" x2="480" y2="530" />
-            <line x1="510" y1="520" x2="530" y2="530" />
-            <line x1="560" y1="520" x2="580" y2="530" />
-            <line x1="610" y1="520" x2="630" y2="530" />
-            <line x1="660" y1="520" x2="680" y2="530" />
-            <line x1="710" y1="520" x2="730" y2="530" />
-            <line x1="760" y1="520" x2="780" y2="530" />
-            <line x1="810" y1="520" x2="830" y2="530" />
-            <line x1="860" y1="520" x2="880" y2="530" />
-            <line x1="910" y1="520" x2="930" y2="530" />
-            <line x1="960" y1="520" x2="980" y2="530" />
+          {/* Siluetas lejanas de almacenes */}
+          <g fill="#12161c">
+            <rect x="440" y="130" width="90" height="470" />
+            <rect x="570" y="95" width="130" height="505" />
+            <rect x="740" y="150" width="105" height="450" />
+            <rect x="880" y="110" width="120" height="490" />
+          </g>
+          {/* Ventanas industriales discretas en ámbar apagado */}
+          <g fill="#f59e0b" opacity="0.45">
+            <rect x="595" y="130" width="6" height="8" />
+            <rect x="615" y="130" width="6" height="8" />
+            <rect x="655" y="165" width="6" height="8" />
+            <rect x="905" y="145" width="6" height="8" />
+            <rect x="935" y="185" width="6" height="8" />
           </g>
 
-          {/* Viga de acero intermedia izquierda */}
-          <rect x="420" y="420" width="180" height="14" fill="#3f1722" />
-          <line x1="420" y1="420" x2="600" y2="420" stroke="#991b1b" strokeWidth="2" />
-          <rect x="440" y="434" width="8" height="86" fill="#240e14" />
-          <rect x="570" y="434" width="8" height="86" fill="#240e14" />
+          {/* Muelle / suelo industrial */}
+          <rect x="340" y="520" width="660" height="80" fill="#161a20" />
+          <line x1="340" y1="520" x2="1000" y2="520" stroke="#f59e0b" strokeWidth="4" />
+          <g stroke="#0d0f12" strokeWidth="6">
+            <line x1="360" y1="520" x2="380" y2="532" />
+            <line x1="410" y1="520" x2="430" y2="532" />
+            <line x1="460" y1="520" x2="480" y2="532" />
+            <line x1="510" y1="520" x2="530" y2="532" />
+            <line x1="560" y1="520" x2="580" y2="532" />
+            <line x1="610" y1="520" x2="630" y2="532" />
+            <line x1="660" y1="520" x2="680" y2="532" />
+            <line x1="710" y1="520" x2="730" y2="532" />
+            <line x1="760" y1="520" x2="780" y2="532" />
+            <line x1="810" y1="520" x2="830" y2="532" />
+            <line x1="860" y1="520" x2="880" y2="532" />
+            <line x1="910" y1="520" x2="930" y2="532" />
+            <line x1="960" y1="520" x2="980" y2="532" />
+          </g>
 
-          {/* Plataforma elevada central superior (Gantry) */}
-          <rect x="660" y="340" width="220" height="16" fill="#3f1722" />
-          <line x1="660" y1="340" x2="880" y2="340" stroke="#ef4444" strokeWidth="2" />
-          {/* Barandilla de seguridad */}
-          <line x1="660" y1="315" x2="880" y2="315" stroke="#581c2b" strokeWidth="2" />
-          <line x1="700" y1="315" x2="700" y2="340" stroke="#581c2b" strokeWidth="2" />
-          <line x1="770" y1="315" x2="770" y2="340" stroke="#581c2b" strokeWidth="2" />
-          <line x1="840" y1="315" x2="840" y2="340" stroke="#581c2b" strokeWidth="2" />
+          {/* Plataforma intermedia */}
+          <rect x="420" y="420" width="180" height="14" fill="#1e242d" />
+          <line x1="420" y1="420" x2="600" y2="420" stroke="#2f3640" strokeWidth="2" />
+          <rect x="440" y="434" width="8" height="86" fill="#13171d" />
+          <rect x="570" y="434" width="8" height="86" fill="#13171d" />
 
-          {/* Cajas de suministros y contenedores */}
-          <rect x="450" y="388" width="32" height="32" fill="url(#crateMetal)" stroke="#270e04" strokeWidth="2" />
-          <line x1="450" y1="388" x2="482" y2="420" stroke="#270e04" strokeWidth="1.5" />
-          <line x1="482" y1="388" x2="450" y2="420" stroke="#270e04" strokeWidth="1.5" />
+          {/* Pasarela elevada */}
+          <rect x="660" y="340" width="220" height="16" fill="#1e242d" />
+          <line x1="660" y1="340" x2="880" y2="340" stroke="#f59e0b" strokeWidth="2" />
+          <line x1="660" y1="316" x2="880" y2="316" stroke="#2f3640" strokeWidth="2" />
+          <line x1="700" y1="316" x2="700" y2="340" stroke="#2f3640" strokeWidth="2" />
+          <line x1="770" y1="316" x2="770" y2="340" stroke="#2f3640" strokeWidth="2" />
+          <line x1="840" y1="316" x2="840" y2="340" stroke="#2f3640" strokeWidth="2" />
 
-          <rect x="830" y="476" width="44" height="44" fill="#1e293b" stroke="#0f172a" strokeWidth="2" />
-          <text x="836" y="502" fill="#64748b" fontSize="8" fontFamily="monospace">CORP</text>
-
-          {/* Barril rojo de combustible */}
-          <rect x="795" y="488" width="24" height="32" rx="3" fill="#b91c1c" stroke="#7f1d1d" strokeWidth="2" />
-          <line x1="795" y1="498" x2="819" y2="498" stroke="#fca5a5" strokeWidth="1.5" />
-          <line x1="795" y1="508" x2="819" y2="508" stroke="#450a0a" strokeWidth="1.5" />
+          {/* Cajas metálicas */}
+          <rect x="450" y="388" width="32" height="32" fill="#232933" stroke="#090b0e" strokeWidth="2" />
+          <line x1="450" y1="388" x2="482" y2="420" stroke="#090b0e" strokeWidth="1.5" />
+          <line x1="482" y1="388" x2="450" y2="420" stroke="#090b0e" strokeWidth="1.5" />
+          <rect x="830" y="476" width="44" height="44" fill="#161a20" stroke="#2f3640" strokeWidth="2" />
+          <rect x="795" y="488" width="24" height="32" fill="#7f1d1d" stroke="#090b0e" strokeWidth="2" />
         </svg>
 
-        {/* ── PERSONAJES EN POSICIÓN DE SPAWN / IDLE ── */}
-        {/* Ninja (Jugador 1) sobre la plataforma intermedia */}
-        <div
-          className="absolute z-10 flex flex-col items-center pointer-events-none"
-          style={{ right: '46%', bottom: '29%' }}
-        >
-          <img
-            src="/assets/sprites/player/ninja.png"
-            alt="Ninja Idle"
-            className="w-16 h-18 sm:w-20 sm:h-22 object-contain filter drop-shadow-[0_0_12px_rgba(56,189,248,0.7)]"
-            style={{ imageRendering: 'pixelated' }}
-          />
-          <span className="text-[7px] text-cyan-400 bg-cyan-950/80 px-1 py-0.5 rounded border border-cyan-500/40 mt-1">
-            P1 : NINJA
-          </span>
-        </div>
+        {/* Personajes en escena estática (sin halos neón) */}
+        {!isMobile && (
+          <>
+            <div
+              className="absolute z-10 flex flex-col items-center pointer-events-none"
+              style={{ right: '34%', bottom: '29%' }}
+            >
+              <img
+                src="/assets/sprites/player/ninja.png"
+                alt="Ninja"
+                className="w-16 h-18 sm:w-20 sm:h-22 object-contain"
+                style={{ imageRendering: 'pixelated' }}
+              />
+              <span className="text-[7px] text-[#fbbf24] bg-[#0d0f12] px-1.5 py-0.5 border border-[#2f3640] mt-1">
+                J1 · NINJA
+              </span>
+            </div>
 
-        {/* Rival / Bot (Assassin) sobre la plataforma superior */}
-        <div
-          className="absolute z-10 flex flex-col items-center pointer-events-none"
-          style={{ right: '18%', bottom: '42%' }}
-        >
-          <img
-            src="/assets/sprites/bot/assassin.png"
-            alt="Assassin Idle"
-            className="w-16 h-18 sm:w-20 sm:h-22 object-contain filter drop-shadow-[0_0_12px_rgba(239,68,68,0.7)] -scale-x-100"
-            style={{ imageRendering: 'pixelated' }}
-          />
-          <span className="text-[7px] text-red-400 bg-red-950/80 px-1 py-0.5 rounded border border-red-500/40 mt-1">
-            RIVAL : IA
-          </span>
-        </div>
+            <div
+              className="absolute z-10 flex flex-col items-center pointer-events-none"
+              style={{ right: '14%', bottom: '42%' }}
+            >
+              <img
+                src="/assets/sprites/bot/assassin.png"
+                alt="Rival IA"
+                className="w-16 h-18 sm:w-20 sm:h-22 object-contain -scale-x-100"
+                style={{ imageRendering: 'pixelated' }}
+              />
+              <span className="text-[7px] text-[#e5e7eb] bg-[#0d0f12] px-1.5 py-0.5 border border-[#2f3640] mt-1">
+                RIVAL · IA
+              </span>
+            </div>
+          </>
+        )}
 
-        {/* Arma flotante en el centro (Katana) con luz de aura */}
+        {/* Scrim sólido lateral para legibilidad impecable */}
         <div
-          className="absolute z-10 flex flex-col items-center pointer-events-none animate-bounce"
-          style={{ right: '35%', bottom: '48%' }}
-        >
-          <div className="w-10 h-10 flex items-center justify-center rounded-full bg-yellow-500/20 border border-yellow-400/50 shadow-[0_0_14px_rgba(250,204,21,0.5)]">
-            <img
-              src="/assets/weapons/Katana.png"
-              alt="Katana Spawn"
-              className="w-8 h-8 object-contain filter drop-shadow-[0_0_6px_#facc15]"
-              style={{ imageRendering: 'pixelated' }}
-            />
-          </div>
-        </div>
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              'linear-gradient(to right, rgba(13, 15, 18, 0.96) 0%, rgba(13, 15, 18, 0.9) 42%, rgba(13, 15, 18, 0.55) 70%, rgba(13, 15, 18, 0.25) 100%)',
+          }}
+        />
       </div>
 
-      {/* ─────────────────────────────────────────────────────────────
-          CAPA 3: ATMÓSFERA Y GRADIENTE DE OSCURECIMIENTO
-          Oscurece la mitad izquierda para que el texto resalte nítido y legible
-          ───────────────────────────────────────────────────────────── */}
-      <div
-        className="pointer-events-none absolute inset-0 -z-5"
-        style={{
-          background:
-            'linear-gradient(to right, rgba(5, 5, 12, 0.94) 0%, rgba(5, 5, 12, 0.88) 36%, rgba(5, 5, 12, 0.5) 65%, rgba(5, 5, 12, 0.2) 100%)',
-        }}
-      />
-      {/* Scanlines CRT muy sutiles */}
-      <div
-        className="pointer-events-none absolute inset-0 -z-5 opacity-5"
-        style={{
-          backgroundImage:
-            'repeating-linear-gradient(0deg, rgba(0,0,0,0.9) 0px, rgba(0,0,0,0.9) 1px, transparent 1px, transparent 3px)',
-        }}
-      />
-
-      {/* ─────────────────────────────────────────────────────────────
-          HEADER SUPERIOR DISCRETO (LOGO superN)
-          ───────────────────────────────────────────────────────────── */}
-      <header className={`relative z-30 w-full flex items-center justify-between shrink-0 ${isMobile ? 'px-4 pt-2.5' : 'px-6 pt-5'}`}>
+      {/* Header superior industrial */}
+      <header
+        className={`relative z-20 w-full flex items-center justify-between border-b-2 border-[#2f3640] bg-[#0d0f12] shrink-0 ${
+          isMobile ? 'px-3 py-1.5' : 'px-6 py-3'
+        }`}
+      >
         <div className="flex items-center gap-3">
           <button
+            type="button"
             onClick={() => {
               sounds.playPickup();
               onBackToLanding();
             }}
-            className="flex items-center gap-1.5 px-3 py-1 bg-black/80 border border-neutral-600 hover:border-white hover:text-yellow-300 transition text-[9px] cursor-pointer"
+            className={`bg-[#161a20] border-2 border-[#e5e7eb] hover:bg-[#e5e7eb] hover:text-[#0d0f12] active:translate-y-[2px] shadow-[3px_3px_0_#000] transition-colors duration-100 cursor-pointer whitespace-nowrap ${
+              isMobile ? 'px-2.5 py-1.5 text-[8px]' : 'px-3 py-1.5 text-[9px]'
+            }`}
             title="Volver a la portada (ESC)"
           >
-            <span>◄ ESC</span>
+            ◄ VOLVER
           </button>
-          <div className="flex items-center gap-1.5 text-lg font-black tracking-[0.2em] text-white">
-            <span>SUPER</span>
-            <span className="text-red-500 drop-shadow-[0_0_8px_#ef4444]">N</span>
+
+          <div className={`flex items-center font-black tracking-[0.22em] text-[#e5e7eb] ${isMobile ? 'text-xs' : 'text-base sm:text-lg'}`}>
+            <span>super</span>
+            <span className="text-[#f59e0b]">N</span>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
-          <button
-            onClick={toggleSound}
-            className="p-1.5 bg-black/80 border border-neutral-600 hover:border-yellow-400 transition text-neutral-300 hover:text-white cursor-pointer"
-            title={muted ? 'Activar sonido' : 'Silenciar'}
-          >
-            {muted ? (
-              <VolumeX className="w-3.5 h-3.5 text-red-400" />
-            ) : (
-              <Volume2 className="w-3.5 h-3.5 text-green-400" />
-            )}
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={toggleSound}
+          className="p-2 bg-[#161a20] border-2 border-[#2f3640] hover:border-[#e5e7eb] active:translate-y-[2px] shadow-[3px_3px_0_#000] transition-colors duration-100 cursor-pointer"
+          title={muted ? 'Activar sonido' : 'Silenciar'}
+          aria-label={muted ? 'Activar sonido' : 'Silenciar'}
+        >
+          {muted ? (
+            <VolumeX className="w-3.5 h-3.5 text-[#dc2626]" />
+          ) : (
+            <Volume2 className="w-3.5 h-3.5 text-[#fbbf24]" />
+          )}
+        </button>
       </header>
 
-      {/* ─────────────────────────────────────────────────────────────
-          MENÚ PRINCIPAL FLOTANTE (ESTILO DUCK GAME)
-          Lista de texto puro a la izquierda sin recuadros ni cajas pesadas
-          ───────────────────────────────────────────────────────────── */}
-      <main className={`relative z-30 flex-1 flex items-center min-h-0 overflow-y-auto ${isMobile ? 'px-4 py-2' : 'px-6 sm:px-12 md:px-16 lg:px-20'}`}>
-        <div className={`flex items-center w-full max-w-4xl ${isMobile ? 'flex-row gap-6' : 'flex-col md:flex-row items-start gap-8 md:gap-16'}`}>
-          {/* ── COLUMNA IZQUIERDA: MENÚ PRIMARIO (SIN CAJAS) ── */}
-          <div className={`flex flex-col items-start ${isMobile ? 'gap-2.5' : 'gap-4 sm:gap-6'}`}>
+      {/* Menú principal en 2 columnas limpias */}
+      <main
+        className={`relative z-20 flex-1 flex items-center min-h-0 overflow-y-auto ${
+          isMobile ? 'px-4 py-2' : 'px-6 sm:px-12 md:px-16'
+        }`}
+      >
+        <div
+          className={`flex items-start w-full max-w-4xl ${
+            isMobile ? 'flex-row gap-5' : 'flex-col md:flex-row gap-8 md:gap-12'
+          }`}
+        >
+          {/* Columna izquierda: opciones principales */}
+          <div className={`flex flex-col items-stretch ${isMobile ? 'gap-2 min-w-[180px]' : 'gap-3 min-w-[270px]'}`}>
             {primaryOptions.map((opt, idx) => {
               const isSelected = activePrimaryIdx === idx;
-              const isFocusedCol = !isSubMenuFocused && isSelected;
-
               return (
                 <button
                   type="button"
@@ -544,68 +442,54 @@ export const ModeSelectScreen: React.FC<ModeSelectScreenProps> = ({
                       setActiveSubIdx(0);
                     }
                   }}
-                  className="group flex items-center gap-2 sm:gap-3 cursor-pointer transition-all duration-100 outline-none bg-transparent border-0 p-0 text-left"
+                  className={`group flex items-center justify-between gap-3 border-2 transition-colors duration-100 cursor-pointer active:translate-y-[2px] text-left ${
+                    isMobile ? 'px-3 py-2 min-h-[40px]' : 'px-4 py-3'
+                  } ${
+                    isSelected
+                      ? 'bg-[#161a20] border-[#f59e0b] text-[#fbbf24] shadow-[4px_4px_0_#000]'
+                      : 'bg-[#0d0f12] border-[#2f3640] text-[#9ca3af] hover:border-[#e5e7eb] hover:text-[#e5e7eb] shadow-[3px_3px_0_#000]'
+                  }`}
                 >
-                  {/* Flecha indicadora de selección pixelada */}
-                  <span
-                    className={`text-base sm:text-lg md:text-xl transition-transform duration-100 ${
-                      isSelected
-                        ? 'text-yellow-400 translate-x-1 drop-shadow-[0_0_8px_rgba(250,204,21,0.9)]'
-                        : 'text-transparent'
-                    }`}
-                  >
-                    ►
-                  </span>
-
-                  {/* Título de la opción sin recuadros ni cajas */}
-                  <span
-                    className={`font-pixel font-bold tracking-[0.2em] uppercase transition-colors duration-100 ${
-                      isMobile ? 'text-sm' : 'text-base sm:text-xl md:text-2xl'
-                    } ${
-                      isSelected
-                        ? 'text-yellow-300 drop-shadow-[0_0_12px_rgba(250,204,21,0.7)]'
-                        : 'text-neutral-400 group-hover:text-white'
-                    }`}
-                    style={{
-                      textShadow: isSelected
-                        ? '0 0 10px rgba(250, 204, 21, 0.8), 2px 2px 0px #000'
-                        : '1px 1px 0px #000',
-                    }}
-                  >
-                    {opt.title}
-                  </span>
-
-                  {/* Badge sutil opcional */}
-                  {opt.badge && (
+                  <span className="flex items-center gap-2 min-w-0">
                     <span
-                      className={`text-[8px] sm:text-[9px] px-1.5 py-0.5 tracking-widest font-mono-code transition-colors ${
-                        isSelected
-                          ? 'text-yellow-400 border border-yellow-500/50 bg-yellow-950/40'
-                          : 'text-neutral-500 border border-neutral-700 bg-neutral-950/50'
+                      className={`text-xs sm:text-sm ${isSelected ? 'text-[#fbbf24]' : 'text-transparent'}`}
+                      aria-hidden="true"
+                    >
+                      ►
+                    </span>
+                    <span
+                      className={`font-black tracking-[0.14em] uppercase whitespace-nowrap ${
+                        isMobile ? 'text-[10px]' : 'text-xs sm:text-sm'
                       }`}
                     >
-                      {opt.badge}
+                      {opt.title}
                     </span>
-                  )}
+                  </span>
+                  <span className="text-[7px] sm:text-[8px] tracking-widest text-[#6b7280] whitespace-nowrap">
+                    {opt.tag}
+                  </span>
                 </button>
               );
             })}
           </div>
 
-          {/* ── COLUMNA DERECHA: SUB-OPCIONES FLOTANTES (CONTEXTUALES) ── */}
-          {currentPrimary && currentPrimary.subOptions && currentPrimary.subOptions.length > 0 && (
-            <div className={`flex flex-col items-start animate-landing-enter ${isMobile ? 'gap-2 pl-5 border-l border-white/15' : 'gap-3 sm:gap-4 pl-0 md:pl-8 md:border-l md:border-white/10'}`}>
-              <div className="text-[9px] sm:text-[10px] text-neutral-400 tracking-[0.25em] font-pixel uppercase pb-1 flex items-center gap-1.5">
-                <span>SUB-MODO</span>
-                <ChevronRight className="w-3 h-3 text-yellow-400" />
+          {/* Columna derecha: sub-opciones contextuales */}
+          {currentPrimary && currentPrimary.subOptions.length > 0 && (
+            <div
+              className={`bg-[#161a20] border-2 border-[#2f3640] shadow-[4px_4px_0_#000] flex flex-col items-stretch ${
+                isMobile ? 'p-2.5 gap-2 flex-1 max-w-[280px]' : 'p-4 gap-2.5 min-w-[280px]'
+              }`}
+            >
+              <div className="flex items-center justify-between border-b-2 border-[#2f3640] pb-1.5 text-[8px] sm:text-[9px] text-[#9ca3af] tracking-[0.2em] uppercase">
+                <span>OPCIONES</span>
+                <ChevronRight className="w-3.5 h-3.5 text-[#f59e0b]" />
               </div>
 
               {currentPrimary.subOptions.map((sub, sIdx) => {
                 const isSubActive = activeSubIdx === sIdx;
-                const isSelectedAndSubFocused = isSubMenuFocused && isSubActive;
-
                 return (
                   <button
+                    type="button"
                     key={sub.id}
                     onClick={() => {
                       sounds.playPickup();
@@ -618,29 +502,23 @@ export const ModeSelectScreen: React.FC<ModeSelectScreenProps> = ({
                         setActiveSubIdx(sIdx);
                       }
                     }}
-                    className={`group flex items-center gap-2 cursor-pointer transition-all duration-100 outline-none text-left py-1 ${
-                      isSelectedAndSubFocused ? 'translate-x-1' : ''
+                    className={`flex items-center gap-2 border-2 transition-colors duration-100 cursor-pointer active:translate-y-[2px] text-left ${
+                      isMobile ? 'px-2.5 py-2 min-h-[40px]' : 'px-3 py-2.5'
+                    } ${
+                      isSubActive && isSubMenuFocused
+                        ? 'bg-[#f59e0b] border-[#e5e7eb] text-[#0d0f12]'
+                        : isSubActive
+                        ? 'bg-[#0d0f12] border-[#f59e0b] text-[#fbbf24]'
+                        : 'bg-[#090b0e] border-[#2f3640] text-[#d1d5db] hover:border-[#e5e7eb] hover:text-white'
                     }`}
                   >
-                    <span
-                      className={`text-sm transition-transform ${
-                        isSubActive
-                          ? 'text-yellow-400 drop-shadow-[0_0_6px_#facc15]'
-                          : 'text-transparent'
-                      }`}
-                    >
+                    <span className="text-[10px]" aria-hidden="true">
                       ►
                     </span>
-
                     <span
-                      className={`text-xs sm:text-sm font-pixel tracking-[0.18em] uppercase transition-colors ${
-                        isSubActive
-                          ? 'text-yellow-300 drop-shadow-[0_0_8px_rgba(250,204,21,0.6)]'
-                          : 'text-neutral-400 group-hover:text-neutral-200'
+                      className={`font-bold tracking-[0.12em] uppercase whitespace-nowrap truncate ${
+                        isMobile ? 'text-[9px]' : 'text-[10px] sm:text-xs'
                       }`}
-                      style={{
-                        textShadow: isSubActive ? '1px 1px 0px #000' : 'none',
-                      }}
                     >
                       {sub.title}
                     </span>
@@ -652,140 +530,121 @@ export const ModeSelectScreen: React.FC<ModeSelectScreenProps> = ({
         </div>
       </main>
 
-      {/* ─────────────────────────────────────────────────────────────
-          BARRA INFERIOR DE NAVEGACIÓN Y CRÉDITOS (ESTILO DUCK GAME)
-          ───────────────────────────────────────────────────────────── */}
-      <footer className={`relative z-30 w-full flex flex-col sm:flex-row items-center justify-between gap-2 border-t border-white/10 bg-black/60 backdrop-blur-sm shrink-0 ${isMobile ? 'px-4 py-1.5' : 'px-6 py-4 gap-3'}`}>
-        {/* Esquina Inferior Izquierda: Créditos sutiles */}
-        <div className="text-[8px] sm:text-[9px] text-neutral-500 font-pixel tracking-wider">
-          superN v0.1 • {isMobile ? 'MODO TÁCTIL PSP (1 JUGADOR)' : 'DESIGN, CODE & SFX • RETRO NOIR'}
+      {/* Pie sobrio sin ruido ni blur */}
+      <footer
+        className={`relative z-20 w-full flex items-center justify-between border-t-2 border-[#2f3640] bg-[#0d0f12] shrink-0 ${
+          isMobile ? 'px-3 py-1.5' : 'px-6 py-3'
+        }`}
+      >
+        <div className="text-[7px] sm:text-[8px] text-[#9ca3af] tracking-wider uppercase">
+          {isMobile ? 'MODO TÁCTIL · 1 JUGADOR' : 'ARCADE INDUSTRIAL · SELECCIÓN DE MODO'}
         </div>
 
-        {/* Parte Inferior Derecha: 3 Indicadores visuales pixelados (solo escritorio) */}
         {!isMobile && (
-          <div className="flex items-center gap-3 sm:gap-5 text-[9px] font-pixel tracking-wider">
-          {/* NAVEGAR */}
-          <div className="flex items-center gap-1.5">
-            <span className="border border-yellow-400 bg-black text-yellow-300 px-1.5 py-0.5 font-bold shadow-[0_0_4px_rgba(250,204,21,0.4)]">
-              FLECHAS
+          <div className="flex items-center gap-4 text-[8px] text-[#9ca3af] tracking-wider uppercase">
+            <span>
+              <strong className="text-[#fbbf24]">FLECHAS</strong> NAVEGAR
             </span>
-            <span className="text-neutral-400 uppercase">NAVEGAR</span>
-          </div>
-
-          {/* ACEPTAR */}
-          <div className="flex items-center gap-1.5">
-            <span className="border border-yellow-400 bg-black text-yellow-300 px-1.5 py-0.5 font-bold shadow-[0_0_4px_rgba(250,204,21,0.4)]">
-              ESPACIO
+            <span>·</span>
+            <span>
+              <strong className="text-[#fbbf24]">ESPACIO</strong> ACEPTAR
             </span>
-            <span className="text-neutral-400 uppercase">ACEPTAR</span>
-          </div>
-
-          {/* VOLVER */}
-          <div className="flex items-center gap-1.5">
-            <span className="border border-yellow-400 bg-black text-yellow-300 px-1.5 py-0.5 font-bold shadow-[0_0_4px_rgba(250,204,21,0.4)]">
-              ESC
+            <span>·</span>
+            <span>
+              <strong className="text-[#fbbf24]">ESC</strong> VOLVER
             </span>
-            <span className="text-neutral-400 uppercase">VOLVER</span>
           </div>
-        </div>
         )}
       </footer>
 
-      {/* ─────────────────────────────────────────────────────────────
-          MODAL RETRO: TUTORIAL Y CONTROLES
-          ───────────────────────────────────────────────────────────── */}
+      {/* Modal unificado Superfighters: Tutorial y Configuración */}
       {activeModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/85 backdrop-blur-md animate-landing-enter">
-          <div className="relative w-full max-w-lg max-h-[90dvh] overflow-y-auto bg-neutral-950 border-2 border-white p-3.5 sm:p-5 shadow-[0_0_30px_rgba(0,0,0,0.9)] font-pixel text-left">
-            {/* Cabecera del modal */}
-            <div className="flex items-center justify-between border-b-2 border-white/20 pb-3 mb-4">
-              <div className="flex items-center gap-2">
-                <span className="text-yellow-400">►</span>
-                <span className="text-xs sm:text-sm font-black tracking-widest text-white uppercase">
-                  {activeModal === 'tutorial' ? 'TUTORIAL Y GUÍA DE COMBATE' : 'CONFIGURACIÓN Y TECLAS'}
-                </span>
-              </div>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/85">
+          <div className="relative w-full max-w-lg max-h-[92dvh] overflow-y-auto bg-[#161a20] border-2 border-[#e5e7eb] p-3.5 sm:p-5 shadow-[4px_4px_0_#000] font-pixel text-left">
+            <div className="flex items-center justify-between border-b-2 border-[#2f3640] pb-2.5 mb-3.5">
+              <span className="text-[10px] sm:text-xs font-black tracking-widest text-[#fbbf24] uppercase">
+                {activeModal === 'tutorial' ? 'GUÍA DE COMBATE' : 'CONFIGURACIÓN Y TECLAS'}
+              </span>
               <button
+                type="button"
                 onClick={() => {
                   sounds.playPickup();
                   setActiveModal(null);
                 }}
-                className="text-neutral-400 hover:text-white p-1 cursor-pointer"
+                className="p-1.5 bg-[#0d0f12] border-2 border-[#2f3640] hover:border-[#e5e7eb] text-[#e5e7eb] active:translate-y-[2px] cursor-pointer"
+                aria-label="Cerrar modal"
               >
-                <X className="w-4 h-4" />
+                <X className="w-3.5 h-3.5" />
               </button>
             </div>
 
-            {/* Contenido según modal */}
             {activeModal === 'tutorial' ? (
-              <div className="space-y-4 text-[9px] sm:text-[10px] text-neutral-300 leading-relaxed font-mono-code uppercase">
-                <div>
-                  <strong className="text-cyan-400 font-pixel block mb-1">
-                    1. MOVIMIENTO BÁSICO:
+              <div className="space-y-2.5 text-[9px] sm:text-[10px] text-[#d1d5db] leading-relaxed font-mono-code uppercase">
+                <div className="bg-[#0d0f12] border-2 border-[#2f3640] p-2.5">
+                  <strong className="text-[#fbbf24] font-pixel text-[8px] block mb-1">
+                    1. MOVIMIENTO BÁSICO
                   </strong>
                   <span>WASD o FLECHAS para moverte y saltar. Shift o Q para correr.</span>
                 </div>
 
-                <div>
-                  <strong className="text-yellow-300 font-pixel block mb-1">
-                    2. RODAR TÁCTICO (INVULNERABLE):
+                <div className="bg-[#0d0f12] border-2 border-[#2f3640] p-2.5">
+                  <strong className="text-[#fbbf24] font-pixel text-[8px] block mb-1">
+                    2. RODAR TÁCTICO (EVASIÓN)
                   </strong>
-                  <span className="text-neutral-200">{CONTROLS_TEXT.ROLL_HINT}</span>
+                  <span>{CONTROLS_TEXT.ROLL_HINT}</span>
                 </div>
 
-                <div>
-                  <strong className="text-red-400 font-pixel block mb-1">
-                    3. ACCIONES DE COMBATE:
+                <div className="bg-[#0d0f12] border-2 border-[#2f3640] p-2.5">
+                  <strong className="text-[#fbbf24] font-pixel text-[8px] block mb-1">
+                    3. COMBATE Y ARMAS
                   </strong>
-                  <span>N = Melee (Golpe cuerpo a cuerpo) · M = Disparo · Coma (,) = Granada</span>
-                </div>
-
-                <div>
-                  <strong className="text-emerald-400 font-pixel block mb-1">
-                    4. ARMAS Y SUMINISTROS:
-                  </strong>
-                  <span>Pasa sobre un arma para recogerla. Teclas 1, 2, 3, 4 para cambiar de ranura.</span>
+                  <span>N = Golpe cuerpo a cuerpo · M = Disparo · Coma (,) = Granada · E = Recoger · 1-4 = Ranuras.</span>
                 </div>
               </div>
             ) : (
-              <div className="space-y-4 text-[9px] sm:text-[10px] text-neutral-300 font-mono-code uppercase">
-                <div className="border border-white/20 p-2.5 bg-black">
-                  <strong className="text-cyan-400 font-pixel block mb-1">1 JUGADOR:</strong>
+              <div className="space-y-2.5 text-[9px] sm:text-[10px] text-[#d1d5db] font-mono-code uppercase">
+                <div className="bg-[#0d0f12] border-2 border-[#2f3640] p-2.5">
+                  <strong className="text-[#fbbf24] font-pixel text-[8px] block mb-1">1 JUGADOR</strong>
                   <span>{CONTROLS_TEXT.SOLO_FULL}</span>
                 </div>
 
-                <div className="border border-white/20 p-2.5 bg-black">
-                  <strong className="text-amber-400 font-pixel block mb-1">2 JUGADORES (J1):</strong>
+                <div className="bg-[#0d0f12] border-2 border-[#2f3640] p-2.5">
+                  <strong className="text-[#e5e7eb] font-pixel text-[8px] block mb-1">2 JUGADORES (J1)</strong>
                   <span>{CONTROLS_TEXT.P1_1V1_FULL}</span>
                 </div>
 
-                <div className="border border-white/20 p-2.5 bg-black">
-                  <strong className="text-emerald-400 font-pixel block mb-1">2 JUGADORES (J2):</strong>
+                <div className="bg-[#0d0f12] border-2 border-[#2f3640] p-2.5">
+                  <strong className="text-[#e5e7eb] font-pixel text-[8px] block mb-1">2 JUGADORES (J2)</strong>
                   <span>{CONTROLS_TEXT.P2_1V1_FULL}</span>
                 </div>
 
-                <div className="flex items-center justify-between pt-1">
-                  <span>EFECTOS DE SONIDO (SFX):</span>
+                <div className="flex items-center justify-between bg-[#0d0f12] border-2 border-[#2f3640] p-2.5">
+                  <span className="font-pixel text-[8px] text-[#e5e7eb]">EFECTOS DE SONIDO</span>
                   <button
+                    type="button"
                     onClick={toggleSound}
-                    className="px-2 py-1 bg-neutral-900 border border-white text-yellow-300 cursor-pointer"
+                    className={`px-3 py-1.5 border-2 font-pixel text-[8px] active:translate-y-[2px] cursor-pointer shadow-[3px_3px_0_#000] ${
+                      muted
+                        ? 'bg-[#dc2626] border-[#e5e7eb] text-white'
+                        : 'bg-[#f59e0b] border-[#e5e7eb] text-[#0d0f12] font-bold'
+                    }`}
                   >
-                    {muted ? 'MUTED [ OFF ]' : 'ACTIVE [ ON ]'}
+                    {muted ? 'SILENCIADO' : 'ACTIVO'}
                   </button>
                 </div>
               </div>
             )}
 
-            {/* Pie del modal */}
-            <div className="mt-5 pt-3 border-t border-white/20 flex justify-end">
+            <div className="mt-4 pt-3 border-t-2 border-[#2f3640] flex justify-end">
               <button
+                type="button"
                 onClick={() => {
                   sounds.playPickup();
                   setActiveModal(null);
                 }}
-                className="px-4 py-1.5 bg-black border border-white text-yellow-300 hover:bg-white hover:text-black transition text-[9px] cursor-pointer"
+                className="px-4 py-2 bg-[#f59e0b] hover:bg-[#fbbf24] border-2 border-[#e5e7eb] text-[#0d0f12] font-bold active:translate-y-[2px] shadow-[3px_3px_0_#000] text-[9px] cursor-pointer"
               >
-                [ SPACE / ESC ] CERRAR
+                CERRAR (ESC)
               </button>
             </div>
           </div>

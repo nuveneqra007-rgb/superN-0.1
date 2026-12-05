@@ -272,10 +272,10 @@ export const MobilePSPControls: React.FC<MobilePSPControlsProps> = ({
     },
   });
 
-  // Clases minimalistas monocromas y más translúcidas en reposo para despejar la visión en esquinas
+  // Clases minimalistas monocromas y transparentes sin backdrop-blur costoso en GPU móvil
   const minimalBtnBase =
-    'rounded-full border backdrop-blur-[1px] flex flex-col items-center justify-center transition-all duration-100 touch-none select-none';
-  const minimalIdle = 'bg-black/14 border-white/20 text-white/65 opacity-70 active:scale-95';
+    'rounded-full border flex flex-col items-center justify-center transition-all duration-100 touch-none select-none';
+  const minimalIdle = 'bg-black/25 border-white/22 text-white/70 opacity-75 active:scale-95';
   const minimalActive = 'bg-white/26 border-white/90 text-white opacity-100 scale-92';
 
   // ── Left Movement Cluster (Stick + Roll) ──
@@ -321,12 +321,12 @@ export const MobilePSPControls: React.FC<MobilePSPControlsProps> = ({
           if (stickPointerIdRef.current !== e.pointerId) return;
           resetMoveStick();
         }}
-        className={`relative w-28 h-28 rounded-full backdrop-blur-[1px] border flex items-center justify-center touch-none pointer-events-auto select-none transition-all duration-100 ${
+        className={`relative w-28 h-28 rounded-full border flex items-center justify-center touch-none pointer-events-auto select-none transition-all duration-100 ${
           isSprinting
-            ? 'bg-black/22 border-white/75 opacity-100'
+            ? 'bg-black/30 border-white/75 opacity-100'
             : knobPos.x !== 0 || knobPos.y !== 0
-            ? 'bg-black/18 border-white/45 opacity-95'
-            : 'bg-black/12 border-white/18 opacity-65'
+            ? 'bg-black/25 border-white/45 opacity-95'
+            : 'bg-black/22 border-white/20 opacity-70'
         }`}
       >
         {/* Indicadores sutiles monocromos (Izq, Der, Abajo — sin arriba) */}
@@ -385,12 +385,12 @@ export const MobilePSPControls: React.FC<MobilePSPControlsProps> = ({
         if (aimPointerIdRef.current !== e.pointerId) return;
         releaseAimStick();
       }}
-      className={`relative w-[76px] h-[76px] rounded-full backdrop-blur-[1px] border flex items-center justify-center touch-none pointer-events-auto select-none transition-all duration-100 ${
+      className={`relative w-[76px] h-[76px] rounded-full border flex items-center justify-center touch-none pointer-events-auto select-none transition-all duration-100 ${
         isAimDragging
-          ? 'bg-black/32 border-white/90 opacity-100 scale-105'
+          ? 'bg-black/35 border-white/90 opacity-100 scale-105'
           : isAimHolding
-          ? 'bg-white/24 border-white/85 opacity-100 scale-95'
-          : 'bg-black/14 border-white/25 opacity-70'
+          ? 'bg-white/25 border-white/85 opacity-100 scale-95'
+          : 'bg-black/25 border-white/25 opacity-75'
       }`}
     >
       {/* Aro exterior sutil visible solo mientras arrastras para apuntar */}

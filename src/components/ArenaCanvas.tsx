@@ -32,6 +32,8 @@ import {
   resolveNinjaFirearmArmFrame,
 } from '../game/fighter/layeredRenderer';
 import {
+  MAX_SHELL_CASINGS,
+  MOBILE_MAX_SHELL_CASINGS,
   renderShellCasings,
   ShellCasing,
   spawnShellCasing,
@@ -730,6 +732,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     h: ARENA_HEIGHT,
   });
 
+  // Caché offscreen del escenario estático (cielo, gradientes, tuberías, luces, props y plataformas fijas)
+  const staticBgCacheRef = useRef<{ canvas: HTMLCanvasElement | null; key: string }>({
+    canvas: null,
+    key: '',
+  });
+  const lastHudSigRef = useRef<string>('');
+  const p1NearRackRef = useRef<boolean>(false);
+
   const cameraStateRef = useRef<{ camX: number; camY: number; zoom: number }>({
     camX: ARENA_WIDTH / 2,
     camY: ARENA_HEIGHT / 2,
@@ -1247,6 +1257,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       y: ejectPt.y,
       facingRight,
       weaponType: shooter.equippedWeapon,
+      maxCasings: isMobileRef.current ? MOBILE_MAX_SHELL_CASINGS : MAX_SHELL_CASINGS,
     });
 
     const res = fireWeaponProjectiles({
@@ -4673,7 +4684,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         s.p1Grenades.ammo[GrenadeType.Molotov] = 99;
 
         const distToRack = Math.hypot(p1.x - 140, p1.y - 470);
-        setP1NearWeaponRack(distToRack < 90);
+        const nearRack = distToRack < 90;
+        if (nearRack !== p1NearRackRef.current) {
+          p1NearRackRef.current = nearRack;
+          setP1NearWeaponRack(nearRack);
+        }
 
         // Respawn instantáneo de P1 si cae o pierde vida
         if (p1.health <= 0 || p1.y > 530) {
@@ -12478,21 +12493,39 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         s.flashbangFlash = Math.max(0, s.flashbangFlash - 0.035);
       }
 
-      // Partículas
-      for (let i = s.particles.length - 1; i >= 0; i--) {
-        const pt = s.particles[i];
+      // Partículas: actualización y compactación O(1) swap-and-pop + tope estricto móvil/PC
+      const maxParticles = isMobileRef.current ? 90 : 180;
+      const particles = s.particles;
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
         pt.x += pt.vx * (1 / 60);
         pt.y += pt.vy * (1 / 60);
         pt.life--;
-        if (pt.life <= 0) s.particles.splice(i, 1);
+        if (pt.life <= 0) {
+          const lastIdx = particles.length - 1;
+          if (i !== lastIdx) {
+            particles[i] = particles[lastIdx];
+          }
+          particles.pop();
+        }
+      }
+      if (particles.length > maxParticles) {
+        particles.length = maxParticles;
       }
 
-      // Textos flotantes
-      for (let i = s.floatingTexts.length - 1; i >= 0; i--) {
-        const ft = s.floatingTexts[i];
+      // Textos flotantes: compactación O(1)
+      const fTexts = s.floatingTexts;
+      for (let i = fTexts.length - 1; i >= 0; i--) {
+        const ft = fTexts[i];
         ft.y -= 0.6;
         ft.life--;
-        if (ft.life <= 0) s.floatingTexts.splice(i, 1);
+        if (ft.life <= 0) {
+          const lastIdx = fTexts.length - 1;
+          if (i !== lastIdx) {
+            fTexts[i] = fTexts[lastIdx];
+          }
+          fTexts.pop();
+        }
       }
 
       // Shake decay
@@ -12507,51 +12540,84 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
       metricsRef.current.tickKillfeed();
 
-      // Sincronizar HUD cada 3 frames
-      if (s.worldTick % 3 === 0) {
-        const currentP1Faction = s.p1Faction || p1.faction || playerFaction || BotFaction.Ninja;
-        const p1Portrait = getPlayerFactionPortrait(currentP1Faction);
-        const p1Color = getPlayerFactionColor(currentP1Faction);
-        const fightersData: FighterBarData[] = [
-          buildFighterBarData(p1, p1Color, p1Portrait, s.p1Score, s.p1Grenades),
-          ...s.bots.map((b) =>
-            buildFighterBarData(
-              b.state,
-              b.color,
-              getBotArchetype(b.faction)?.spriteUrl || b.sprite?.src,
-              b.score,
-              b.grenades
-            )
-          ),
-        ];
+      // Sincronizar HUD como máximo a 12 Hz (cada 5 ticks) y solo si algún valor visible cambió
+      if (s.worldTick % 5 === 0) {
+        const p1StaminaInt = Math.round(p1.stamina);
+        const p1GrenCount = s.p1Grenades.ammo[s.p1Grenades.activeType] || 0;
+        const p1GrenTotal = getTotalGrenades(s.p1Grenades);
+        const b0 = s.bots[0];
+        const bot0Health = b0?.state.health ?? 0;
+        const bot0MaxHealth = b0?.state.maxHealth ?? 100;
+        const bot0Weapon = b0?.state.equippedWeapon ?? WeaponType.Fists;
+        const bot0Ammo = b0?.state.ammo ?? 0;
+        const bot0GrenType = b0?.grenades.activeType ?? GrenadeType.Frag;
+        const bot0GrenCount = b0?.grenades ? (b0.grenades.ammo[b0.grenades.activeType] || 0) : 0;
+        const p1Streak = metricsRef.current.getFighterStreak(p1.id);
+        const p1RoundDmg = metricsRef.current.getFighterDamage(p1.id);
+        const killfeedList = metricsRef.current.getKillfeed();
+        const lastKfId = killfeedList.length > 0 ? killfeedList[killfeedList.length - 1].id : 0;
 
-        setHudState((prev) => ({
-          ...prev,
-          p1Health: p1.health,
-          p1MaxHealth: p1.maxHealth,
-          p1Stamina: p1.stamina,
-          p1Weapon: p1.equippedWeapon,
-          p1Ammo: p1.ammo,
-          p1MaxAmmo: getWeapon(p1.equippedWeapon)?.magSize ?? -1,
-          p1GrenadeType: s.p1Grenades.activeType,
-          p1GrenadeCount: s.p1Grenades.ammo[s.p1Grenades.activeType] || 0,
-          p1GrenadeTotal: getTotalGrenades(s.p1Grenades),
-          p1GrenadeMax: GRENADE_MAX_CAPACITY,
-          botHealth: s.bots[0]?.state.health ?? 0,
-          botMaxHealth: s.bots[0]?.state.maxHealth ?? 100,
-          botWeapon: s.bots[0]?.state.equippedWeapon ?? WeaponType.Fists,
-          botAmmo: s.bots[0]?.state.ammo ?? 0,
-          botGrenadeType: s.bots[0]?.grenades.activeType ?? GrenadeType.Frag,
-          botGrenadeCount: s.bots[0]?.grenades ? (s.bots[0].grenades.ammo[s.bots[0].grenades.activeType] || 0) : 0,
-          round: s.round,
-          p1Score: s.p1Score,
-          botScore: s.botScore,
-          announcement: s.announcement,
-          fighters: fightersData,
-          playerStreak: metricsRef.current.getFighterStreak(p1.id),
-          playerRoundDamage: metricsRef.current.getFighterDamage(p1.id),
-          killfeed: metricsRef.current.getKillfeed(),
-        }));
+        let botsSig = '';
+        for (let bi = 0; bi < s.bots.length; bi++) {
+          const b = s.bots[bi];
+          const bs = b.state;
+          const bInv = bs.inventory;
+          const bGren = b.grenades ? (b.grenades.ammo[b.grenades.activeType] || 0) : 0;
+          botsSig += `|${Math.round(bs.health)},${Math.round(bs.stamina)},${bs.isAlive ? 1 : 0},${bs.equippedWeapon},${bs.ammo},${bInv?.activeSlot ?? ''},${bInv?.melee ?? ''},${bInv?.handgun?.type ?? ''}:${bInv?.handgun?.ammo ?? 0},${bInv?.primary?.type ?? ''}:${bInv?.primary?.ammo ?? 0},${b.grenades?.activeType ?? ''}:${bGren},${b.score}`;
+        }
+
+        const p1Inv = p1.inventory;
+        const p1InvSig = p1Inv
+          ? `${p1Inv.activeSlot},${p1Inv.melee},${p1Inv.handgun?.type ?? ''}:${p1Inv.handgun?.ammo ?? 0},${p1Inv.primary?.type ?? ''}:${p1Inv.primary?.ammo ?? 0}`
+          : '';
+        const hudSig = `${Math.round(p1.health)}|${p1.maxHealth}|${p1StaminaInt}|${p1.isAlive ? 1 : 0}|${p1.equippedWeapon}|${p1.ammo}|${p1InvSig}|${s.p1Grenades.activeType}|${p1GrenCount}|${p1GrenTotal}|${s.round}|${s.p1Score}|${s.botScore}|${s.announcement}|${p1Streak}|${p1RoundDmg}|${killfeedList.length}:${lastKfId}${botsSig}`;
+
+        if (hudSig !== lastHudSigRef.current) {
+          lastHudSigRef.current = hudSig;
+          const currentP1Faction = s.p1Faction || p1.faction || playerFaction || BotFaction.Ninja;
+          const p1Portrait = getPlayerFactionPortrait(currentP1Faction);
+          const p1Color = getPlayerFactionColor(currentP1Faction);
+          const fightersData: FighterBarData[] = [
+            buildFighterBarData(p1, p1Color, p1Portrait, s.p1Score, s.p1Grenades),
+            ...s.bots.map((b) =>
+              buildFighterBarData(
+                b.state,
+                b.color,
+                getBotArchetype(b.faction)?.spriteUrl || b.sprite?.src,
+                b.score,
+                b.grenades
+              )
+            ),
+          ];
+
+          setHudState((prev) => ({
+            ...prev,
+            p1Health: p1.health,
+            p1MaxHealth: p1.maxHealth,
+            p1Stamina: p1.stamina,
+            p1Weapon: p1.equippedWeapon,
+            p1Ammo: p1.ammo,
+            p1MaxAmmo: getWeapon(p1.equippedWeapon)?.magSize ?? -1,
+            p1GrenadeType: s.p1Grenades.activeType,
+            p1GrenadeCount: p1GrenCount,
+            p1GrenadeTotal: p1GrenTotal,
+            p1GrenadeMax: GRENADE_MAX_CAPACITY,
+            botHealth: bot0Health,
+            botMaxHealth: bot0MaxHealth,
+            botWeapon: bot0Weapon,
+            botAmmo: bot0Ammo,
+            botGrenadeType: bot0GrenType,
+            botGrenadeCount: bot0GrenCount,
+            round: s.round,
+            p1Score: s.p1Score,
+            botScore: s.botScore,
+            announcement: s.announcement,
+            fighters: fightersData,
+            playerStreak: p1Streak,
+            playerRoundDamage: p1RoundDmg,
+            killfeed: killfeedList,
+          }));
+        }
       }
 
 
@@ -12648,481 +12714,470 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
       const worldCfg = s.worldConfig;
 
-      // 1. CIELO Y PARALLAX POR MUNDO
-      if (worldCfg.id === 'desert') {
-        // Cielo degradado azul claro a cálido
-        const skyGrad = ctx.createLinearGradient(0, 0, 0, ARENA_HEIGHT);
-        skyGrad.addColorStop(0, '#38bdf8');
-        skyGrad.addColorStop(0.55, '#93c5fd');
-        skyGrad.addColorStop(1, '#fef08a');
-        ctx.fillStyle = skyGrad;
-        ctx.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
-
-        // Sol brillante en el desierto
-        ctx.fillStyle = 'rgba(254, 240, 138, 0.4)';
-        ctx.beginPath();
-        ctx.arc(820, 110, 48, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#fffbeb';
-        ctx.beginPath();
-        ctx.arc(820, 110, 24, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Parallax 1: Montañas distantes
-        ctx.fillStyle = '#9a7b56';
-        ctx.beginPath();
-        ctx.moveTo(0, 360);
-        ctx.lineTo(80, 260);
-        ctx.lineTo(190, 350);
-        ctx.lineTo(310, 240);
-        ctx.lineTo(460, 370);
-        ctx.lineTo(600, 250);
-        ctx.lineTo(750, 360);
-        ctx.lineTo(870, 270);
-        ctx.lineTo(960, 350);
-        ctx.lineTo(960, ARENA_HEIGHT);
-        ctx.lineTo(0, ARENA_HEIGHT);
-        ctx.closePath();
-        ctx.fill();
-
-        // Parallax 2: Pirámides y crestas arenosas
-        ctx.fillStyle = '#c28847';
-        ctx.beginPath();
-        ctx.moveTo(140, 390);
-        ctx.lineTo(260, 280);
-        ctx.lineTo(380, 390);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.beginPath();
-        ctx.moveTo(640, 390);
-        ctx.lineTo(750, 300);
-        ctx.lineTo(860, 390);
-        ctx.closePath();
-        ctx.fill();
-
-        // Parallax 3: Dunas anaranjadas
-        ctx.fillStyle = '#e09848';
-        ctx.beginPath();
-        ctx.moveTo(0, 410);
-        ctx.bezierCurveTo(200, 360, 400, 430, 600, 380);
-        ctx.bezierCurveTo(750, 350, 880, 420, 960, 390);
-        ctx.lineTo(960, ARENA_HEIGHT);
-        ctx.lineTo(0, ARENA_HEIGHT);
-        ctx.closePath();
-        ctx.fill();
-      } else if (worldCfg.id === 'industrial') {
-        // Cielo gris azulado
-        const skyGrad = ctx.createLinearGradient(0, 0, 0, ARENA_HEIGHT);
-        skyGrad.addColorStop(0, '#0f172a');
-        skyGrad.addColorStop(0.65, '#1e293b');
-        skyGrad.addColorStop(1, '#334155');
-        ctx.fillStyle = skyGrad;
-        ctx.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
-
-        // Siluetas de fábricas y chimeneas
-        ctx.fillStyle = '#131b28';
-        ctx.fillRect(40, 160, 120, 300);
-        ctx.fillRect(200, 120, 160, 340);
-        ctx.fillRect(480, 180, 140, 280);
-        ctx.fillRect(720, 140, 180, 320);
-
-        // Chimeneas rojiblancas
-        const drawChimney = (cx: number, cy: number, w: number, h: number) => {
-          ctx.fillStyle = '#cbd5e1';
-          ctx.fillRect(cx, cy, w, h);
-          ctx.fillStyle = '#dc2626';
-          for (let y = cy + 10; y < cy + h; y += 30) {
-            ctx.fillRect(cx, y, w, 15);
-          }
-          // Humo sutil
-          ctx.fillStyle = 'rgba(148, 163, 184, 0.2)';
-          ctx.beginPath();
-          ctx.arc(cx + w / 2, cy - 10, 12, 0, Math.PI * 2);
-          ctx.fill();
-        };
-        drawChimney(840, 50, 26, 120);
-        drawChimney(905, 30, 22, 140);
-
-        // Estructuras y vigas metálicas en X
-        ctx.strokeStyle = '#1e293b';
-        ctx.lineWidth = 2;
-        for (let x = 80; x < ARENA_WIDTH; x += 160) {
-          ctx.strokeRect(x, 80, 120, 120);
-          ctx.beginPath();
-          ctx.moveTo(x, 80);
-          ctx.lineTo(x + 120, 200);
-          ctx.moveTo(x + 120, 80);
-          ctx.lineTo(x, 200);
-          ctx.stroke();
+      // 1-3. CACHÉ OFFSCREEN DE ESCENARIO ESTÁTICO (cielo, gradientes, tuberías, luces, props y plataformas fijas)
+      const bgImgReady = Boolean(s.bgImage && s.bgImage.complete && s.bgImage.naturalWidth > 0);
+      const bgCacheKey = `${worldCfg.id}|${bgImgReady ? s.bgImage!.src : 'proc'}|${s.platforms.length}|${worldCfg.props.length}`;
+      if (!staticBgCacheRef.current.canvas || staticBgCacheRef.current.key !== bgCacheKey) {
+        const offscreen = staticBgCacheRef.current.canvas ?? document.createElement('canvas');
+        if (offscreen.width !== ARENA_WIDTH || offscreen.height !== ARENA_HEIGHT) {
+          offscreen.width = ARENA_WIDTH;
+          offscreen.height = ARENA_HEIGHT;
         }
-      } else if (s.bgImage && s.bgImage.complete && s.bgImage.naturalWidth > 0) {
-        // Fondo oficial del escenario en alta fidelidad pixel art (Puerto Maldito, Fundición, Metro Neón, Lab Tóxico, Foso БОЙ, Azotea Hotel)
-        ctx.drawImage(s.bgImage, 0, 0, ARENA_WIDTH, ARENA_HEIGHT);
-      } else {
-        // Warehouse: Almacén industrial oscuro con figuras geométricas y sistema de tuberías estilo Superfighters
-        const bgGrad = ctx.createLinearGradient(0, 0, 0, ARENA_HEIGHT);
-        bgGrad.addColorStop(0, '#060911');
-        bgGrad.addColorStop(0.65, '#0c121e');
-        bgGrad.addColorStop(1, '#111927');
-        ctx.fillStyle = bgGrad;
-        ctx.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
+        const bctx = offscreen.getContext('2d');
+        if (bctx) {
+          bctx.setTransform(1, 0, 0, 1, 0, 0);
+          bctx.clearRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
+          bctx.imageSmoothingEnabled = false;
 
-        // Rejilla técnica de fondo estilo blueprint industrial
-        ctx.strokeStyle = 'rgba(30, 41, 59, 0.35)';
-        ctx.lineWidth = 1;
-        for (let x = 0; x < ARENA_WIDTH; x += 32) {
-          ctx.beginPath();
-          ctx.moveTo(x, 0);
-          ctx.lineTo(x, ARENA_HEIGHT);
-          ctx.stroke();
-        }
-        for (let y = 0; y < ARENA_HEIGHT; y += 32) {
-          ctx.beginPath();
-          ctx.moveTo(0, y);
-          ctx.lineTo(ARENA_WIDTH, y);
-          ctx.stroke();
-        }
+          // 1. CIELO Y PARALLAX POR MUNDO
+          if (worldCfg.id === 'desert') {
+            const skyGrad = bctx.createLinearGradient(0, 0, 0, ARENA_HEIGHT);
+            skyGrad.addColorStop(0, '#38bdf8');
+            skyGrad.addColorStop(0.55, '#93c5fd');
+            skyGrad.addColorStop(1, '#fef08a');
+            bctx.fillStyle = skyGrad;
+            bctx.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
 
-        // Estructuras de vigas metálicas en cruz (X-braces estilo Superfighters)
-        ctx.strokeStyle = 'rgba(51, 65, 85, 0.35)';
-        ctx.lineWidth = 2;
-        for (let bx = 30; bx < ARENA_WIDTH; bx += 150) {
-          ctx.strokeRect(bx, 60, 120, 80);
-          ctx.beginPath();
-          ctx.moveTo(bx, 60);
-          ctx.lineTo(bx + 120, 140);
-          ctx.moveTo(bx + 120, 60);
-          ctx.lineTo(bx, 140);
-          ctx.stroke();
-        }
+            bctx.fillStyle = 'rgba(254, 240, 138, 0.4)';
+            bctx.beginPath();
+            bctx.arc(820, 110, 48, 0, Math.PI * 2);
+            bctx.fill();
+            bctx.fillStyle = '#fffbeb';
+            bctx.beginPath();
+            bctx.arc(820, 110, 24, 0, Math.PI * 2);
+            bctx.fill();
 
-        // Función de tubería geométrica con sombreado cilíndrico metálico
-        const drawSuperPipe = (px: number, py: number, pw: number, ph: number, isVert: boolean) => {
-          ctx.save();
-          const pGrad = isVert
-            ? ctx.createLinearGradient(px, py, px + pw, py)
-            : ctx.createLinearGradient(px, py, px, py + ph);
-          pGrad.addColorStop(0, '#0f172a');
-          pGrad.addColorStop(0.25, '#334155');
-          pGrad.addColorStop(0.5, '#64748b');
-          pGrad.addColorStop(0.75, '#334155');
-          pGrad.addColorStop(1, '#090d16');
-          ctx.fillStyle = pGrad;
-          ctx.fillRect(px, py, pw, ph);
+            bctx.fillStyle = '#9a7b56';
+            bctx.beginPath();
+            bctx.moveTo(0, 360);
+            bctx.lineTo(80, 260);
+            bctx.lineTo(190, 350);
+            bctx.lineTo(310, 240);
+            bctx.lineTo(460, 370);
+            bctx.lineTo(600, 250);
+            bctx.lineTo(750, 360);
+            bctx.lineTo(870, 270);
+            bctx.lineTo(960, 350);
+            bctx.lineTo(960, ARENA_HEIGHT);
+            bctx.lineTo(0, ARENA_HEIGHT);
+            bctx.closePath();
+            bctx.fill();
 
-          ctx.strokeStyle = '#020617';
-          ctx.lineWidth = 1.5;
-          ctx.strokeRect(px, py, pw, ph);
+            bctx.fillStyle = '#c28847';
+            bctx.beginPath();
+            bctx.moveTo(140, 390);
+            bctx.lineTo(260, 280);
+            bctx.lineTo(380, 390);
+            bctx.closePath();
+            bctx.fill();
 
-          // Anillos de acople con remaches
-          if (isVert) {
-            for (let ry = py + 30; ry < py + ph - 10; ry += 70) {
-              ctx.fillStyle = '#475569';
-              ctx.fillRect(px - 3, ry, pw + 6, 8);
-              ctx.strokeRect(px - 3, ry, pw + 6, 8);
-              ctx.fillStyle = '#94a3b8';
-              ctx.fillRect(px, ry + 2, 3, 3);
-              ctx.fillRect(px + pw - 3, ry + 2, 3, 3);
+            bctx.beginPath();
+            bctx.moveTo(640, 390);
+            bctx.lineTo(750, 300);
+            bctx.lineTo(860, 390);
+            bctx.closePath();
+            bctx.fill();
+
+            bctx.fillStyle = '#e09848';
+            bctx.beginPath();
+            bctx.moveTo(0, 410);
+            bctx.bezierCurveTo(200, 360, 400, 430, 600, 380);
+            bctx.bezierCurveTo(750, 350, 880, 420, 960, 390);
+            bctx.lineTo(960, ARENA_HEIGHT);
+            bctx.lineTo(0, ARENA_HEIGHT);
+            bctx.closePath();
+            bctx.fill();
+          } else if (worldCfg.id === 'industrial') {
+            const skyGrad = bctx.createLinearGradient(0, 0, 0, ARENA_HEIGHT);
+            skyGrad.addColorStop(0, '#0f172a');
+            skyGrad.addColorStop(0.65, '#1e293b');
+            skyGrad.addColorStop(1, '#334155');
+            bctx.fillStyle = skyGrad;
+            bctx.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
+
+            bctx.fillStyle = '#131b28';
+            bctx.fillRect(40, 160, 120, 300);
+            bctx.fillRect(200, 120, 160, 340);
+            bctx.fillRect(480, 180, 140, 280);
+            bctx.fillRect(720, 140, 180, 320);
+
+            const drawChimney = (cx: number, cy: number, w: number, h: number) => {
+              bctx.fillStyle = '#cbd5e1';
+              bctx.fillRect(cx, cy, w, h);
+              bctx.fillStyle = '#dc2626';
+              for (let y = cy + 10; y < cy + h; y += 30) {
+                bctx.fillRect(cx, y, w, 15);
+              }
+              bctx.fillStyle = 'rgba(148, 163, 184, 0.2)';
+              bctx.beginPath();
+              bctx.arc(cx + w / 2, cy - 10, 12, 0, Math.PI * 2);
+              bctx.fill();
+            };
+            drawChimney(840, 50, 26, 120);
+            drawChimney(905, 30, 22, 140);
+
+            bctx.strokeStyle = '#1e293b';
+            bctx.lineWidth = 2;
+            for (let x = 80; x < ARENA_WIDTH; x += 160) {
+              bctx.strokeRect(x, 80, 120, 120);
+              bctx.beginPath();
+              bctx.moveTo(x, 80);
+              bctx.lineTo(x + 120, 200);
+              bctx.moveTo(x + 120, 80);
+              bctx.lineTo(x, 200);
+              bctx.stroke();
             }
+          } else if (bgImgReady && s.bgImage) {
+            bctx.drawImage(s.bgImage, 0, 0, ARENA_WIDTH, ARENA_HEIGHT);
           } else {
-            for (let rx = px + 40; rx < px + pw - 10; rx += 100) {
-              ctx.fillStyle = '#475569';
-              ctx.fillRect(rx, py - 3, 10, ph + 6);
-              ctx.strokeRect(rx, py - 3, 10, ph + 6);
-              ctx.fillStyle = '#94a3b8';
-              ctx.fillRect(rx + 3, py, 3, 3);
-              ctx.fillRect(rx + 3, py + ph - 3, 3, 3);
+            const bgGrad = bctx.createLinearGradient(0, 0, 0, ARENA_HEIGHT);
+            bgGrad.addColorStop(0, '#060911');
+            bgGrad.addColorStop(0.65, '#0c121e');
+            bgGrad.addColorStop(1, '#111927');
+            bctx.fillStyle = bgGrad;
+            bctx.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
+
+            bctx.strokeStyle = 'rgba(30, 41, 59, 0.35)';
+            bctx.lineWidth = 1;
+            for (let x = 0; x < ARENA_WIDTH; x += 32) {
+              bctx.beginPath();
+              bctx.moveTo(x, 0);
+              bctx.lineTo(x, ARENA_HEIGHT);
+              bctx.stroke();
+            }
+            for (let y = 0; y < ARENA_HEIGHT; y += 32) {
+              bctx.beginPath();
+              bctx.moveTo(0, y);
+              bctx.lineTo(ARENA_WIDTH, y);
+              bctx.stroke();
+            }
+
+            bctx.strokeStyle = 'rgba(51, 65, 85, 0.35)';
+            bctx.lineWidth = 2;
+            for (let bx = 30; bx < ARENA_WIDTH; bx += 150) {
+              bctx.strokeRect(bx, 60, 120, 80);
+              bctx.beginPath();
+              bctx.moveTo(bx, 60);
+              bctx.lineTo(bx + 120, 140);
+              bctx.moveTo(bx + 120, 60);
+              bctx.lineTo(bx, 140);
+              bctx.stroke();
+            }
+
+            const drawSuperPipe = (px: number, py: number, pw: number, ph: number, isVert: boolean) => {
+              bctx.save();
+              const pGrad = isVert
+                ? bctx.createLinearGradient(px, py, px + pw, py)
+                : bctx.createLinearGradient(px, py, px, py + ph);
+              pGrad.addColorStop(0, '#0f172a');
+              pGrad.addColorStop(0.25, '#334155');
+              pGrad.addColorStop(0.5, '#64748b');
+              pGrad.addColorStop(0.75, '#334155');
+              pGrad.addColorStop(1, '#090d16');
+              bctx.fillStyle = pGrad;
+              bctx.fillRect(px, py, pw, ph);
+
+              bctx.strokeStyle = '#020617';
+              bctx.lineWidth = 1.5;
+              bctx.strokeRect(px, py, pw, ph);
+
+              if (isVert) {
+                for (let ry = py + 30; ry < py + ph - 10; ry += 70) {
+                  bctx.fillStyle = '#475569';
+                  bctx.fillRect(px - 3, ry, pw + 6, 8);
+                  bctx.strokeRect(px - 3, ry, pw + 6, 8);
+                  bctx.fillStyle = '#94a3b8';
+                  bctx.fillRect(px, ry + 2, 3, 3);
+                  bctx.fillRect(px + pw - 3, ry + 2, 3, 3);
+                }
+              } else {
+                for (let rx = px + 40; rx < px + pw - 10; rx += 100) {
+                  bctx.fillStyle = '#475569';
+                  bctx.fillRect(rx, py - 3, 10, ph + 6);
+                  bctx.strokeRect(rx, py - 3, 10, ph + 6);
+                  bctx.fillStyle = '#94a3b8';
+                  bctx.fillRect(rx + 3, py, 3, 3);
+                  bctx.fillRect(rx + 3, py + ph - 3, 3, 3);
+                }
+              }
+              bctx.restore();
+            };
+
+            drawSuperPipe(0, 110, ARENA_WIDTH, 26, false);
+            drawSuperPipe(0, 255, ARENA_WIDTH, 18, false);
+            drawSuperPipe(140, 30, 22, 290, true);
+            drawSuperPipe(480, 30, 22, 290, true);
+            drawSuperPipe(810, 30, 22, 290, true);
+
+            const drawPipeJoint = (jx: number, jy: number, jsize: number) => {
+              bctx.fillStyle = '#334155';
+              bctx.strokeStyle = '#020617';
+              bctx.lineWidth = 1.5;
+              bctx.fillRect(jx, jy, jsize, jsize);
+              bctx.strokeRect(jx, jy, jsize, jsize);
+              bctx.fillStyle = '#64748b';
+              bctx.beginPath();
+              bctx.arc(jx + jsize / 2, jy + jsize / 2, jsize * 0.28, 0, Math.PI * 2);
+              bctx.fill();
+            };
+            drawPipeJoint(137, 107, 28);
+            drawPipeJoint(477, 107, 28);
+            drawPipeJoint(807, 107, 28);
+            drawPipeJoint(138, 251, 26);
+            drawPipeJoint(478, 251, 26);
+            drawPipeJoint(808, 251, 26);
+
+            const drawPressureGauge = (gx: number, gy: number) => {
+              bctx.save();
+              bctx.fillStyle = '#b45309';
+              bctx.beginPath();
+              bctx.arc(gx, gy, 14, 0, Math.PI * 2);
+              bctx.fill();
+              bctx.fillStyle = '#f8fafc';
+              bctx.beginPath();
+              bctx.arc(gx, gy, 11, 0, Math.PI * 2);
+              bctx.fill();
+              bctx.strokeStyle = '#0f172a';
+              bctx.lineWidth = 1;
+              bctx.stroke();
+              bctx.fillStyle = '#0f172a';
+              bctx.fillRect(gx - 7, gy - 1, 2, 2);
+              bctx.fillRect(gx + 5, gy - 1, 2, 2);
+              bctx.fillRect(gx - 1, gy - 7, 2, 2);
+              bctx.strokeStyle = '#ef4444';
+              bctx.lineWidth = 1.5;
+              bctx.beginPath();
+              bctx.moveTo(gx, gy);
+              bctx.lineTo(gx + 5, gy - 6);
+              bctx.stroke();
+              bctx.restore();
+            };
+            drawPressureGauge(310, 123);
+            drawPressureGauge(650, 123);
+
+            const drawValve = (vx: number, vy: number) => {
+              bctx.save();
+              bctx.strokeStyle = '#dc2626';
+              bctx.lineWidth = 3;
+              bctx.beginPath();
+              bctx.arc(vx, vy, 11, 0, Math.PI * 2);
+              bctx.stroke();
+              bctx.beginPath();
+              bctx.moveTo(vx - 11, vy);
+              bctx.lineTo(vx + 11, vy);
+              bctx.moveTo(vx, vy - 11);
+              bctx.lineTo(vx, vy + 11);
+              bctx.stroke();
+              bctx.fillStyle = '#fef08a';
+              bctx.beginPath();
+              bctx.arc(vx, vy, 3, 0, Math.PI * 2);
+              bctx.fill();
+              bctx.restore();
+            };
+            drawValve(230, 123);
+            drawValve(730, 123);
+
+            const drawLamp = (lx: number) => {
+              bctx.strokeStyle = '#475569';
+              bctx.lineWidth = 1.5;
+              bctx.beginPath();
+              bctx.moveTo(lx, 0);
+              bctx.lineTo(lx, 70);
+              bctx.stroke();
+
+              bctx.fillStyle = '#334155';
+              bctx.beginPath();
+              bctx.moveTo(lx - 12, 85);
+              bctx.lineTo(lx + 12, 85);
+              bctx.lineTo(lx + 6, 70);
+              bctx.lineTo(lx - 6, 70);
+              bctx.closePath();
+              bctx.fill();
+
+              const lightGrad = bctx.createRadialGradient(lx, 85, 2, lx, 220, 150);
+              lightGrad.addColorStop(0, 'rgba(250, 204, 21, 0.16)');
+              lightGrad.addColorStop(1, 'rgba(250, 204, 21, 0)');
+              bctx.fillStyle = lightGrad;
+              bctx.beginPath();
+              bctx.moveTo(lx - 12, 85);
+              bctx.lineTo(lx - 90, 320);
+              bctx.lineTo(lx + 90, 320);
+              bctx.lineTo(lx + 12, 85);
+              bctx.closePath();
+              bctx.fill();
+            };
+
+            drawLamp(220);
+            drawLamp(480);
+            drawLamp(740);
+          }
+
+          // 2. PROPS DECORATIVOS SIN COLISIÓN (pre-renderizados en caché)
+          for (let pi = 0; pi < worldCfg.props.length; pi++) {
+            const prop = worldCfg.props[pi];
+            bctx.save();
+            bctx.translate(prop.x, prop.y);
+            const scale = prop.scale || 1;
+            bctx.scale(scale, scale);
+
+            if (prop.type === 'cactus') {
+              bctx.fillStyle = '#15803d';
+              bctx.fillRect(-6, -38, 12, 38);
+              bctx.fillRect(-16, -26, 10, 6);
+              bctx.fillRect(-16, -34, 6, 12);
+              bctx.fillRect(6, -20, 10, 6);
+              bctx.fillRect(10, -28, 6, 12);
+            } else if (prop.type === 'dry_tree') {
+              bctx.fillStyle = '#78350f';
+              bctx.fillRect(-8, -48, 16, 48);
+              bctx.fillRect(-22, -48, 14, 8);
+              bctx.fillRect(8, -48, 14, 8);
+              bctx.fillStyle = '#65a30d';
+              bctx.beginPath();
+              bctx.ellipse(0, -56, 36, 14, 0, 0, Math.PI * 2);
+              bctx.fill();
+            } else if (prop.type === 'cow_skull') {
+              bctx.fillStyle = '#fef08a';
+              bctx.beginPath();
+              bctx.arc(0, -8, 8, 0, Math.PI * 2);
+              bctx.fill();
+              bctx.strokeStyle = '#ca8a04';
+              bctx.lineWidth = 2.5;
+              bctx.beginPath();
+              bctx.moveTo(-6, -10);
+              bctx.quadraticCurveTo(-18, -18, -16, -6);
+              bctx.moveTo(6, -10);
+              bctx.quadraticCurveTo(18, -18, 16, -6);
+              bctx.stroke();
+            } else if (prop.type === 'dry_bush') {
+              bctx.fillStyle = '#92400e';
+              bctx.beginPath();
+              bctx.arc(0, -6, 9, 0, Math.PI * 2);
+              bctx.fill();
+            } else if (prop.type === 'arrow_sign') {
+              bctx.fillStyle = '#78350f';
+              bctx.fillRect(-3, -24, 6, 24);
+              bctx.fillStyle = '#b45309';
+              bctx.fillRect(-14, -28, 28, 12);
+              bctx.fillStyle = '#fef3c7';
+              bctx.font = 'bold 9px monospace';
+              bctx.fillText('→', -4, -19);
+            } else if (prop.type === 'lockers') {
+              bctx.fillStyle = '#334155';
+              bctx.fillRect(-18, -42, 36, 42);
+              bctx.fillStyle = '#1e293b';
+              bctx.fillRect(-15, -38, 14, 34);
+              bctx.fillRect(1, -38, 14, 34);
+            } else if (prop.type === 'warning_board') {
+              bctx.fillStyle = '#eab308';
+              bctx.fillRect(-12, -24, 24, 18);
+              bctx.fillStyle = '#0f172a';
+              bctx.font = 'bold 9px monospace';
+              bctx.fillText('⚠️', -8, -11);
+            } else if (prop.type === 'box_stack') {
+              bctx.fillStyle = '#b45309';
+              bctx.fillRect(-12, -22, 24, 22);
+              bctx.fillRect(-6, -38, 16, 16);
+            }
+            bctx.restore();
+          }
+
+          // 3. PLATAFORMAS ESTÁTICAS (pre-renderizadas; las cintas animadas se dibujan por frame)
+          for (let pli = 0; pli < s.platforms.length; pli++) {
+            const plat = s.platforms[pli];
+            if (plat.theme === 'hazard_stripe' || plat.label === 'CONVEYOR') continue;
+
+            if (plat.theme === 'desert_earth') {
+              bctx.fillStyle = '#78461f';
+              bctx.fillRect(plat.x, plat.y, plat.w, plat.h);
+              bctx.fillStyle = '#fef08a';
+              bctx.fillRect(plat.x, plat.y, plat.w, 3);
+              bctx.fillStyle = '#e6b566';
+              bctx.fillRect(plat.x, plat.y + 3, plat.w, 4);
+              bctx.fillStyle = '#d49b4b';
+              for (let px = plat.x + 4; px < plat.x + plat.w; px += 14) {
+                bctx.beginPath();
+                bctx.arc(px, plat.y + 7, 3, 0, Math.PI);
+                bctx.fill();
+              }
+            } else if (plat.theme === 'industrial_metal') {
+              bctx.fillStyle = '#1e293b';
+              bctx.fillRect(plat.x, plat.y, plat.w, plat.h);
+              bctx.fillStyle = '#64748b';
+              bctx.fillRect(plat.x, plat.y, plat.w, 4);
+              bctx.fillStyle = '#cbd5e1';
+              bctx.fillRect(plat.x, plat.y, plat.w, 1.5);
+              bctx.fillStyle = '#94a3b8';
+              for (let rx = plat.x + 8; rx < plat.x + plat.w; rx += 20) {
+                bctx.beginPath();
+                bctx.arc(rx, plat.y + plat.h / 2, 1.5, 0, Math.PI * 2);
+                bctx.fill();
+              }
+            } else {
+              bctx.fillStyle = '#1e293b';
+              bctx.fillRect(plat.x, plat.y, plat.w, plat.h);
+              bctx.fillStyle = '#64748b';
+              bctx.fillRect(plat.x, plat.y, plat.w, 4);
+              bctx.fillStyle = '#cbd5e1';
+              bctx.fillRect(plat.x, plat.y, plat.w, 1.5);
+              bctx.strokeStyle = '#0f172a';
+              bctx.lineWidth = 1;
+              for (let bx = plat.x + 30; bx < plat.x + plat.w; bx += 30) {
+                bctx.beginPath();
+                bctx.moveTo(bx, plat.y);
+                bctx.lineTo(bx, plat.y + plat.h);
+                bctx.stroke();
+              }
             }
           }
-          ctx.restore();
-        };
-
-        // Red de tuberías geométricas principales (Superfighters style)
-        drawSuperPipe(0, 110, ARENA_WIDTH, 26, false);
-        drawSuperPipe(0, 255, ARENA_WIDTH, 18, false);
-        drawSuperPipe(140, 30, 22, 290, true);
-        drawSuperPipe(480, 30, 22, 290, true);
-        drawSuperPipe(810, 30, 22, 290, true);
-
-        // Codos geométricos (uniones cuadradas en 90°)
-        const drawPipeJoint = (jx: number, jy: number, jsize: number) => {
-          ctx.fillStyle = '#334155';
-          ctx.strokeStyle = '#020617';
-          ctx.lineWidth = 1.5;
-          ctx.fillRect(jx, jy, jsize, jsize);
-          ctx.strokeRect(jx, jy, jsize, jsize);
-          ctx.fillStyle = '#64748b';
-          ctx.beginPath();
-          ctx.arc(jx + jsize / 2, jy + jsize / 2, jsize * 0.28, 0, Math.PI * 2);
-          ctx.fill();
-        };
-        drawPipeJoint(137, 107, 28);
-        drawPipeJoint(477, 107, 28);
-        drawPipeJoint(807, 107, 28);
-        drawPipeJoint(138, 251, 26);
-        drawPipeJoint(478, 251, 26);
-        drawPipeJoint(808, 251, 26);
-
-        // Manómetros de presión industriales con aguja roja
-        const drawPressureGauge = (gx: number, gy: number) => {
-          ctx.save();
-          ctx.fillStyle = '#b45309';
-          ctx.beginPath();
-          ctx.arc(gx, gy, 14, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#f8fafc';
-          ctx.beginPath();
-          ctx.arc(gx, gy, 11, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.strokeStyle = '#0f172a';
-          ctx.lineWidth = 1;
-          ctx.stroke();
-          ctx.fillStyle = '#0f172a';
-          ctx.fillRect(gx - 7, gy - 1, 2, 2);
-          ctx.fillRect(gx + 5, gy - 1, 2, 2);
-          ctx.fillRect(gx - 1, gy - 7, 2, 2);
-          ctx.strokeStyle = '#ef4444';
-          ctx.lineWidth = 1.5;
-          ctx.beginPath();
-          ctx.moveTo(gx, gy);
-          ctx.lineTo(gx + 5, gy - 6);
-          ctx.stroke();
-          ctx.restore();
-        };
-        drawPressureGauge(310, 123);
-        drawPressureGauge(650, 123);
-
-        // Válvulas industriales circulares rojas
-        const drawValve = (vx: number, vy: number) => {
-          ctx.save();
-          ctx.strokeStyle = '#dc2626';
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.arc(vx, vy, 11, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.beginPath();
-          ctx.moveTo(vx - 11, vy);
-          ctx.lineTo(vx + 11, vy);
-          ctx.moveTo(vx, vy - 11);
-          ctx.lineTo(vx, vy + 11);
-          ctx.stroke();
-          ctx.fillStyle = '#fef08a';
-          ctx.beginPath();
-          ctx.arc(vx, vy, 3, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-        };
-        drawValve(230, 123);
-        drawValve(730, 123);
-
-        // Lámparas colgantes
-        const drawLamp = (lx: number) => {
-          ctx.strokeStyle = '#475569';
-          ctx.lineWidth = 1.5;
-          ctx.beginPath();
-          ctx.moveTo(lx, 0);
-          ctx.lineTo(lx, 70);
-          ctx.stroke();
-
-          ctx.fillStyle = '#334155';
-          ctx.beginPath();
-          ctx.moveTo(lx - 12, 85);
-          ctx.lineTo(lx + 12, 85);
-          ctx.lineTo(lx + 6, 70);
-          ctx.lineTo(lx - 6, 70);
-          ctx.closePath();
-          ctx.fill();
-
-          const lightGrad = ctx.createRadialGradient(lx, 85, 2, lx, 220, 150);
-          lightGrad.addColorStop(0, 'rgba(250, 204, 21, 0.16)');
-          lightGrad.addColorStop(1, 'rgba(250, 204, 21, 0)');
-          ctx.fillStyle = lightGrad;
-          ctx.beginPath();
-          ctx.moveTo(lx - 12, 85);
-          ctx.lineTo(lx - 90, 320);
-          ctx.lineTo(lx + 90, 320);
-          ctx.lineTo(lx + 12, 85);
-          ctx.closePath();
-          ctx.fill();
-        };
-
-        drawLamp(220);
-        drawLamp(480);
-        drawLamp(740);
+        }
+        staticBgCacheRef.current = { canvas: offscreen, key: bgCacheKey };
       }
 
-      // 2. PROPS DECORATIVOS SIN COLISIÓN
-      worldCfg.props.forEach((prop) => {
-        ctx.save();
-        ctx.translate(prop.x, prop.y);
-        const scale = prop.scale || 1;
-        ctx.scale(scale, scale);
+      if (staticBgCacheRef.current.canvas) {
+        ctx.drawImage(staticBgCacheRef.current.canvas, 0, 0);
+      }
 
-        if (prop.type === 'cactus') {
-          // Cactus estilizado
-          ctx.fillStyle = '#15803d';
-          ctx.fillRect(-6, -38, 12, 38);
-          ctx.fillRect(-16, -26, 10, 6);
-          ctx.fillRect(-16, -34, 6, 12);
-          ctx.fillRect(6, -20, 10, 6);
-          ctx.fillRect(10, -28, 6, 12);
-        } else if (prop.type === 'dry_tree') {
-          // Árbol tipo sabana
-          ctx.fillStyle = '#78350f';
-          ctx.fillRect(-8, -48, 16, 48);
-          ctx.fillRect(-22, -48, 14, 8);
-          ctx.fillRect(8, -48, 14, 8);
-          ctx.fillStyle = '#65a30d';
+      // 3B. PLATAFORMAS ANIMADAS (solo cintas transportadoras / hazard_stripe dinámicas)
+      for (let pli = 0; pli < s.platforms.length; pli++) {
+        const plat = s.platforms[pli];
+        if (plat.theme !== 'hazard_stripe' && plat.label !== 'CONVEYOR') continue;
+
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(plat.x, plat.y, plat.w, plat.h);
+        ctx.clip();
+
+        const offset = (s.worldTick * 2) % 24;
+        ctx.fillStyle = '#f97316';
+        for (let sx = plat.x - 24; sx < plat.x + plat.w + 24; sx += 24) {
           ctx.beginPath();
-          ctx.ellipse(0, -56, 36, 14, 0, 0, Math.PI * 2);
+          ctx.moveTo(sx + offset, plat.y);
+          ctx.lineTo(sx + 12 + offset, plat.y);
+          ctx.lineTo(sx + offset, plat.y + plat.h);
+          ctx.lineTo(sx - 12 + offset, plat.y + plat.h);
+          ctx.closePath();
           ctx.fill();
-        } else if (prop.type === 'cow_skull') {
-          // Cráneo de vaca con cuernos
-          ctx.fillStyle = '#fef08a';
-          ctx.beginPath();
-          ctx.arc(0, -8, 8, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.strokeStyle = '#ca8a04';
-          ctx.lineWidth = 2.5;
-          ctx.beginPath();
-          ctx.moveTo(-6, -10);
-          ctx.quadraticCurveTo(-18, -18, -16, -6);
-          ctx.moveTo(6, -10);
-          ctx.quadraticCurveTo(18, -18, 16, -6);
-          ctx.stroke();
-        } else if (prop.type === 'dry_bush') {
-          ctx.fillStyle = '#92400e';
-          ctx.beginPath();
-          ctx.arc(0, -6, 9, 0, Math.PI * 2);
-          ctx.fill();
-        } else if (prop.type === 'arrow_sign') {
-          ctx.fillStyle = '#78350f';
-          ctx.fillRect(-3, -24, 6, 24);
-          ctx.fillStyle = '#b45309';
-          ctx.fillRect(-14, -28, 28, 12);
-          ctx.fillStyle = '#fef3c7';
-          ctx.font = 'bold 9px monospace';
-          ctx.fillText('→', -4, -19);
-        } else if (prop.type === 'lockers') {
-          ctx.fillStyle = '#334155';
-          ctx.fillRect(-18, -42, 36, 42);
-          ctx.fillStyle = '#1e293b';
-          ctx.fillRect(-15, -38, 14, 34);
-          ctx.fillRect(1, -38, 14, 34);
-        } else if (prop.type === 'warning_board') {
-          ctx.fillStyle = '#eab308';
-          ctx.fillRect(-12, -24, 24, 18);
-          ctx.fillStyle = '#0f172a';
-          ctx.font = 'bold 9px monospace';
-          ctx.fillText('⚠️', -8, -11);
-        } else if (prop.type === 'box_stack') {
-          ctx.fillStyle = '#b45309';
-          ctx.fillRect(-12, -22, 24, 22);
-          ctx.fillRect(-6, -38, 16, 16);
+        }
+
+        if (plat.label === 'CONVEYOR') {
+          ctx.fillStyle = '#f8fafc';
+          ctx.font = 'bold 10px monospace';
+          const chevOffset = (s.worldTick * 3) % 40;
+          for (let cx = plat.x + chevOffset; cx < plat.x + plat.w; cx += 40) {
+            ctx.fillText('>>>', cx, plat.y + 13);
+          }
         }
         ctx.restore();
-      });
 
-      // 3. PLATAFORMAS CON TEMÁTICA (UI-03: Contraste reforzado con bordes superiores claros)
-      for (const plat of s.platforms) {
-        if (plat.theme === 'desert_earth') {
-          // Tierra marrón con borde superior de arena clara reflectante
-          ctx.fillStyle = '#78461f';
-          ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
-
-          ctx.fillStyle = '#fef08a';
-          ctx.fillRect(plat.x, plat.y, plat.w, 3);
-          ctx.fillStyle = '#e6b566';
-          ctx.fillRect(plat.x, plat.y + 3, plat.w, 4);
-
-          // Puntos y textura arenosa
-          ctx.fillStyle = '#d49b4b';
-          for (let px = plat.x + 4; px < plat.x + plat.w; px += 14) {
-            ctx.beginPath();
-            ctx.arc(px, plat.y + 7, 3, 0, Math.PI);
-            ctx.fill();
-          }
-        } else if (plat.theme === 'hazard_stripe' || plat.label === 'CONVEYOR') {
-          // Base metálica
-          ctx.fillStyle = '#1e293b';
-          ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
-
-          // Franjas diagonales de peligro (Amarillo/Negro o Naranja/Negro)
-          ctx.save();
-          ctx.beginPath();
-          ctx.rect(plat.x, plat.y, plat.w, plat.h);
-          ctx.clip();
-
-          const offset = (s.worldTick * 2) % 24;
-          for (let sx = plat.x - 24; sx < plat.x + plat.w + 24; sx += 24) {
-            ctx.fillStyle = '#f97316';
-            ctx.beginPath();
-            ctx.moveTo(sx + offset, plat.y);
-            ctx.lineTo(sx + 12 + offset, plat.y);
-            ctx.lineTo(sx + offset, plat.y + plat.h);
-            ctx.lineTo(sx - 12 + offset, plat.y + plat.h);
-            ctx.closePath();
-            ctx.fill();
-          }
-
-          // Chevrons si es cinta transportadora
-          if (plat.label === 'CONVEYOR') {
-            ctx.fillStyle = '#f8fafc';
-            ctx.font = 'bold 10px monospace';
-            const chevOffset = (s.worldTick * 3) % 40;
-            for (let cx = plat.x + chevOffset; cx < plat.x + plat.w; cx += 40) {
-              ctx.fillText('>>>', cx, plat.y + 13);
-            }
-          }
-          ctx.restore();
-
-          // Borde superior claro reflectante
-          ctx.fillStyle = '#fed7aa';
-          ctx.fillRect(plat.x, plat.y, plat.w, 2);
-
-          ctx.strokeStyle = '#475569';
-          ctx.lineWidth = 1.5;
-          ctx.strokeRect(plat.x, plat.y, plat.w, plat.h);
-        } else if (plat.theme === 'industrial_metal') {
-          // Paneles metálicos azul oscuro con remaches
-          ctx.fillStyle = '#1e293b';
-          ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
-
-          // Borde superior metálico claro
-          ctx.fillStyle = '#64748b';
-          ctx.fillRect(plat.x, plat.y, plat.w, 4);
-          ctx.fillStyle = '#cbd5e1';
-          ctx.fillRect(plat.x, plat.y, plat.w, 1.5);
-
-          // Remaches
-          ctx.fillStyle = '#94a3b8';
-          for (let rx = plat.x + 8; rx < plat.x + plat.w; rx += 20) {
-            ctx.beginPath();
-            ctx.arc(rx, plat.y + plat.h / 2, 1.5, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        } else {
-          // Warehouse: Plataformas de hormigón oscuro y vigas
-          ctx.fillStyle = '#1e293b';
-          ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
-
-          // Borde superior de hormigón claro para alto contraste táctico
-          ctx.fillStyle = '#64748b';
-          ctx.fillRect(plat.x, plat.y, plat.w, 4);
-          ctx.fillStyle = '#cbd5e1';
-          ctx.fillRect(plat.x, plat.y, plat.w, 1.5);
-
-          // Textura de bloques de hormigón
-          ctx.strokeStyle = '#0f172a';
-          ctx.lineWidth = 1;
-          for (let bx = plat.x + 30; bx < plat.x + plat.w; bx += 30) {
-            ctx.beginPath();
-            ctx.moveTo(bx, plat.y);
-            ctx.lineTo(bx, plat.y + plat.h);
-            ctx.stroke();
-          }
-        }
+        ctx.fillStyle = '#fed7aa';
+        ctx.fillRect(plat.x, plat.y, plat.w, 2);
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(plat.x, plat.y, plat.w, plat.h);
       }
 
       // 3.5. ESTANTE DE ARMAS INTERACTIVO (MODO PRÁCTICA - EL GIMNASIO)
@@ -13557,9 +13612,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         if (flinch.offsetX !== 0 || flinch.tiltRad !== 0) {
           ctx.translate(flinch.offsetX, 0);
           ctx.rotate(flinch.tiltRad);
-        }
-        if (flinch.showWhiteFlash) {
-          ctx.filter = 'brightness(2.4)';
         }
 
         // Aura pulsante durante la carga de Heavy Smash
@@ -14717,6 +14769,20 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           ctx.fillRect(drawX + 18, drawY + 10, 8, 8);
         }
 
+        if (flinch.showWhiteFlash) {
+          // Flash de impacto rápido sin ctx.filter (overlay aditivo ligero sobre el cuerpo del luchador)
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.48)';
+          ctx.fillRect(
+            Math.round(drawX + charW * 0.18),
+            Math.round(drawY + charH * 0.1),
+            Math.round(charW * 0.64),
+            Math.round(charH * 0.8)
+          );
+          ctx.restore();
+        }
+
         if (!isP1 && isDuplicateFaction) {
           // Distinción visual para bots de la misma facción: tinte de color suave y contorno con inst.color
           ctx.save();
@@ -15281,19 +15347,19 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
   return (
     <div
-      className={`relative w-full h-full flex flex-col items-center select-none overflow-hidden bg-neutral-950 ${
+      className={`relative w-full h-full flex flex-col items-center select-none overflow-hidden bg-[#0d0f12] ${
         isMobile ? 'p-0 justify-between' : 'p-2 justify-center'
       }`}
     >
       {isMobile ? (
         /* Header Único Ultra-Compacto para Móvil Horizontal: FighterBar + Acciones sin colisión */
-        <div className="w-full bg-black border-b border-blue-600 px-1.5 py-0.5 flex items-center justify-between gap-1.5 shrink-0 z-20">
+        <div className="w-full bg-[#0d0f12] border-b-2 border-[#2f3640] px-1.5 py-0.5 flex items-center justify-between gap-1.5 shrink-0 z-20">
           <div className="flex-1 min-w-0">
             <FighterBar fighters={hudState.fighters} compactMobile />
           </div>
 
           <div className="shrink-0 flex items-center gap-1 font-pixel">
-            <span className="px-1 text-[7px] text-cyan-300 font-bold whitespace-nowrap">
+            <span className="px-1 text-[7px] text-[#fbbf24] font-bold whitespace-nowrap tabular-nums">
               {hudState.maxRounds >= 999
                 ? gameMode === 'practice'
                   ? 'PRÁC'
@@ -15304,6 +15370,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             {gameMode === 'practice' && (
               <>
                 <button
+                  type="button"
                   onClick={() => {
                     if (stateRef.current) {
                       stateRef.current.keys = {};
@@ -15316,13 +15383,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                       setTutorialStep(5);
                     }
                   }}
-                  className="px-2 py-1 bg-amber-500 active:bg-amber-400 text-neutral-950 font-bold text-[7px] border border-amber-200 cursor-pointer whitespace-nowrap"
+                  className="px-2 py-1 bg-[#f59e0b] active:translate-y-[2px] text-[#0d0f12] font-black text-[7px] border-2 border-[#e5e7eb] cursor-pointer whitespace-nowrap"
                 >
                   ARMAS
                 </button>
                 <button
+                  type="button"
                   onClick={() => setTutorialVisible((prev) => !prev)}
-                  className="px-1.5 py-1 bg-yellow-400 active:bg-yellow-300 text-black font-bold text-[7px] border border-white cursor-pointer whitespace-nowrap"
+                  className="px-1.5 py-1 bg-[#161a20] active:translate-y-[2px] text-[#fbbf24] font-bold text-[7px] border-2 border-[#2f3640] cursor-pointer whitespace-nowrap"
                 >
                   {tutorialVisible ? 'OCULTAR' : 'GUÍA'}
                 </button>
@@ -15331,8 +15399,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
             {!isFullscreen && (
               <button
+                type="button"
                 onClick={() => void enterFullscreenLandscape()}
-                className="px-1.5 py-1 bg-neutral-900 active:bg-neutral-700 text-amber-300 border border-amber-400/70 text-[7px] font-pixel cursor-pointer whitespace-nowrap"
+                className="px-1.5 py-1 bg-[#161a20] active:translate-y-[2px] text-[#fbbf24] border-2 border-[#2f3640] text-[7px] font-pixel cursor-pointer whitespace-nowrap"
                 title="Pantalla completa"
                 aria-label="Pantalla completa"
               >
@@ -15341,8 +15410,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             )}
 
             <button
+              type="button"
               onClick={() => setIsPaused(true)}
-              className="px-2 py-1 bg-neutral-900 active:bg-neutral-700 text-white border border-white text-[7px] font-pixel cursor-pointer whitespace-nowrap"
+              className="px-2 py-1 bg-[#161a20] active:translate-y-[2px] text-[#e5e7eb] border-2 border-[#e5e7eb] text-[7px] font-pixel cursor-pointer whitespace-nowrap"
             >
               PAUSA
             </button>
@@ -15350,57 +15420,54 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         </div>
       ) : (
         <>
-          {/* HUD Superior Escritorio: Nombre del Mundo, P1 vs COM central y botón Pausa */}
-          <div className="w-full max-w-[1240px] bg-black/90 border-2 border-white border-b-0 px-4 py-2.5 flex items-center justify-between text-[10px] font-pixel shadow-lg">
-            <div className="flex items-center gap-2.5 text-neutral-300">
-              <span className="text-cyan-400 font-bold uppercase tracking-wider">{hudState.worldName}</span>
-              <span className="text-neutral-600">|</span>
-              <span className="text-neutral-300">
+          {/* HUD Superior Escritorio: Mundo, Marcador central y botón Pausa */}
+          <div className="w-full max-w-[1240px] bg-[#161a20] border-2 border-[#2f3640] border-b-0 px-3.5 py-2 flex items-center justify-between text-[9px] font-pixel">
+            <div className="flex items-center gap-2.5 text-[#d1d5db]">
+              <span className="text-[#fbbf24] font-black uppercase tracking-wider">{hudState.worldName}</span>
+              <span className="text-[#2f3640]">|</span>
+              <span className="text-[#e5e7eb] tabular-nums">
                 {hudState.maxRounds >= 999
                   ? `RONDA ${hudState.round} (INFINITO)`
                   : `RONDA ${hudState.round}/${hudState.maxRounds}`}
               </span>
             </div>
 
-            {/* Centro de Pantalla: P1 vs COM (o P1 vs P2 / BOTS en multi-bot / Práctica) */}
-            <div className="flex items-center gap-3 font-pixel text-[10px]">
+            {/* Centro de Pantalla: J1 vs COM / J2 / BOTS / Práctica */}
+            <div className="flex items-center gap-3 font-pixel text-[9px]">
               {gameMode === 'practice' ? (
                 <div className="flex items-center gap-2">
-                  <span className="px-2 py-0.5 bg-neutral-900 border border-white/40 text-cyan-300">
-                    P1 (JUGADOR)
-                  </span>
-                  <span className="text-neutral-500 font-bold">VS</span>
-                  <span className="px-2 py-0.5 bg-neutral-900 border border-white/40 text-amber-300">
-                    DUMMY ({practiceBotMode === 'adaptive' ? 'FSM ADAPTATIVO' : practiceBotMode === 'quiet' ? 'BOT QUIETO' : 'AGRESIVO'})
+                  <span className="text-[#fbbf24] font-bold">J1</span>
+                  <span className="text-[#6b7280] font-bold">VS</span>
+                  <span className="text-[#e5e7eb]">
+                    DUMMY ({practiceBotMode === 'adaptive' ? 'ADAPTATIVO' : practiceBotMode === 'quiet' ? 'QUIETO' : 'AGRESIVO'})
                   </span>
                   <button
+                    type="button"
                     onClick={() => setTutorialVisible((prev) => !prev)}
-                    className="ml-2 px-2 py-0.5 bg-yellow-400 hover:bg-yellow-300 text-black font-bold text-[9px] border border-white transition cursor-pointer"
+                    className="ml-2 px-2.5 py-1 bg-[#f59e0b] hover:bg-[#fbbf24] text-[#0d0f12] font-black text-[8px] border-2 border-[#e5e7eb] shadow-[2px_2px_0_#000] active:translate-y-[2px] transition-colors cursor-pointer"
                   >
                     {tutorialVisible ? 'OCULTAR GUÍA (H)' : 'VER GUÍA (H)'}
                   </button>
                 </div>
               ) : hudState.maxRounds >= 999 ? (
-                /* Modo infinito */
-                <div className="flex items-center gap-3">
-                  <span className="text-cyan-400 font-bold">P1 [{hudState.p1Score}]</span>
-                  <span className="text-neutral-400 font-bold px-1">VS</span>
-                  <span className="text-rose-400 font-bold">
-                    [{hudState.botScore}] {gameMode === 'local1v1' ? 'P2' : (hudState.fighters.length > 2 ? `BOTS (${hudState.fighters.length - 1})` : 'COM')}
+                <div className="flex items-center gap-3 tabular-nums">
+                  <span className="text-[#fbbf24] font-bold">J1 [{hudState.p1Score}]</span>
+                  <span className="text-[#6b7280] font-bold px-1">VS</span>
+                  <span className="text-[#e5e7eb] font-bold">
+                    [{hudState.botScore}] {gameMode === 'local1v1' ? 'J2' : (hudState.fighters.length > 2 ? `BOTS (${hudState.fighters.length - 1})` : 'COM')}
                   </span>
                 </div>
               ) : (
-                /* Modo con rondas: casillas = victorias requeridas (floor(maxRounds/2) + 1) */
                 <>
                   <div className="flex items-center gap-1.5">
-                    <span className="text-cyan-400 font-bold">P1</span>
+                    <span className="text-[#fbbf24] font-bold">J1</span>
                     {Array.from({ length: Math.floor(hudState.maxRounds / 2) + 1 }).map((_, i) => (
                       <div
                         key={i}
-                        className={`w-3.5 h-3.5 border border-white flex items-center justify-center ${
+                        className={`w-3.5 h-3.5 border-2 flex items-center justify-center ${
                           i < hudState.p1Score
-                            ? 'bg-yellow-400 text-[8px] font-bold text-black'
-                            : 'bg-neutral-900 text-neutral-600'
+                            ? 'bg-[#f59e0b] border-[#e5e7eb] text-[7px] font-bold text-[#0d0f12]'
+                            : 'bg-[#090b0e] border-[#2f3640]'
                         }`}
                       >
                         {i < hudState.p1Score ? '■' : ''}
@@ -15408,23 +15475,23 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                     ))}
                   </div>
 
-                  <span className="text-neutral-400 font-bold px-1">VS</span>
+                  <span className="text-[#6b7280] font-bold px-1">VS</span>
 
                   <div className="flex items-center gap-1.5">
                     {Array.from({ length: Math.floor(hudState.maxRounds / 2) + 1 }).map((_, i) => (
                       <div
                         key={i}
-                        className={`w-3.5 h-3.5 border border-white flex items-center justify-center ${
+                        className={`w-3.5 h-3.5 border-2 flex items-center justify-center ${
                           i < hudState.botScore
-                            ? 'bg-yellow-400 text-[8px] font-bold text-black'
-                            : 'bg-neutral-900 text-neutral-600'
+                            ? 'bg-[#f59e0b] border-[#e5e7eb] text-[7px] font-bold text-[#0d0f12]'
+                            : 'bg-[#090b0e] border-[#2f3640]'
                         }`}
                       >
                         {i < hudState.botScore ? '■' : ''}
                       </div>
                     ))}
-                    <span className="text-rose-400 font-bold">
-                      {gameMode === 'local1v1' ? 'P2' : (hudState.fighters.length > 2 ? `BOTS (${hudState.fighters.length - 1})` : 'COM')}
+                    <span className="text-[#e5e7eb] font-bold">
+                      {gameMode === 'local1v1' ? 'J2' : (hudState.fighters.length > 2 ? `BOTS (${hudState.fighters.length - 1})` : 'COM')}
                     </span>
                   </div>
                 </>
@@ -15432,23 +15499,24 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             </div>
 
             <button
+              type="button"
               onClick={() => setIsPaused(true)}
-              className="px-3 py-1 bg-black hover:bg-neutral-800 text-white border-2 border-white text-[9px] font-pixel transition cursor-pointer active:translate-y-0.5 rounded-none"
+              className="px-3 py-1 bg-[#0d0f12] hover:bg-[#e5e7eb] hover:text-[#0d0f12] text-[#e5e7eb] border-2 border-[#e5e7eb] shadow-[3px_3px_0_#000] text-[9px] font-pixel transition-colors cursor-pointer active:translate-y-[2px]"
             >
               PAUSA (ESC)
             </button>
           </div>
 
-          {/* FASE F2: Barra de Luchadores con Inventario de Ranuras */}
+          {/* Barra de Luchadores con Inventario de Ranuras */}
           <FighterBar fighters={hudState.fighters} />
         </>
       )}
 
-      {/* Viewport del Canvas Retro: en móvil ocupa el 100% de la pantalla con controles Twin-Thumb Minimal transparentes */}
+      {/* Viewport del Canvas Retro */}
       <div
         className={
           isMobile
-            ? 'flex-1 min-h-0 w-full flex items-stretch bg-neutral-950 overflow-hidden'
+            ? 'flex-1 min-h-0 w-full flex items-stretch bg-[#0d0f12] overflow-hidden'
             : 'contents'
         }
       >
@@ -15457,7 +15525,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           data-testid={isMobile ? 'mobile-arena-safe-stage' : undefined}
           className={
             isMobile
-              ? 'flex-1 min-w-0 h-full flex items-center justify-center bg-black overflow-hidden'
+              ? 'flex-1 min-w-0 h-full flex items-center justify-center bg-[#0d0f12] overflow-hidden'
               : 'contents'
           }
         >
@@ -15467,7 +15535,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             className={
               isMobile
                 ? 'relative w-full h-full bg-black shrink-0 overflow-hidden'
-                : 'relative border-2 border-white bg-black'
+                : 'relative border-2 border-[#e5e7eb] bg-black shadow-[4px_4px_0_#000]'
             }
           >
             <canvas
@@ -15518,56 +15586,54 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
             {/* Cuadro Tutorial de Pasos Estilo Superfighters */}
             {gameMode === 'practice' && tutorialVisible && (
-              <div className={`absolute left-1/2 -translate-x-1/2 z-20 pointer-events-auto ${isMobile ? 'top-1.5 w-[90%] max-w-[400px]' : 'top-4 w-[92%] max-w-[560px]'}`}>
-                <div className={`bg-black/95 border-2 border-white shadow-[0_4px_25px_rgba(0,0,0,0.95)] flex flex-col items-center text-center max-h-[80dvh] overflow-y-auto ${isMobile ? 'p-2' : 'p-4'}`}>
-                  {/* Encabezado */}
-                  <div className="flex items-center justify-between w-full border-b border-white/20 pb-1 mb-1.5">
-                    <span className="text-[8px] sm:text-[9px] text-neutral-400 font-pixel">
-                      PASO {tutorialStep + 1} / {PRACTICE_TUTORIAL_STEPS.length}
+              <div className={`absolute left-1/2 -translate-x-1/2 z-20 pointer-events-auto ${isMobile ? 'top-1.5 w-[90%] max-w-[400px]' : 'top-4 w-[92%] max-w-[540px]'}`}>
+                <div className={`bg-[#161a20]/95 border-2 border-[#e5e7eb] shadow-[4px_4px_0_#000] flex flex-col items-center text-center max-h-[80dvh] overflow-y-auto ${isMobile ? 'p-2' : 'p-3.5'}`}>
+                  <div className="flex items-center justify-between w-full border-b-2 border-[#2f3640] pb-1.5 mb-1.5">
+                    <span className="text-[7px] sm:text-[8px] text-[#9ca3af] font-pixel tabular-nums">
+                      PASO {tutorialStep + 1}/{PRACTICE_TUTORIAL_STEPS.length}
                     </span>
-                    <span className="text-yellow-400 font-pixel text-[9px] sm:text-xs tracking-widest font-bold uppercase truncate px-2">
+                    <span className="text-[#fbbf24] font-pixel text-[8px] sm:text-[10px] tracking-widest font-black uppercase truncate px-2">
                       {PRACTICE_TUTORIAL_STEPS[tutorialStep]?.title || 'ENTRENAMIENTO'}
                     </span>
                     <button
+                      type="button"
                       onClick={() => setTutorialVisible(false)}
-                      className="text-neutral-400 hover:text-white text-[9px] font-pixel px-1.5 py-0.5 border border-white/30 hover:border-white transition cursor-pointer shrink-0"
+                      className="text-[#9ca3af] hover:text-[#e5e7eb] bg-[#0d0f12] text-[8px] font-pixel px-1.5 py-0.5 border-2 border-[#2f3640] hover:border-[#e5e7eb] active:translate-y-[2px] transition-colors cursor-pointer shrink-0"
                       title="Ocultar guía (H)"
                     >
                       ✕
                     </button>
                   </div>
 
-                  {/* Contenido / Instrucciones estilo Superfighters */}
-                  <p className={`text-white font-pixel leading-relaxed max-w-md ${isMobile ? 'text-[9px] my-1' : 'text-[11px] sm:text-xs my-2'}`}>
+                  <p className={`text-[#e5e7eb] font-pixel leading-relaxed max-w-md ${isMobile ? 'text-[8px] my-1' : 'text-[10px] my-1.5'}`}>
                     {PRACTICE_TUTORIAL_STEPS[tutorialStep]?.description}
                   </p>
 
-                  {/* Meta objetivo */}
-                  <div className={`w-full bg-neutral-900/90 border border-white/20 font-pixel text-cyan-300 flex items-center justify-center gap-2 ${isMobile ? 'p-1 my-1 text-[8px]' : 'p-2 my-1.5 text-[10px]'}`}>
-                    <span>🎯 {PRACTICE_TUTORIAL_STEPS[tutorialStep]?.goalText}</span>
+                  <div className={`w-full bg-[#0d0f12] border-2 border-[#2f3640] font-pixel text-[#fbbf24] flex items-center justify-center ${isMobile ? 'p-1 my-1 text-[7px]' : 'p-2 my-1.5 text-[9px]'}`}>
+                    <span>META: {PRACTICE_TUTORIAL_STEPS[tutorialStep]?.goalText}</span>
                   </div>
 
-                  {/* Botones de navegación de pasos */}
-                  <div className="flex items-center justify-between w-full mt-2 pt-2 border-t border-white/20 text-[9px] font-pixel">
+                  <div className="flex items-center justify-between w-full mt-1.5 pt-2 border-t-2 border-[#2f3640] text-[8px] font-pixel">
                     <button
+                      type="button"
                       onClick={() => setTutorialStep((prev) => Math.max(0, prev - 1))}
                       disabled={tutorialStep === 0}
-                      className="px-2.5 py-1 bg-neutral-900 hover:bg-neutral-800 disabled:opacity-30 disabled:pointer-events-none text-white border border-white/50 transition cursor-pointer"
+                      className="px-2.5 py-1 bg-[#0d0f12] hover:bg-[#2f3640] disabled:opacity-30 disabled:pointer-events-none text-[#e5e7eb] border-2 border-[#2f3640] active:translate-y-[2px] transition-colors cursor-pointer"
                     >
                       ◀ ANTERIOR
                     </button>
 
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1">
                       {PRACTICE_TUTORIAL_STEPS.map((_, idx) => (
                         <span
                           key={idx}
                           onClick={() => setTutorialStep(idx)}
-                          className={`inline-block w-2.5 h-2.5 cursor-pointer border ${
+                          className={`inline-block w-2.5 h-2.5 cursor-pointer border-2 ${
                             idx === tutorialStep
-                              ? 'bg-yellow-400 border-white'
+                              ? 'bg-[#f59e0b] border-[#e5e7eb]'
                               : idx < tutorialStep
-                              ? 'bg-cyan-500/80 border-cyan-400'
-                              : 'bg-neutral-800 border-neutral-600'
+                              ? 'bg-[#e5e7eb] border-[#e5e7eb]'
+                              : 'bg-[#090b0e] border-[#2f3640]'
                           }`}
                           title={`Paso ${idx + 1}`}
                         />
@@ -15575,9 +15641,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                     </div>
 
                     <button
+                      type="button"
                       onClick={() => setTutorialStep((prev) => Math.min(PRACTICE_TUTORIAL_STEPS.length - 1, prev + 1))}
                       disabled={tutorialStep === PRACTICE_TUTORIAL_STEPS.length - 1}
-                      className="px-2.5 py-1 bg-yellow-400 hover:bg-yellow-300 disabled:opacity-30 disabled:pointer-events-none text-black font-bold border border-white transition cursor-pointer"
+                      className="px-2.5 py-1 bg-[#f59e0b] hover:bg-[#fbbf24] disabled:opacity-30 disabled:pointer-events-none text-[#0d0f12] font-black border-2 border-[#e5e7eb] active:translate-y-[2px] transition-colors cursor-pointer"
                     >
                       SIGUIENTE ▶
                     </button>
@@ -15586,13 +15653,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               </div>
             )}
 
-            {/* Botón flotante para mostrar guía si fue ocultada (solo escritorio; en móvil está en el header) */}
+            {/* Botón flotante para mostrar guía si fue ocultada */}
             {gameMode === 'practice' && !tutorialVisible && !isMobile && (
               <button
+                type="button"
                 onClick={() => setTutorialVisible(true)}
-                className="absolute top-3 right-4 z-20 px-3 py-1.5 bg-black/90 hover:bg-neutral-800 text-yellow-300 border-2 border-white text-[9px] font-pixel shadow-lg transition cursor-pointer"
+                className="absolute top-3 right-4 z-20 px-3 py-1.5 bg-[#161a20] hover:bg-[#2f3640] text-[#fbbf24] border-2 border-[#e5e7eb] text-[8px] font-pixel shadow-[3px_3px_0_#000] active:translate-y-[2px] transition-colors cursor-pointer"
               >
-                [ MOSTRAR GUÍA TUTORIAL (H) ]
+                MOSTRAR GUÍA (H)
               </button>
             )}
           </div>
@@ -15615,10 +15683,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           />
         )}
 
-        {/* Modal de Arsenal (Armería de Práctica) para selección de armas con munición infinita */}
+        {/* Modal de Arsenal (Armería de Práctica) */}
         {showPracticeArsenal && (
-          <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 animate-in fade-in duration-150">
-            <div className="w-full max-w-6xl h-[92dvh] max-h-[92dvh] my-auto flex flex-col rounded-2xl overflow-hidden border-2 border-amber-400/90 shadow-[0_0_50px_rgba(245,158,11,0.35)] bg-neutral-950">
+          <div className="fixed inset-0 z-50 bg-black/88 flex items-center justify-center p-2 sm:p-4">
+            <div className="w-full max-w-6xl h-[92dvh] max-h-[92dvh] my-auto flex flex-col overflow-hidden border-2 border-[#f59e0b] shadow-[4px_4px_0_#000] bg-[#0d0f12]">
               <ArsenalView
                 onBackToMenu={() => {
                   setShowPracticeArsenal(false);
@@ -15634,80 +15702,86 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           </div>
         )}
 
-        {/* Modal de Pausa Retro Superfighters (adaptado a scroll y altura landscape en móvil) */}
+        {/* Modal de Pausa Estilo Superfighters */}
         {isPaused && !hudState.isMatchOver && !showSettingsModal && !showHudEditor && (
-          <div className="fixed inset-0 bg-black/85 flex flex-col items-center justify-center p-2 sm:p-4 z-50 font-pixel">
+          <div className="fixed inset-0 bg-black/88 flex flex-col items-center justify-center p-2 sm:p-4 z-50 font-pixel">
             <div
-              className={`border-2 border-white bg-black flex flex-col items-center w-full max-h-[92dvh] overflow-y-auto shadow-[0_0_20px_rgba(0,0,0,0.8)] ${
-                isMobile ? 'p-3 gap-2 max-w-md' : 'p-6 gap-3.5 max-w-sm'
+              className={`border-2 border-[#e5e7eb] bg-[#161a20] flex flex-col items-center w-full max-h-[92dvh] overflow-y-auto shadow-[4px_4px_0_#000] ${
+                isMobile ? 'p-3 gap-2 max-w-md' : 'p-5 gap-2.5 max-w-sm'
               }`}
             >
-              <h2 className="text-sm sm:text-base font-bold tracking-widest text-yellow-400 text-center uppercase border-b-2 border-white/20 pb-1.5 w-full shrink-0">
+              <h2 className="text-xs sm:text-sm font-black tracking-widest text-[#fbbf24] text-center uppercase border-b-2 border-[#2f3640] pb-2 w-full shrink-0">
                 PARTIDA EN PAUSA
               </h2>
 
               <button
+                type="button"
                 onClick={() => {
                   if (stateRef.current) {
                     stateRef.current.keysJustPressed = {};
                   }
                   setIsPaused(false);
                 }}
-                className="w-full px-4 py-2.5 bg-neutral-900 hover:bg-white hover:text-black text-white font-pixel text-[10px] border-2 border-white transition cursor-pointer text-center"
+                className="w-full px-4 py-2.5 bg-[#f59e0b] hover:bg-[#fbbf24] text-[#0d0f12] font-black font-pixel text-[10px] border-2 border-[#e5e7eb] shadow-[3px_3px_0_#000] active:translate-y-[2px] transition-colors cursor-pointer text-center"
               >
-                [ CONTINUAR ] (ESC)
+                CONTINUAR (ESC)
               </button>
 
               {gameMode !== 'practice' && (
                 <button
+                  type="button"
                   onClick={() => {
                     setIsPaused(false);
                     restartRound(false);
                   }}
-                  className="w-full px-4 py-2.5 bg-neutral-900 hover:bg-white hover:text-black text-white font-pixel text-[10px] border-2 border-white transition cursor-pointer text-center"
+                  className="w-full px-4 py-2.5 bg-[#0d0f12] hover:bg-[#e5e7eb] hover:text-[#0d0f12] text-[#e5e7eb] font-pixel text-[9px] border-2 border-[#2f3640] hover:border-[#e5e7eb] shadow-[3px_3px_0_#000] active:translate-y-[2px] transition-colors cursor-pointer text-center"
                 >
-                  [ REINICIAR RONDA ]
+                  REINICIAR RONDA
                 </button>
               )}
 
-              {/* Opciones exclusivas de MODO PRÁCTICA en el menú de pausa */}
+              {/* Opciones exclusivas de MODO PRÁCTICA */}
               {gameMode === 'practice' && (
                 <>
                   <button
+                    type="button"
                     onClick={() => {
                       const modes: Array<'adaptive' | 'quiet' | 'aggressive'> = ['adaptive', 'quiet', 'aggressive'];
                       const nextIdx = (modes.indexOf(practiceBotMode) + 1) % modes.length;
                       setPracticeBotMode(modes[nextIdx]);
                     }}
-                    className="w-full px-4 py-2 bg-neutral-900 hover:bg-neutral-800 text-neutral-200 font-pixel text-[9px] border border-white/60 transition cursor-pointer flex items-center justify-between"
+                    className="w-full px-3 py-2 bg-[#0d0f12] hover:border-[#e5e7eb] text-[#d1d5db] font-pixel text-[8px] sm:text-[9px] border-2 border-[#2f3640] active:translate-y-[2px] transition-colors cursor-pointer flex items-center justify-between"
                   >
-                    <span>BOT DUMMY:</span>
-                    <span className="text-yellow-400 font-bold uppercase">
-                      [{practiceBotMode === 'adaptive' ? 'ADAPTATIVO' : practiceBotMode === 'quiet' ? 'BOT QUIETO' : 'AGRESIVO'}]
+                    <span>BOT DUMMY</span>
+                    <span className="text-[#fbbf24] font-bold uppercase">
+                      {practiceBotMode === 'adaptive' ? 'ADAPTATIVO' : practiceBotMode === 'quiet' ? 'QUIETO' : 'AGRESIVO'}
                     </span>
                   </button>
 
                   <button
+                    type="button"
                     onClick={() => setShowHitboxes((prev) => !prev)}
-                    className="w-full px-4 py-2 bg-neutral-900 hover:bg-neutral-800 text-neutral-200 font-pixel text-[9px] border border-white/60 transition cursor-pointer flex items-center justify-between"
+                    className="w-full px-3 py-2 bg-[#0d0f12] hover:border-[#e5e7eb] text-[#d1d5db] font-pixel text-[8px] sm:text-[9px] border-2 border-[#2f3640] active:translate-y-[2px] transition-colors cursor-pointer flex items-center justify-between"
                   >
-                    <span>MOSTRAR HITBOXES:</span>
-                    <span className={showHitboxes ? 'text-cyan-400 font-bold' : 'text-neutral-500'}>
-                      [{showHitboxes ? 'ACTIVADAS' : 'DESACTIVADAS'}]
+                    <span>HITBOXES</span>
+                    <span className={showHitboxes ? 'text-[#fbbf24] font-bold' : 'text-[#6b7280]'}>
+                      {showHitboxes ? 'ACTIVO' : 'APAGADO'}
                     </span>
                   </button>
 
                   <button
+                    type="button"
                     onClick={() => {
                       handleResetDummy();
                       setIsPaused(false);
                     }}
-                    className="w-full px-4 py-2 bg-neutral-900 hover:bg-neutral-800 text-emerald-400 font-pixel text-[9px] border border-emerald-500/60 transition cursor-pointer text-center"
+                    className="w-full px-3 py-2 bg-[#0d0f12] hover:border-[#e5e7eb] text-[#e5e7eb] font-pixel text-[8px] sm:text-[9px] border-2 border-[#2f3640] active:translate-y-[2px] transition-colors cursor-pointer text-center"
                   >
-                    [ RESTABLECER VIDA Y POSICIÓN DUMMY ]
+                    RESTABLECER DUMMY
                   </button>
 
                   <button
+                    type="button"
                     onClick={() => {
                       setTutorialStep(0);
                       setTutorialVisible(true);
@@ -15722,25 +15796,27 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                       };
                       setIsPaused(false);
                     }}
-                    className="w-full px-4 py-2 bg-neutral-900 hover:bg-neutral-800 text-sky-300 font-pixel text-[9px] border border-sky-500/60 transition cursor-pointer text-center"
+                    className="w-full px-3 py-2 bg-[#0d0f12] hover:border-[#e5e7eb] text-[#e5e7eb] font-pixel text-[8px] sm:text-[9px] border-2 border-[#2f3640] active:translate-y-[2px] transition-colors cursor-pointer text-center"
                   >
-                    [ REINICIAR TUTORIAL (PASO 1) ]
+                    REINICIAR TUTORIAL
                   </button>
 
                   <button
+                    type="button"
                     onClick={() => {
                       setIsPaused(false);
                       setShowPracticeArsenal(true);
                     }}
-                    className="w-full px-4 py-2 bg-amber-950/60 hover:bg-amber-800 text-amber-300 font-pixel text-[9px] border border-amber-500 transition cursor-pointer text-center"
+                    className="w-full px-3 py-2 bg-[#0d0f12] hover:bg-[#f59e0b] hover:text-[#0d0f12] text-[#fbbf24] font-pixel text-[8px] sm:text-[9px] border-2 border-[#f59e0b] shadow-[3px_3px_0_#000] active:translate-y-[2px] transition-colors cursor-pointer text-center"
                   >
-                    [ ABRIR ARMERÍA DE PRÁCTICA ]
+                    ARMERÍA DE PRÁCTICA
                   </button>
                 </>
               )}
 
               {gameMode === 'vsBot' && (
                 <button
+                  type="button"
                   onClick={() => {
                     const nextVal = !botPracticeMode;
                     setBotPracticeMode(nextVal);
@@ -15748,33 +15824,36 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                       stateRef.current.botQuiet = nextVal;
                     }
                   }}
-                  className="w-full px-4 py-2 bg-neutral-900 hover:bg-neutral-800 text-neutral-200 font-pixel text-[9px] border border-white/60 transition cursor-pointer flex items-center justify-between"
+                  className="w-full px-3 py-2 bg-[#0d0f12] hover:border-[#e5e7eb] text-[#d1d5db] font-pixel text-[8px] sm:text-[9px] border-2 border-[#2f3640] active:translate-y-[2px] transition-colors cursor-pointer flex items-center justify-between"
                 >
-                  <span>MODO PRÁCTICA:</span>
-                  <span className={botPracticeMode ? 'text-cyan-400 font-bold' : 'text-neutral-500'}>
-                    [{botPracticeMode ? 'BOT QUIETO' : 'IA ACTIVA'}]
+                  <span>MODO IA</span>
+                  <span className={botPracticeMode ? 'text-[#fbbf24] font-bold' : 'text-[#9ca3af]'}>
+                    {botPracticeMode ? 'BOT QUIETO' : 'IA ACTIVA'}
                   </span>
                 </button>
               )}
 
               <button
+                type="button"
                 onClick={() => setShowSettingsModal(true)}
                 data-testid="open-settings-button"
-                className="w-full px-4 py-2 bg-neutral-900 hover:bg-neutral-800 text-cyan-300 font-pixel text-[9px] border border-cyan-400/70 transition cursor-pointer text-center"
+                className="w-full px-4 py-2 bg-[#0d0f12] hover:border-[#e5e7eb] text-[#e5e7eb] font-pixel text-[9px] border-2 border-[#2f3640] shadow-[3px_3px_0_#000] active:translate-y-[2px] transition-colors cursor-pointer text-center"
               >
-                [ AJUSTES ]
+                AJUSTES
               </button>
 
               <button
+                type="button"
                 onClick={() => setShowControlsModal(true)}
-                className="w-full px-4 py-2 bg-neutral-900 hover:bg-neutral-800 text-yellow-300 font-pixel text-[9px] border border-white/60 transition cursor-pointer text-center"
+                className="w-full px-4 py-2 bg-[#0d0f12] hover:border-[#e5e7eb] text-[#fbbf24] font-pixel text-[9px] border-2 border-[#2f3640] shadow-[3px_3px_0_#000] active:translate-y-[2px] transition-colors cursor-pointer text-center"
               >
                 VER CONTROLES
               </button>
 
               <button
+                type="button"
                 onClick={() => setShowExitConfirm(true)}
-                className="w-full px-4 py-2.5 bg-rose-950/60 hover:bg-rose-600 hover:text-white text-rose-300 font-pixel text-[10px] border-2 border-rose-500/80 transition cursor-pointer text-center mt-2"
+                className="w-full px-4 py-2.5 bg-[#0d0f12] hover:bg-[#dc2626] hover:text-white text-[#dc2626] font-pixel text-[9px] border-2 border-[#dc2626] shadow-[3px_3px_0_#000] active:translate-y-[2px] transition-colors cursor-pointer text-center mt-1"
               >
                 SALIR AL MENÚ
               </button>
@@ -15822,26 +15901,28 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           />
         )}
 
-        {/* Modal de Confirmación de Salida */}
+        {/* Modal de Confirmación de Salida (Rojo peligro #dc2626) */}
         {showExitConfirm && (
-          <div className="fixed inset-0 bg-black/95 flex flex-col items-center justify-center p-3 z-50 font-pixel">
-            <div className="border-2 border-rose-500 bg-black p-4 sm:p-6 flex flex-col items-center gap-3 sm:gap-4 max-w-sm w-full max-h-[90dvh] overflow-y-auto text-center shadow-[0_0_30px_rgba(244,63,94,0.3)]">
-              <span className="text-rose-400 text-xs font-bold uppercase tracking-wider">
+          <div className="fixed inset-0 bg-black/90 flex flex-col items-center justify-center p-3 z-50 font-pixel">
+            <div className="border-2 border-[#dc2626] bg-[#161a20] p-4 sm:p-5 flex flex-col items-center gap-3 max-w-sm w-full max-h-[90dvh] overflow-y-auto text-center shadow-[4px_4px_0_#000]">
+              <span className="text-[#dc2626] text-xs font-black uppercase tracking-wider border-b-2 border-[#2f3640] pb-2 w-full">
                 ¿ABANDONAR PARTIDA?
               </span>
-              <p className="text-neutral-300 text-[9px] leading-relaxed">
+              <p className="text-[#d1d5db] text-[9px] leading-relaxed">
                 El progreso de la partida actual se perderá.
               </p>
-              <div className="flex gap-3 w-full mt-2">
+              <div className="flex gap-2.5 w-full mt-1">
                 <button
+                  type="button"
                   onClick={onExitToMenu}
-                  className="flex-1 px-4 py-2.5 bg-rose-600 hover:bg-rose-500 text-white font-pixel text-[10px] border-2 border-white transition cursor-pointer"
+                  className="flex-1 px-4 py-2.5 bg-[#dc2626] hover:bg-[#b91c1c] text-white font-pixel text-[9px] border-2 border-[#e5e7eb] shadow-[3px_3px_0_#000] active:translate-y-[2px] transition-colors cursor-pointer"
                 >
                   SÍ, SALIR
                 </button>
                 <button
+                  type="button"
                   onClick={() => setShowExitConfirm(false)}
-                  className="flex-1 px-4 py-2.5 bg-neutral-900 hover:bg-neutral-800 text-white font-pixel text-[10px] border-2 border-white transition cursor-pointer"
+                  className="flex-1 px-4 py-2.5 bg-[#0d0f12] hover:bg-[#2f3640] text-[#e5e7eb] font-pixel text-[9px] border-2 border-[#2f3640] shadow-[3px_3px_0_#000] active:translate-y-[2px] transition-colors cursor-pointer"
                 >
                   CANCELAR
                 </button>
@@ -15850,42 +15931,43 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           </div>
         )}
 
-        {/* Modal de Controles */}
+        {/* Modal de Guía de Controles Unificado */}
         {showControlsModal && (
-          <div className="fixed inset-0 bg-black/95 flex flex-col items-center justify-center p-3 z-50 font-pixel">
-            <div className="border-2 border-white bg-black p-4 sm:p-5 flex flex-col items-center gap-2.5 sm:gap-3.5 max-w-md w-full max-h-[90dvh] overflow-y-auto shadow-2xl">
-              <h3 className="text-xs font-bold text-yellow-300 uppercase tracking-widest border-b border-white/20 pb-1.5 w-full text-center">
+          <div className="fixed inset-0 bg-black/90 flex flex-col items-center justify-center p-3 z-50 font-pixel">
+            <div className="border-2 border-[#e5e7eb] bg-[#161a20] p-4 sm:p-5 flex flex-col items-center gap-3 max-w-md w-full max-h-[90dvh] overflow-y-auto shadow-[4px_4px_0_#000]">
+              <h3 className="text-[11px] sm:text-xs font-black text-[#fbbf24] uppercase tracking-widest border-b-2 border-[#2f3640] pb-2 w-full text-center">
                 GUÍA DE CONTROLES
               </h3>
 
-              <div className="w-full space-y-2.5 text-[9px] text-neutral-200">
-                <div className="p-2 border border-white/30 bg-neutral-950">
-                  <div className="text-emerald-300 font-bold mb-1">{CONTROLS_TEXT.MOBILE_TITLE}:</div>
-                  <div className="text-neutral-300 text-[8px] leading-relaxed">• {CONTROLS_TEXT.MOBILE_MOVE}</div>
-                  <div className="text-neutral-300 text-[8px] leading-relaxed mt-0.5">• {CONTROLS_TEXT.MOBILE_AIM_FIRE}</div>
-                  <div className="text-neutral-400 text-[8px] leading-relaxed mt-0.5">• {CONTROLS_TEXT.MOBILE_ACTIONS}</div>
+              <div className="w-full space-y-2 text-[8px] sm:text-[9px] text-[#d1d5db]">
+                <div className="p-2.5 border-2 border-[#2f3640] bg-[#0d0f12]">
+                  <div className="text-[#fbbf24] font-bold mb-1 uppercase">{CONTROLS_TEXT.MOBILE_TITLE}</div>
+                  <div className="leading-relaxed">• {CONTROLS_TEXT.MOBILE_MOVE}</div>
+                  <div className="leading-relaxed mt-0.5">• {CONTROLS_TEXT.MOBILE_AIM_FIRE}</div>
+                  <div className="text-[#9ca3af] leading-relaxed mt-0.5">• {CONTROLS_TEXT.MOBILE_ACTIONS}</div>
                 </div>
 
-                <div className="p-2 border border-white/30 bg-neutral-950">
-                  <div className="text-cyan-400 font-bold mb-1">1 JUGADOR (PC / VS BOT):</div>
-                  <div className="text-neutral-300">{CONTROLS_TEXT.SOLO_MOVE} · E (Recoger) · 1-4 (Ranuras)</div>
-                  <div className="text-neutral-400 text-[8px] mt-0.5">{CONTROLS_TEXT.SOLO_ACTIONS} · Mantener M = Apuntar</div>
+                <div className="p-2.5 border-2 border-[#2f3640] bg-[#0d0f12]">
+                  <div className="text-[#fbbf24] font-bold mb-1 uppercase">1 JUGADOR (PC / VS BOT)</div>
+                  <div>{CONTROLS_TEXT.SOLO_MOVE} · E (Recoger) · 1-4 (Ranuras)</div>
+                  <div className="text-[#9ca3af] mt-0.5">{CONTROLS_TEXT.SOLO_ACTIONS} · Mantener M = Apuntar</div>
                 </div>
 
-                <div className="p-2 border border-white/30 bg-neutral-950">
-                  <div className="text-amber-400 font-bold mb-1">DUELO 1v1 (2 JUGADORES):</div>
-                  <div className="text-neutral-300"><span className="text-cyan-300">J1:</span> {CONTROLS_TEXT.P1_1V1_FULL}</div>
-                  <div className="text-neutral-300 mt-1"><span className="text-amber-300">J2:</span> {CONTROLS_TEXT.P2_1V1_FULL}</div>
+                <div className="p-2.5 border-2 border-[#2f3640] bg-[#0d0f12]">
+                  <div className="text-[#fbbf24] font-bold mb-1 uppercase">DUELO 1v1 (2 JUGADORES)</div>
+                  <div><span className="text-[#e5e7eb] font-bold">J1:</span> {CONTROLS_TEXT.P1_1V1_FULL}</div>
+                  <div className="mt-1"><span className="text-[#e5e7eb] font-bold">J2:</span> {CONTROLS_TEXT.P2_1V1_FULL}</div>
                 </div>
 
-                <div className="text-[8px] text-neutral-400 bg-neutral-900/60 p-2 border border-neutral-800">
-                  ⚡ {CONTROLS_TEXT.ROLL_HINT}
+                <div className="text-[8px] text-[#fbbf24] bg-[#090b0e] p-2 border-2 border-[#2f3640]">
+                  {CONTROLS_TEXT.ROLL_HINT}
                 </div>
               </div>
 
               <button
+                type="button"
                 onClick={() => setShowControlsModal(false)}
-                className="w-full px-4 py-2 bg-neutral-900 hover:bg-white hover:text-black text-white font-pixel text-[10px] border-2 border-white transition cursor-pointer mt-1"
+                className="w-full px-4 py-2.5 bg-[#f59e0b] hover:bg-[#fbbf24] text-[#0d0f12] font-black font-pixel text-[9px] border-2 border-[#e5e7eb] shadow-[3px_3px_0_#000] active:translate-y-[2px] transition-colors cursor-pointer"
               >
                 VOLVER (ESC)
               </button>
@@ -15907,23 +15989,25 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             />
           ) : (
             <div className="fixed inset-0 bg-black/90 flex flex-col items-center justify-center p-3 sm:p-6 gap-4 z-50 font-pixel">
-              <div className="border-2 border-white bg-black/95 p-4 sm:p-6 flex flex-col items-center gap-3 sm:gap-4 max-w-md w-full max-h-[90dvh] overflow-y-auto shadow-2xl">
-                <h2 className="text-2xl sm:text-3xl font-bold tracking-wider text-yellow-400 text-center leading-relaxed">
+              <div className="border-2 border-[#e5e7eb] bg-[#161a20] p-4 sm:p-6 flex flex-col items-center gap-3 sm:gap-4 max-w-md w-full max-h-[90dvh] overflow-y-auto shadow-[4px_4px_0_#000]">
+                <h2 className="text-xl sm:text-2xl font-black tracking-wider text-[#fbbf24] text-center leading-relaxed">
                   {hudState.matchWinner}
                 </h2>
-                <p className="text-neutral-300 text-xs text-center font-pixel tabular-nums">
+                <p className="text-[#e5e7eb] text-xs text-center font-pixel tabular-nums">
                   MARCADOR FINAL: {hudState.p1Score} - {hudState.botScore}
                 </p>
-                <div className="flex flex-col sm:flex-row gap-3 mt-3 w-full">
+                <div className="flex flex-col sm:flex-row gap-2.5 mt-2 w-full">
                   <button
+                    type="button"
                     onClick={() => restartRound(true)}
-                    className="flex-1 px-4 py-3 bg-yellow-400 hover:bg-yellow-300 text-black font-pixel text-[10px] border-2 border-white transition cursor-pointer active:translate-y-0.5"
+                    className="flex-1 px-4 py-2.5 bg-[#f59e0b] hover:bg-[#fbbf24] text-[#0d0f12] font-black font-pixel text-[10px] border-2 border-[#e5e7eb] shadow-[3px_3px_0_#000] transition-colors cursor-pointer active:translate-y-[2px]"
                   >
                     REVANCHA (R)
                   </button>
                   <button
+                    type="button"
                     onClick={onExitToMenu}
-                    className="flex-1 px-4 py-3 bg-neutral-900 hover:bg-neutral-800 text-white font-pixel text-[10px] border-2 border-white transition cursor-pointer active:translate-y-0.5"
+                    className="flex-1 px-4 py-2.5 bg-[#0d0f12] hover:bg-[#e5e7eb] hover:text-[#0d0f12] text-[#e5e7eb] font-pixel text-[10px] border-2 border-[#e5e7eb] shadow-[3px_3px_0_#000] transition-colors cursor-pointer active:translate-y-[2px]"
                   >
                     MENÚ
                   </button>

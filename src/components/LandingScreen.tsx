@@ -7,10 +7,13 @@
 // - Transición: Fundido a negro de 500 ms al pulsar PLAY / Enter / Espacio
 // ==============================================================================
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, Suspense } from 'react';
 import { sounds } from '../game/SoundEffects';
-import { Warehouse3DCanvas } from './Warehouse3DCanvas';
 import { useMobileDevice } from '../hooks/useMobileDevice';
+
+const Warehouse3DCanvas = React.lazy(() =>
+  import('./Warehouse3DCanvas').then((mod) => ({ default: mod.Warehouse3DCanvas }))
+);
 
 interface LandingScreenProps {
   onEnter: () => void;
@@ -97,13 +100,26 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({ onEnter }) => {
       onMouseLeave={handleMouseLeave}
       className="relative w-full h-dvh bg-[#060a12] flex items-center justify-center font-pixel select-none overflow-hidden"
     >
-      {/* Capa de Fondo: En escritorio usa 3D PBR; en móvil usa fondo ligero estático sin WebGL */}
+      {/* Capa de Fondo: En escritorio carga 3D PBR diferido (chunk separado); en móvil usa imagen estática sin descargar Three.js */}
       <div className="absolute inset-0 z-0 pointer-events-none">
         {!isMobile && !webglUnavailable ? (
-          <Warehouse3DCanvas
-            pointerRef={pointerRef}
-            onUnavailable={() => setWebglUnavailable(true)}
-          />
+          <Suspense
+            fallback={
+              <img
+                src="/assets/backgrounds/warehouse.jpg"
+                alt="Almacén Clandestino"
+                referrerPolicy="no-referrer"
+                loading="eager"
+                decoding="async"
+                className="w-full h-full object-cover select-none"
+              />
+            }
+          >
+            <Warehouse3DCanvas
+              pointerRef={pointerRef}
+              onUnavailable={() => setWebglUnavailable(true)}
+            />
+          </Suspense>
         ) : (
           <img
             src="/assets/backgrounds/warehouse.jpg"

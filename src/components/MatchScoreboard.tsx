@@ -21,12 +21,12 @@ export const ArenaLiveOverlays: React.FC<ArenaLiveOverlaysProps> = ({
       {/* Racha discreta del jugador (arriba izquierda) */}
       <div>
         {playerStreak >= 2 && (
-          <div className="bg-black/85 border border-amber-400/80 px-2 py-1 flex items-center gap-2 shadow-md">
-            <span className="text-[9px] text-amber-300 font-bold tracking-wider uppercase tabular-nums">
+          <div className="bg-[#0d0f12]/90 border-2 border-[#f59e0b] px-2 py-1 flex items-center gap-2 shadow-[3px_3px_0_#000]">
+            <span className="text-[8px] text-[#fbbf24] font-bold tracking-wider uppercase tabular-nums">
               RACHA x{playerStreak}
             </span>
-            <span className="text-[8px] text-neutral-400">|</span>
-            <span className="text-[8px] text-cyan-300 tabular-nums">
+            <span className="text-[8px] text-[#6b7280]">·</span>
+            <span className="text-[8px] text-[#e5e7eb] tabular-nums">
               {playerRoundDamage} DAÑO
             </span>
           </div>
@@ -39,14 +39,13 @@ export const ArenaLiveOverlays: React.FC<ArenaLiveOverlaysProps> = ({
           {killfeed.slice(0, 3).map((ev) => (
             <div
               key={ev.id}
-              className="bg-black/85 border border-white/25 border-r-2 px-2 py-0.5 text-[8px] flex items-center gap-1.5 shadow-sm"
-              style={{ borderRightColor: ev.killerColor }}
+              className="bg-[#0d0f12]/90 border-2 border-[#2f3640] px-2 py-0.5 text-[7px] flex items-center gap-1.5 shadow-[2px_2px_0_#000]"
             >
-              <span className="font-bold truncate max-w-[78px]" style={{ color: ev.killerColor }}>
+              <span className="font-bold truncate max-w-[76px] text-[#fbbf24]">
                 {ev.killerName}
               </span>
-              <span className="text-neutral-400 text-[7px] uppercase">[{ev.weaponLabel}]</span>
-              <span className="font-bold truncate max-w-[78px]" style={{ color: ev.victimColor }}>
+              <span className="text-[#9ca3af] uppercase">[{ev.weaponLabel}]</span>
+              <span className="font-bold truncate max-w-[76px] text-[#dc2626]">
                 {ev.victimName}
               </span>
             </div>
@@ -86,39 +85,43 @@ export const MatchScoreboard: React.FC<MatchScoreboardProps> = ({
   return (
     <div
       className={`${
-        useFixed ? 'fixed inset-0 z-50 bg-black/90' : 'absolute inset-0 z-30 bg-black/80'
+        useFixed ? 'fixed inset-0 z-50 bg-black/88' : 'absolute inset-0 z-30 bg-black/80'
       } flex items-center justify-center p-2 sm:p-4 font-pixel`}
     >
-      <div className="border-2 border-white bg-neutral-950 p-3 sm:p-5 flex flex-col gap-2.5 sm:gap-3 max-w-xl w-full max-h-[92dvh] overflow-y-auto shadow-[0_0_28px_rgba(0,0,0,0.9)]">
+      <div className="border-2 border-[#e5e7eb] bg-[#161a20] p-3 sm:p-5 flex flex-col gap-2.5 sm:gap-3 max-w-xl w-full max-h-[92dvh] overflow-y-auto shadow-[4px_4px_0_#000]">
         {/* Cabecera */}
-        <div className="flex flex-col items-center text-center border-b border-white/20 pb-2.5 gap-1">
-          <span className="text-[9px] text-cyan-400 tracking-widest uppercase">
+        <div className="flex flex-col items-center text-center border-b-2 border-[#2f3640] pb-2.5 gap-1">
+          <span className="text-[8px] text-[#9ca3af] tracking-widest uppercase">
             {isMatch ? 'RESUMEN FINAL DE PARTIDA' : `FIN DE RONDA ${summary.roundNumber}`}
           </span>
-          <h2 className="text-lg sm:text-2xl font-bold tracking-wider text-yellow-400 leading-tight uppercase">
-            {isMatch ? matchHeadline || summary.winnerName : `${summary.winnerName}`}
+          <h2 className="text-base sm:text-xl font-black tracking-wider text-[#fbbf24] leading-tight uppercase">
+            {isMatch ? matchHeadline || summary.winnerName : summary.winnerName}
           </h2>
-          <p className="text-[10px] text-neutral-300 tabular-nums">
+          <p className="text-[9px] text-[#e5e7eb] tabular-nums">
             MARCADOR: {p1Score} - {botScore}
           </p>
         </div>
 
         {/* Destacado MVP */}
-        <div className="bg-neutral-900 border border-yellow-400/70 px-3 py-2 flex items-center justify-between gap-2">
+        <div className="bg-[#0d0f12] border-2 border-[#f59e0b] px-3 py-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="px-1.5 py-0.5 bg-yellow-400 text-black text-[8px] font-bold tracking-wider shrink-0">
+            <span className="px-1.5 py-0.5 bg-[#f59e0b] text-[#0d0f12] text-[8px] font-black tracking-wider shrink-0">
               MVP
             </span>
-            <span className="text-[10px] text-white font-bold truncate">{summary.mvpName}</span>
+            <span className="text-[9px] sm:text-[10px] text-[#e5e7eb] font-bold truncate">
+              {summary.mvpName}
+            </span>
           </div>
-          <span className="text-[9px] text-amber-300 tabular-nums shrink-0">{summary.mvpReason}</span>
+          <span className="text-[8px] sm:text-[9px] text-[#fbbf24] tabular-nums shrink-0">
+            {summary.mvpReason}
+          </span>
         </div>
 
         {/* Tabla de métricas por luchador */}
-        <div className="w-full overflow-x-auto border border-white/25 bg-black/60">
+        <div className="w-full overflow-x-auto border-2 border-[#2f3640] bg-[#090b0e]">
           <table className="w-full text-left border-collapse text-[8px] sm:text-[9px] tabular-nums">
             <thead>
-              <tr className="border-b border-white/25 text-neutral-400 bg-neutral-900/90">
+              <tr className="border-b-2 border-[#2f3640] text-[#9ca3af] bg-[#0d0f12]">
                 <th className="py-1.5 px-2 font-bold">LUCHADOR</th>
                 <th className="py-1.5 px-1.5 text-right font-bold">R</th>
                 <th className="py-1.5 px-1.5 text-right font-bold">BAJAS</th>
@@ -131,31 +134,33 @@ export const MatchScoreboard: React.FC<MatchScoreboardProps> = ({
               {summary.rows.map((row) => (
                 <tr
                   key={row.id}
-                  className={`border-b border-white/10 last:border-b-0 ${
-                    row.isPlayer ? 'bg-cyan-950/35' : 'bg-transparent'
+                  className={`border-b border-[#2f3640] last:border-b-0 ${
+                    row.isPlayer ? 'bg-[#161a20]' : 'bg-transparent'
                   }`}
                 >
                   <td className="py-1.5 px-2 font-bold">
                     <div className="flex items-center gap-1.5 min-w-0">
                       <span
-                        className="inline-block w-2 h-2 shrink-0"
-                        style={{ backgroundColor: row.color }}
+                        className="inline-block w-2 h-2 shrink-0 border border-[#0d0f12]"
+                        style={{ backgroundColor: row.isPlayer ? '#f59e0b' : '#9ca3af' }}
                       />
-                      <span className="truncate max-w-[135px]" style={{ color: row.isPlayer ? '#67e8f9' : '#f5f5f5' }}>
+                      <span
+                        className={`truncate max-w-[135px] ${
+                          row.isPlayer ? 'text-[#fbbf24]' : 'text-[#e5e7eb]'
+                        }`}
+                      >
                         {row.name}
                       </span>
                       {row.isMvp && (
-                        <span className="px-1 py-0.2 border border-yellow-400 text-yellow-300 text-[7px] shrink-0">
-                          MVP
-                        </span>
+                        <span className="text-[#fbbf24] text-[7px] shrink-0">★</span>
                       )}
                     </div>
                   </td>
-                  <td className="py-1.5 px-1.5 text-right text-yellow-300 font-bold">{row.roundsWon}</td>
-                  <td className="py-1.5 px-1.5 text-right text-white">{row.kills}</td>
-                  <td className="py-1.5 px-1.5 text-right text-amber-300">{row.damageDealt}</td>
-                  <td className="py-1.5 px-1.5 text-right text-cyan-300">{row.accuracy}%</td>
-                  <td className="py-1.5 px-2 text-right text-neutral-300">{row.knockdowns}</td>
+                  <td className="py-1.5 px-1.5 text-right text-[#fbbf24] font-bold">{row.roundsWon}</td>
+                  <td className="py-1.5 px-1.5 text-right text-[#e5e7eb]">{row.kills}</td>
+                  <td className="py-1.5 px-1.5 text-right text-[#d1d5db]">{row.damageDealt}</td>
+                  <td className="py-1.5 px-1.5 text-right text-[#9ca3af]">{row.accuracy}%</td>
+                  <td className="py-1.5 px-2 text-right text-[#9ca3af]">{row.knockdowns}</td>
                 </tr>
               ))}
             </tbody>
@@ -167,16 +172,18 @@ export const MatchScoreboard: React.FC<MatchScoreboardProps> = ({
           <div className="flex flex-col sm:flex-row gap-2.5 w-full pt-1">
             {onRematch && (
               <button
+                type="button"
                 onClick={onRematch}
-                className="flex-1 px-4 py-2.5 bg-yellow-400 hover:bg-yellow-300 text-black font-pixel text-[10px] border-2 border-white transition cursor-pointer active:translate-y-0.5"
+                className="flex-1 px-4 py-2.5 bg-[#f59e0b] hover:bg-[#fbbf24] text-[#0d0f12] font-black font-pixel text-[10px] border-2 border-[#e5e7eb] shadow-[3px_3px_0_#000] transition-colors duration-100 cursor-pointer active:translate-y-[2px]"
               >
                 REVANCHA (R)
               </button>
             )}
             {onExitToMenu && (
               <button
+                type="button"
                 onClick={onExitToMenu}
-                className="flex-1 px-4 py-2.5 bg-neutral-900 hover:bg-neutral-800 text-white font-pixel text-[10px] border-2 border-white transition cursor-pointer active:translate-y-0.5"
+                className="flex-1 px-4 py-2.5 bg-[#0d0f12] hover:bg-[#e5e7eb] hover:text-[#0d0f12] text-[#e5e7eb] font-pixel text-[10px] border-2 border-[#e5e7eb] shadow-[3px_3px_0_#000] transition-colors duration-100 cursor-pointer active:translate-y-[2px]"
               >
                 MENÚ
               </button>
@@ -186,10 +193,11 @@ export const MatchScoreboard: React.FC<MatchScoreboardProps> = ({
           onNextRound && (
             <div className="flex justify-end pt-1">
               <button
+                type="button"
                 onClick={onNextRound}
-                className="px-4 py-2 bg-yellow-400 hover:bg-yellow-300 text-black font-pixel text-[9px] border-2 border-white transition cursor-pointer"
+                className="px-4 py-2 bg-[#f59e0b] hover:bg-[#fbbf24] text-[#0d0f12] font-black font-pixel text-[9px] border-2 border-[#e5e7eb] shadow-[3px_3px_0_#000] transition-colors duration-100 cursor-pointer active:translate-y-[2px]"
               >
-                SIGUIENTE RONDA ▶
+                SIGUIENTE RONDA ►
               </button>
             </div>
           )

@@ -6,6 +6,10 @@
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private isMuted: boolean = false;
+  private sharedNoiseBuffer: AudioBuffer | null = null;
+  private activeShellVoices: number = 0;
+  private activeGunshotVoices: number = 0;
+  private lastGunshotByType: Record<string, number> = {};
 
   private initContext() {
     if (!this.ctx && typeof window !== 'undefined') {
@@ -1229,14 +1233,24 @@ class SoundEngine {
     return 1 + (Math.random() * 2 - 1) * amount;
   }
 
+  private getSharedNoiseBuffer(minDurationSec: number): AudioBuffer | null {
+    if (!this.ctx) return null;
+    const neededSamples = Math.max(1, Math.floor(this.ctx.sampleRate * Math.max(1.5, minDurationSec)));
+    if (!this.sharedNoiseBuffer || this.sharedNoiseBuffer.length < neededSamples) {
+      const buffer = this.ctx.createBuffer(1, neededSamples, this.ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < neededSamples; i++) {
+        data[i] = Math.random() * 2 - 1;
+      }
+      this.sharedNoiseBuffer = buffer;
+    }
+    return this.sharedNoiseBuffer;
+  }
+
   private createNoiseSource(durationSec: number): AudioBufferSourceNode | null {
     if (!this.ctx) return null;
-    const bufferSize = Math.max(1, Math.floor(this.ctx.sampleRate * durationSec));
-    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      data[i] = Math.random() * 2 - 1;
-    }
+    const buffer = this.getSharedNoiseBuffer(durationSec);
+    if (!buffer) return null;
     const source = this.ctx.createBufferSource();
     source.buffer = buffer;
     return source;
@@ -1557,12 +1571,31 @@ class SoundEngine {
     this.initContext();
     if (!this.ctx) return;
 
+    const t = this.ctx.currentTime;
+    const lastT = this.lastGunshotByType[type] ?? -1;
+    if (t - lastT < 0.035) return; // Evita ráfagas solapadas idénticas en <35 ms
+    if (this.activeGunshotVoices >= 6) return; // Tope de voces simultáneas en WebAudio
+    this.lastGunshotByType[type] = t;
+
     if (type === 'bazooka') {
       this.playBazookaLaunch();
       return;
     }
 
-    const t = this.ctx.currentTime;
+    const trackGunshotNode = (node: AudioScheduledSourceNode, ...nodesToDisconnect: AudioNode[]) => {
+      this.activeGunshotVoices++;
+      node.onended = () => {
+        this.activeGunshotVoices = Math.max(0, this.activeGunshotVoices - 1);
+        for (let i = 0; i < nodesToDisconnect.length; i++) {
+          try {
+            nodesToDisconnect[i].disconnect();
+          } catch {
+            // ignore
+          }
+        }
+      };
+    };
+
     const jitter = this.pitchJitter(0.05);
 
     if (type === 'lazer') {
@@ -1575,6 +1608,7 @@ class SoundEngine {
       gain.gain.exponentialRampToValueAtTime(0.006, t + 0.14);
       osc.connect(gain);
       gain.connect(this.ctx.destination);
+      trackGunshotNode(osc, osc, gain);
       osc.start(t);
       osc.stop(t + 0.15);
       return;
@@ -1590,6 +1624,7 @@ class SoundEngine {
       gain.gain.exponentialRampToValueAtTime(0.005, t + 0.1);
       osc.connect(gain);
       gain.connect(this.ctx.destination);
+      trackGunshotNode(osc, osc, gain);
       osc.start(t);
       osc.stop(t + 0.11);
       return;
@@ -1605,6 +1640,7 @@ class SoundEngine {
       gain.gain.exponentialRampToValueAtTime(0.008, t + 0.14);
       osc.connect(gain);
       gain.connect(this.ctx.destination);
+      trackGunshotNode(osc, osc, gain);
       osc.start(t);
       osc.stop(t + 0.15);
       return;
@@ -1622,6 +1658,7 @@ class SoundEngine {
         noise.connect(filter);
         filter.connect(gain);
         gain.connect(this.ctx.destination);
+        trackGunshotNode(noise, noise, filter, gain);
         noise.start(t);
         noise.stop(t + 0.15);
       }
@@ -1680,6 +1717,7 @@ class SoundEngine {
       noise.connect(filter);
       filter.connect(gain);
       gain.connect(this.ctx.destination);
+      trackGunshotNode(noise, noise, filter, gain);
       noise.start(t);
       noise.stop(t + dur + 0.01);
     }
@@ -1694,6 +1732,14 @@ class SoundEngine {
       oscGain.gain.exponentialRampToValueAtTime(0.01, t + 0.15);
       osc.connect(oscGain);
       oscGain.connect(this.ctx.destination);
+      osc.onended = () => {
+        try {
+          osc.disconnect();
+          oscGain.disconnect();
+        } catch {
+          // ignore
+        }
+      };
       osc.start(t);
       osc.stop(t + 0.16);
     }
@@ -2010,7 +2056,9 @@ class SoundEngine {
     if (!this.ctx) return;
 
     const t = this.ctx.currentTime;
-    if (t - this.lastShellClinkTime < 0.035) return; // Evita saturar en ráfagas de M60/Uzi
+    // Cooldown de 55 ms y máximo 3 voces simultáneas para que ráfagas de casquillos jamás saturen WebAudio
+    if (t - this.lastShellClinkTime < 0.055) return;
+    if (this.activeShellVoices >= 3) return;
     this.lastShellClinkTime = t;
 
     try {
@@ -2027,6 +2075,16 @@ class SoundEngine {
 
       osc.connect(gain);
       gain.connect(this.ctx.destination);
+      this.activeShellVoices++;
+      osc.onended = () => {
+        this.activeShellVoices = Math.max(0, this.activeShellVoices - 1);
+        try {
+          osc.disconnect();
+          gain.disconnect();
+        } catch {
+          // ignore
+        }
+      };
       osc.start(t);
       osc.stop(t + 0.06);
     } catch {

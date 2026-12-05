@@ -31,6 +31,7 @@ import {
   resolveNinjaAimBodyFrame,
   resolveNinjaFirearmArmFrame,
 } from '../game/fighter/layeredRenderer';
+import { getBotSheetImage, getBotSpriteSlug } from '../game/fighter/botSpritePack';
 import {
   MAX_SHELL_CASINGS,
   MOBILE_MAX_SHELL_CASINGS,
@@ -13050,7 +13051,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           (isP1 && (playerFaction || BotFaction.Ninja) === BotFaction.Ninja) ||
           (isP2Human && (botFaction || BotFaction.Ninja) === BotFaction.Ninja) ||
           (!isP1 && !isP2Human && (p.faction === BotFaction.Ninja || p.name.toUpperCase().includes('NINJA')));
-        const charPrefix = isGymratFighter ? 'gymrat_' : (isSantaFighter ? 'santaclo_' : 'ninja_');
         const charId = isGymratFighter
           ? 'gymrat'
           : isSantaFighter
@@ -13058,25 +13058,55 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           : isNinjaProtagonist
           ? 'ninja'
           : 'bot';
+        const botSlug = charId === 'bot' ? getBotSpriteSlug(p.faction) : null;
+        const botFactionCfg = botSlug ? getFighterSheetConfig(p.faction || BotFaction.Thug) : null;
+        const charPrefix = botSlug
+          ? `bot_${botSlug}_`
+          : isGymratFighter
+          ? 'gymrat_'
+          : isSantaFighter
+          ? 'santaclo_'
+          : 'ninja_';
         const fighterHandProfile = getCharacterHandProfile(charId, p.name);
 
         const controller = isP1 ? s.p1Controller : isP2Human ? s.p2Controller : undefined;
-        const sheet = isP1 ? s.p1WalkSheet : (isP2Human ? s.botWalkSheet : null);
-        const runSheet = isP1 ? s.p1RunSheet : (isP2Human ? s.botRunSheet : null);
-        const rollSheet = isP1 ? s.p1RollSheet : (isP2Human ? s.botRollSheet : null);
-        const jumpSheet = isP1 ? s.p1JumpSheet : (isP2Human ? s.botJumpSheet : null);
+        const sheet = isP1
+          ? s.p1WalkSheet
+          : isP2Human
+          ? s.botWalkSheet
+          : getBotSheetImage(botSlug, 'walk');
+        const runSheet = isP1
+          ? s.p1RunSheet
+          : isP2Human
+          ? s.botRunSheet
+          : getBotSheetImage(botSlug, 'run');
+        const rollSheet = isP1
+          ? s.p1RollSheet
+          : isP2Human
+          ? s.botRollSheet
+          : getBotSheetImage(botSlug, 'roll');
+        const jumpSheet = isP1
+          ? s.p1JumpSheet
+          : isP2Human
+          ? s.botJumpSheet
+          : getBotSheetImage(botSlug, 'jump');
         const idleImg = isP1
           ? s.p1IdleSprite
           : isP2Human
           ? (s.botIdleSprite || s.p1IdleSprite)
           : (sprite || s.botIdleSprite);
-        const cfg = isP1 ? s.p1SheetConfig : (isP2Human ? s.botSheetConfig : null);
+        const cfg = isP1 ? s.p1SheetConfig : isP2Human ? s.botSheetConfig : botFactionCfg;
         const activeThrowSheet = isP1 ? s.p1ThrowUpSheet : (isP2Human ? s.botThrowUpSheet : null);
         const activeRifleSheet = isP1 ? s.p1RifleSheet : (isP2Human ? s.botRifleSheet : null);
         const activePistolSheet = isP1 ? s.p1PistolSheet : (isP2Human ? s.botPistolSheet : null);
         const activeTwoHandSheet = isP1 ? s.p1TwoHandSheet : (isP2Human ? s.botTwoHandSheet : null);
         const activeOneHandSheet = isP1 ? s.p1OneHandSheet : (isP2Human ? s.botOneHandSheet : null);
-        const activeMeleeSheet = isP1 ? s.p1MeleeSheet : (isP2Human ? s.botMeleeSheet : null);
+        const activeMeleeSheet = isP1
+          ? s.p1MeleeSheet
+          : isP2Human
+          ? s.botMeleeSheet
+          : getBotSheetImage(botSlug, 'melee');
+        const botSwordSheet = botSlug ? getBotSheetImage(botSlug, 'sword') : null;
         // Sombra suave proyectada bajo los pies del Ninja y los bots (solo visual, sin colisión)
         if (p.isAlive) {
           ctx.save();
@@ -13691,6 +13721,21 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           ctx.imageSmoothingEnabled = false;
           ctx.drawImage(activeSwordSheet, sCol * sw, sRow * sh, sw, sh, swordDrawX, swordDrawY, swordDrawW, swordDrawH);
           ctx.imageSmoothingEnabled = prevSmooth;
+        } else if (
+          charId === 'bot' &&
+          p.isOneHandAttacking &&
+          isBladeWeapon(p.equippedWeapon) &&
+          botSwordSheet &&
+          botSwordSheet.complete &&
+          botSwordSheet.naturalWidth > 0
+        ) {
+          // F8.0: Bots con espada/katana/machete usan SU PROPIA hoja `bot_<slug>_sword.png` (jamás Ninja)
+          const swordCols = cfg?.swordCols || 4;
+          const swordRows = cfg?.swordRows || 1;
+          const safeFrame = Math.min(swordCols - 1, Math.max(0, p.oneHandAnimFrame || 0));
+          const botSwordW = charW * (168 / 120);
+          const botSwordX = -botSwordW * 0.40;
+          drawSheetFrame(ctx, botSwordSheet, `${charPrefix}sword`, safeFrame, swordCols, swordRows, botSwordX, drawY, botSwordW, charH);
         } else if (p.isOneHandAttacking) {
           const custom1hSheet = isGymratFighter
             ? s.gymratOneHandSheets[p.equippedWeapon]
@@ -14038,11 +14083,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             const meleeRows = cfg?.meleeRows || 3;
             const safeRow = Math.max(0, Math.min(meleeRows - 1, p.meleeComboStep));
             const safeCol = Math.max(0, Math.min(meleeCols - 1, p.meleeAnimFrame));
-            const frameIndex = safeRow * 6 + safeCol;
-            const targetDrawW = charW * (300 / 210);
-            const targetDrawX = -targetDrawW / 2;
+            const frameIndex = safeRow * meleeCols + safeCol;
+            const targetDrawW = charId === 'bot' ? charW * (140 / 120) : charW * (300 / 210);
+            const targetDrawX = charId === 'bot' ? -targetDrawW * 0.43 : -targetDrawW / 2;
 
-            drawSheetFrame(ctx, activeMeleeSheet, 'ninja_melee', frameIndex, meleeCols, meleeRows, targetDrawX, drawY, targetDrawW, charH);
+            drawSheetFrame(ctx, activeMeleeSheet, `${charPrefix}melee`, frameIndex, meleeCols, meleeRows, targetDrawX, drawY, targetDrawW, charH);
 
             if (isOneHandBluntWeapon(p.equippedWeapon)) {
               const wImg = s.weaponImages[p.equippedWeapon] || null;
@@ -14082,14 +14127,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           jumpSheet.complete &&
           jumpSheet.naturalWidth > 0
         ) {
-          const isGymrat =
-            p.name.toUpperCase().includes('GYMRAT') ||
-            (isP1 && (playerFaction || BotFaction.Ninja) === BotFaction.Gymrat);
-
-          const isSanta =
-            p.name.toUpperCase().includes('SANTA') ||
-            (isP1 && (playerFaction || BotFaction.Ninja) === BotFaction.Santa) ||
-            (!isP1 && (botFaction || BotFaction.Ninja) === BotFaction.Santa);
+          const isGymrat = isGymratFighter;
+          const isSanta = isSantaFighter;
 
           const jumpCols = cfg.jumpCols || (isGymrat || isSanta ? 6 : 3);
           const jumpRows = cfg.jumpRows || (isGymrat || isSanta ? 1 : 2);
@@ -14172,6 +14211,39 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           const safeFrame = Math.min(totalRollFrames - 1, Math.max(0, Math.floor(rollProgress * totalRollFrames)));
           drawSheetFrame(ctx, rollSheet, `${charPrefix}roll`, safeFrame, rollCols, rollRows, drawX, drawY, charW, charH);
         } else if (
+          charId === 'bot' &&
+          (isBladeAttacking ||
+            p.isSwordAttacking ||
+            (p.isOneHandAttacking && isBladeWeapon(p.equippedWeapon))) &&
+          botSwordSheet &&
+          botSwordSheet.complete &&
+          botSwordSheet.naturalWidth > 0
+        ) {
+          // F8.0: Bots usan SU PROPIA hoja de espada `bot_<slug>_sword.png` (JAMÁS el sprite del Ninja)
+          const swordCols = cfg?.swordCols || 4;
+          const swordRows = cfg?.swordRows || 1;
+          const rawFrame = p.isSwordAttacking
+            ? p.swordAnimFrame || 0
+            : p.isOneHandAttacking
+            ? p.oneHandAnimFrame || 0
+            : p.meleeAnimFrame || 1;
+          const safeFrame = Math.min(swordCols - 1, Math.max(0, rawFrame));
+          const botSwordW = charW * (168 / 120);
+          const botSwordX = -botSwordW * 0.40;
+          drawSheetFrame(
+            ctx,
+            botSwordSheet,
+            `${charPrefix}sword`,
+            safeFrame,
+            swordCols,
+            swordRows,
+            botSwordX,
+            drawY,
+            botSwordW,
+            charH
+          );
+        } else if (
+          charId === 'ninja' &&
           isBladeAttacking &&
           s.swordComboSheet &&
           s.swordComboSheet.complete &&

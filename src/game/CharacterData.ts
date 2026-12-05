@@ -4,6 +4,7 @@
 // ==============================================================================
 
 import { BotFaction, BotArchetypeDatabase } from './BotData';
+import { getBotSpritePackSpec } from './fighter/botSpritePack';
 import frameMetaData from '../data/frameMeta.json';
 
 export { frameMetaData };
@@ -481,6 +482,12 @@ export interface FighterSheetConfig {
   throwUpRows?: number;
   throwUpTotalFrames?: number;
   throwUpReleaseFrame?: number;
+
+  hasSwordSheet?: boolean;
+  swordSheetUrl?: string;
+  swordCols?: number;
+  swordRows?: number;
+  swordTotalFrames?: number;
 }
 
 /**
@@ -570,13 +577,57 @@ export function getFighterSheetConfig(faction: BotFaction | string): FighterShee
     };
   }
 
-  // Si no es un protagonista con hoja completa, consultar BotArchetypeDatabase
+  // Si no es un protagonista con hoja completa, consultar BotArchetypeDatabase + BotSpritePack aislado (F8.0)
   const botArch = BotArchetypeDatabase[faction as BotFaction];
   if (!botArch) {
     return {
       faction,
-      idleUrl: '/assets/sprites/player/ninja.png',
+      idleUrl: '/assets/sprites/bot/thug.png',
       hasWalkSheet: false,
+    };
+  }
+
+  const botPack = getBotSpritePackSpec(faction);
+  if (botPack) {
+    return {
+      faction,
+      idleUrl: botArch.spriteUrl || botPack.idleUrl,
+      hasWalkSheet: true,
+      walkSheetUrl: botPack.walk.url,
+      cols: botPack.walk.cols,
+      rows: botPack.walk.rows,
+      totalFrames: botPack.walk.totalFrames,
+
+      hasRunSheet: true,
+      runSheetUrl: botPack.run.url,
+      runCols: botPack.run.cols,
+      runRows: botPack.run.rows,
+      runTotalFrames: botPack.run.totalFrames,
+
+      hasJumpSheet: true,
+      jumpSheetUrl: botPack.jump.url,
+      jumpCols: botPack.jump.cols,
+      jumpRows: botPack.jump.rows,
+      jumpTotalFrames: botPack.jump.totalFrames,
+
+      hasRollSheet: true,
+      rollSheetUrl: botPack.roll.url,
+      rollCols: botPack.roll.cols,
+      rollRows: botPack.roll.rows,
+      rollTotalFrames: botPack.roll.totalFrames,
+
+      hasMeleeSheet: true,
+      meleeSheetUrl: botPack.melee.url,
+      meleeCols: botPack.melee.cols,
+      meleeRows: botPack.melee.rows,
+      meleeTotalFramesPerRow: botPack.melee.totalFrames,
+      meleeHitFrame: 1,
+
+      hasSwordSheet: true,
+      swordSheetUrl: botPack.sword.url,
+      swordCols: botPack.sword.cols,
+      swordRows: botPack.sword.rows,
+      swordTotalFrames: botPack.sword.totalFrames,
     };
   }
 

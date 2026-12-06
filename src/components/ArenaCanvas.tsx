@@ -714,9 +714,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     playerStreak: 0,
     playerRoundDamage: 0,
     killfeed: [] as KillfeedEntry[],
-    campaignStage: 'enemies' as 'enemies' | 'boss_alert' | 'boss' | 'victory' | 'defeat',
+    campaignStage: 'enemies' as 'enemies' | 'duel_intermission' | 'boss_alert' | 'boss' | 'victory' | 'defeat',
     campaignEnemiesDefeated: 0,
     campaignEnemiesTotal: campaignWorld ? campaignWorld.stageEnemies.length : 0,
+    campaignCurrentDuel: 1,
+    campaignTotalDuels: campaignWorld ? campaignWorld.stageEnemies.length + 1 : 0,
+    campaignNextRivalName: '',
     campaignBoss: null as {
       name: string;
       title: string;
@@ -956,7 +959,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     coopWave?: number;
     coopIntermission?: boolean;
     coopIntermissionTicks?: number;
-    campaignStage?: 'enemies' | 'boss_alert' | 'boss' | 'victory' | 'defeat';
+    campaignStage?: 'enemies' | 'duel_intermission' | 'boss_alert' | 'boss' | 'victory' | 'defeat';
+    campaignDuelIntermissionTicks?: number;
+    campaignNextRivalName?: string;
+    campaignCurrentDuel?: number;
+    campaignTotalDuels?: number;
     campaignBossAlertTicks?: number;
     campaignReinforcementQueue?: CampaignEnemySpec[];
     campaignNextBotId?: number;
@@ -3672,16 +3679,21 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       roundActive: true,
       announcement:
         gameMode === 'campaign'
-          ? `MUNDO ${(campaignWorldIndex ?? 0) + 1} · ¡PELEA!`
+          ? `MUNDO ${(campaignWorldIndex ?? 0) + 1} · DUELO 1/${getCampaignWorldByIndex(campaignWorldIndex ?? 0).stageEnemies.length + 1}`
           : '¡PELEA!',
       announcementTicks: 90,
       campaignStage: gameMode === 'campaign' ? 'enemies' : undefined,
+      campaignDuelIntermissionTicks: 0,
+      campaignNextRivalName: '',
+      campaignCurrentDuel: 1,
+      campaignTotalDuels:
+        gameMode === 'campaign'
+          ? getCampaignWorldByIndex(campaignWorldIndex ?? 0).stageEnemies.length + 1
+          : 0,
       campaignBossAlertTicks: 0,
       campaignReinforcementQueue:
         gameMode === 'campaign'
-          ? getCampaignWorldByIndex(campaignWorldIndex ?? 0).stageEnemies.slice(
-              getCampaignWorldByIndex(campaignWorldIndex ?? 0).maxSimultaneous
-            )
+          ? getCampaignWorldByIndex(campaignWorldIndex ?? 0).stageEnemies.slice(1)
           : undefined,
       campaignNextBotId: 10,
       campaignEnemiesDefeated: 0,
@@ -4004,14 +4016,18 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     if (gameMode === 'campaign') {
       const worldDef = getCampaignWorldByIndex(campaignWorldIndex ?? 0);
       s.campaignStage = 'enemies';
+      s.campaignDuelIntermissionTicks = 0;
+      s.campaignNextRivalName = '';
+      s.campaignCurrentDuel = 1;
+      s.campaignTotalDuels = worldDef.stageEnemies.length + 1;
       s.campaignBossAlertTicks = 0;
-      s.campaignReinforcementQueue = worldDef.stageEnemies.slice(worldDef.maxSimultaneous);
+      s.campaignReinforcementQueue = worldDef.stageEnemies.slice(1);
       s.campaignNextBotId = 10;
       s.campaignEnemiesDefeated = 0;
       s.campaignEnemiesTotal = worldDef.stageEnemies.length;
       s.campaignWorldIdx = worldDef.index;
       s.campaignRetiredBotIds = [];
-      s.announcement = `MUNDO ${worldDef.worldNumber} · ¡PELEA!`;
+      s.announcement = `MUNDO ${worldDef.worldNumber} · DUELO 1/${worldDef.stageEnemies.length + 1}`;
     } else {
       s.announcement = '¡PELEA!';
     }
@@ -4070,6 +4086,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         gameMode === 'campaign'
           ? getCampaignWorldByIndex(campaignWorldIndex ?? 0).stageEnemies.length
           : 0,
+      campaignCurrentDuel: 1,
+      campaignTotalDuels:
+        gameMode === 'campaign'
+          ? getCampaignWorldByIndex(campaignWorldIndex ?? 0).stageEnemies.length + 1
+          : 0,
+      campaignNextRivalName: '',
       campaignBoss: null,
       campaignOutcome: null,
       campaignFinalScore: 0,
@@ -5162,11 +5184,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         }
       } else if (gameMode === 'campaign') {
         const worldDef = getCampaignWorldByIndex(s.campaignWorldIdx ?? campaignWorldIndex ?? 0);
+        const totalDuels = worldDef.stageEnemies.length + 1;
 
         if (!p1.isAlive && s.roundActive) {
           s.roundActive = false;
           s.campaignStage = 'defeat';
-          s.announcement = '¡DERROTA EN CAMPAÑA!';
+          s.announcement = '¡DERROTA EN MODO EXTREMO!';
           s.announcementTicks = 9999;
           sounds.playRoundGong(false);
           recordCampaignDefeat();
@@ -5195,112 +5218,147 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             const aliveEnemies = s.bots.filter((b) => b.state.isAlive);
             const queue = s.campaignReinforcementQueue || [];
 
-            // Refuerzo inmediato al caer un enemigo manteniendo tope <= maxSimultaneous (3) para 60 FPS
-            if (queue.length > 0 && aliveEnemies.length < worldDef.maxSimultaneous) {
-              const nextSpec = queue.shift()!;
-              const nextId = s.campaignNextBotId ?? 10;
-              s.campaignNextBotId = nextId + 1;
-              const deadIdx = s.bots.findIndex((b) => !b.state.isAlive);
-              const reinforcement = createCampaignEnemyBot(
-                s.worldConfig,
-                nextSpec,
-                nextId,
-                nextId,
-                p1.x
-              );
-              if (deadIdx >= 0) {
-                s.bots.splice(deadIdx, 1, reinforcement);
+            if (aliveEnemies.length === 0) {
+              if (queue.length > 0) {
+                // Escalera 1v1: transición dramática de 1.5s (90 ticks) + curación +25% HP antes del siguiente rival
+                const nextSpec = queue[0];
+                const nextArch = getBotArchetype(nextSpec.faction);
+                const nextRivalName = nextArch.name.toUpperCase();
+                const nextDuelNum = Math.min(totalDuels - 1, (s.campaignEnemiesDefeated || 0) + 1);
+
+                s.campaignStage = 'duel_intermission';
+                s.campaignDuelIntermissionTicks = 90; // 1.5 s a 60 Hz
+                s.campaignNextRivalName = nextRivalName;
+                s.campaignCurrentDuel = nextDuelNum;
+                s.announcement = `DUELO ${nextDuelNum}/${totalDuels} · ${nextRivalName}`;
+                s.announcementTicks = 90;
+                sounds.playRoundGong(true);
+
+                const healGain = Math.min(p1.maxHealth - p1.health, Math.round(p1.maxHealth * 0.25));
+                if (healGain > 0) {
+                  p1.health += healGain;
+                  s.floatingTexts.push({
+                    id: s.nextEntityId++,
+                    text: `+${healGain} HP · SIGUIENTE RIVAL`,
+                    x: p1.x,
+                    y: p1.y - 42,
+                    color: '#22c55e',
+                    life: 65,
+                  });
+                }
               } else {
-                s.bots.push(reinforcement);
-              }
-              addSparks(reinforcement.state.x, reinforcement.state.y, '#ef4444', 18);
-              s.floatingTexts.push({
-                id: s.nextEntityId++,
-                text: '¡REFUERZO ENEMIGO!',
-                x: reinforcement.state.x,
-                y: reinforcement.state.y - 42,
-                color: '#fbbf24',
-                life: 55,
-              });
-            }
+                // Cayó el último rival de la escalera -> ¡ALERTA DE JEFE! (2.2s = 132 ticks, +35% HP + suministro en plataforma)
+                s.campaignStage = 'boss_alert';
+                s.campaignBossAlertTicks = 132; // 2.2 s a 60 Hz
+                s.campaignCurrentDuel = totalDuels;
+                s.campaignNextRivalName = worldDef.boss.name;
+                s.announcement = '¡ALERTA DE JEFE!';
+                s.announcementTicks = 132;
+                sounds.playRoundGong(true);
 
-            // Si cayeron todos los enemigos de Etapa 1 y no quedan refuerzos -> ALERTA DE JEFE
-            if (aliveEnemies.length === 0 && queue.length === 0) {
-              s.campaignStage = 'boss_alert';
-              s.campaignBossAlertTicks = 150; // 2.5 s de alerta arcade
-              s.announcement = '¡ALERTA DE JEFE!';
-              s.announcementTicks = 150;
-              sounds.playRoundGong(true);
+                const healGain = Math.min(p1.maxHealth - p1.health, Math.round(p1.maxHealth * 0.35));
+                if (healGain > 0) {
+                  p1.health += healGain;
+                  s.floatingTexts.push({
+                    id: s.nextEntityId++,
+                    text: `+${healGain} HP · ¡PREPÁRATE!`,
+                    x: p1.x,
+                    y: p1.y - 42,
+                    color: '#22c55e',
+                    life: 70,
+                  });
+                }
 
-              // Recuperación táctica moderada + suministro antes del Jefe
-              const healGain = Math.min(p1.maxHealth - p1.health, Math.round(p1.maxHealth * 0.3));
-              if (healGain > 0) {
-                p1.health += healGain;
-                s.floatingTexts.push({
+                const supplyCandidates: Array<{ x: number; y: number }> =
+                  s.weaponSlots && s.weaponSlots.length > 0
+                    ? s.weaponSlots.map((slot) => ({ x: slot.x, y: slot.y }))
+                    : s.worldConfig.weaponSpawns && s.worldConfig.weaponSpawns.length > 0
+                    ? s.worldConfig.weaponSpawns.map((pt) => ({ x: pt.x, y: pt.y }))
+                    : [];
+
+                const sortedSupplyPoints = [...supplyCandidates].sort(
+                  (a, b) => Math.hypot(a.x - p1.x, a.y - p1.y) - Math.hypot(b.x - p1.x, b.y - p1.y)
+                );
+
+                const getNearestPlatformPoint = (offsetX: number): { x: number; y: number } => {
+                  const platforms = s.platforms && s.platforms.length > 0 ? s.platforms : s.worldConfig.platforms;
+                  const nearestPlat = [...platforms].sort((a, b) => {
+                    const ax = a.x + a.w * 0.5;
+                    const bx = b.x + b.w * 0.5;
+                    return Math.hypot(ax - p1.x, a.y - p1.y) - Math.hypot(bx - p1.x, b.y - p1.y);
+                  })[0];
+                  if (nearestPlat) {
+                    const minX = nearestPlat.x + Math.min(28, nearestPlat.w * 0.25);
+                    const maxX = nearestPlat.x + nearestPlat.w - Math.min(28, nearestPlat.w * 0.25);
+                    const clampedX = Math.max(minX, Math.min(maxX, p1.x + offsetX));
+                    return { x: clampedX, y: nearestPlat.y - 18 };
+                  }
+                  return { x: Math.max(80, Math.min(880, p1.x + offsetX)), y: Math.min(440, p1.y - 12) };
+                };
+
+                const medkitPos = sortedSupplyPoints[0] ?? getNearestPlatformPoint(-32);
+                const weaponPos = sortedSupplyPoints[1] ?? getNearestPlatformPoint(32);
+
+                s.medkits.push({
                   id: s.nextEntityId++,
-                  text: `+${healGain} HP · ¡PREPÁRATE!`,
-                  x: p1.x,
-                  y: p1.y - 42,
-                  color: '#22c55e',
-                  life: 70,
+                  x: medkitPos.x,
+                  y: medkitPos.y,
+                  baseY: medkitPos.y,
+                  bobTicks: 0,
+                });
+                const eligibleSupply = SpawnableWeaponsList.filter((w) => w !== WeaponType.Fists);
+                const bonusWeapon =
+                  eligibleSupply[Math.floor(Math.random() * eligibleSupply.length)] ||
+                  WeaponType.Shotgun;
+                s.worldWeapons.push({
+                  id: s.nextEntityId++,
+                  weaponType: bonusWeapon,
+                  x: weaponPos.x,
+                  y: weaponPos.y,
+                  baseY: weaponPos.y,
+                  bobTicks: 10,
+                  ageTicks: 0,
+                  maxLifeTicks: 1200,
+                  pickupCooldownTicks: 15,
                 });
               }
-
-              const supplyCandidates: Array<{ x: number; y: number }> =
-                s.weaponSlots && s.weaponSlots.length > 0
-                  ? s.weaponSlots.map((slot) => ({ x: slot.x, y: slot.y }))
-                  : s.worldConfig.weaponSpawns && s.worldConfig.weaponSpawns.length > 0
-                  ? s.worldConfig.weaponSpawns.map((pt) => ({ x: pt.x, y: pt.y }))
-                  : [];
-
-              const sortedSupplyPoints = [...supplyCandidates].sort(
-                (a, b) => Math.hypot(a.x - p1.x, a.y - p1.y) - Math.hypot(b.x - p1.x, b.y - p1.y)
-              );
-
-              const getNearestPlatformPoint = (offsetX: number): { x: number; y: number } => {
-                const platforms = s.platforms && s.platforms.length > 0 ? s.platforms : s.worldConfig.platforms;
-                const nearestPlat = [...platforms].sort((a, b) => {
-                  const ax = a.x + a.w * 0.5;
-                  const bx = b.x + b.w * 0.5;
-                  return Math.hypot(ax - p1.x, a.y - p1.y) - Math.hypot(bx - p1.x, b.y - p1.y);
-                })[0];
-                if (nearestPlat) {
-                  const minX = nearestPlat.x + Math.min(28, nearestPlat.w * 0.25);
-                  const maxX = nearestPlat.x + nearestPlat.w - Math.min(28, nearestPlat.w * 0.25);
-                  const clampedX = Math.max(minX, Math.min(maxX, p1.x + offsetX));
-                  return { x: clampedX, y: nearestPlat.y - 18 };
-                }
-                return { x: Math.max(80, Math.min(880, p1.x + offsetX)), y: Math.min(440, p1.y - 12) };
-              };
-
-              const medkitPos = sortedSupplyPoints[0] ?? getNearestPlatformPoint(-32);
-              const weaponPos = sortedSupplyPoints[1] ?? getNearestPlatformPoint(32);
-
-              s.medkits.push({
-                id: s.nextEntityId++,
-                x: medkitPos.x,
-                y: medkitPos.y,
-                baseY: medkitPos.y,
-                bobTicks: 0,
-              });
-              const eligibleSupply = SpawnableWeaponsList.filter((w) => w !== WeaponType.Fists);
-              const bonusWeapon =
-                eligibleSupply[Math.floor(Math.random() * eligibleSupply.length)] ||
-                WeaponType.Shotgun;
-              s.worldWeapons.push({
-                id: s.nextEntityId++,
-                weaponType: bonusWeapon,
-                x: weaponPos.x,
-                y: weaponPos.y,
-                baseY: weaponPos.y,
-                bobTicks: 10,
-                ageTicks: 0,
-                maxLifeTicks: 1200,
-                pickupCooldownTicks: 15,
-              });
+            }
+          } else if (stage === 'duel_intermission') {
+            s.campaignDuelIntermissionTicks = (s.campaignDuelIntermissionTicks ?? 90) - 1;
+            if (s.campaignDuelIntermissionTicks <= 0) {
+              const queue = s.campaignReinforcementQueue || [];
+              const nextSpec = queue.shift();
+              if (nextSpec) {
+                const nextId = s.campaignNextBotId ?? 10;
+                s.campaignNextBotId = nextId + 1;
+                const nextBot = createCampaignEnemyBot(
+                  s.worldConfig,
+                  nextSpec,
+                  nextId,
+                  0,
+                  p1.x
+                );
+                // Garantizar estrictamente 1 solo bot enemigo activo en la arena (1v1)
+                s.bots = [nextBot];
+                s.campaignStage = 'enemies';
+                addSparks(nextBot.state.x, nextBot.state.y, '#ef4444', 20);
+                sounds.playRoundGong(true);
+                s.announcement = `¡${nextBot.state.name}!`;
+                s.announcementTicks = 75;
+                s.floatingTexts.push({
+                  id: s.nextEntityId++,
+                  text: `¡DUELO ${s.campaignCurrentDuel || 2}/${totalDuels}!`,
+                  x: nextBot.state.x,
+                  y: nextBot.state.y - 44,
+                  color: '#fbbf24',
+                  life: 60,
+                });
+              } else {
+                s.campaignStage = 'enemies';
+              }
             }
           } else if (stage === 'boss_alert') {
-            s.campaignBossAlertTicks = (s.campaignBossAlertTicks ?? 150) - 1;
+            s.campaignBossAlertTicks = (s.campaignBossAlertTicks ?? 132) - 1;
             if (s.campaignBossAlertTicks <= 0) {
               s.campaignStage = 'boss';
               const bossId = s.campaignNextBotId ?? 50;
@@ -5332,7 +5390,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               const runScore = worldDef.baseClearScore + hpBonus + killBonus;
               const updatedProg = recordCampaignWorldClear(worldDef.index, runScore);
 
-              s.announcement = isFinalWorld ? '¡CAMPAÑA COMPLETADA!' : '¡JEFE DERROTADO!';
+              s.announcement = isFinalWorld ? '¡MODO EXTREMO COMPLETADO!' : '¡JEFE DERROTADO!';
               s.announcementTicks = 9999;
               sounds.playRoundGong(true);
 
@@ -5341,7 +5399,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   ...prev,
                   isMatchOver: true,
                   matchWinner: isFinalWorld
-                    ? '¡CAMPAÑA COMPLETADA!'
+                    ? '¡MODO EXTREMO COMPLETADO!'
                     : `¡MUNDO ${worldDef.worldNumber} SUPERADO!`,
                   campaignStage: 'victory',
                   campaignOutcome: isFinalWorld ? 'campaign_complete' : 'world_cleared',
@@ -13080,6 +13138,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             campaignStage: s.campaignStage ?? prev.campaignStage,
             campaignEnemiesDefeated: s.campaignEnemiesDefeated ?? prev.campaignEnemiesDefeated,
             campaignEnemiesTotal: s.campaignEnemiesTotal ?? prev.campaignEnemiesTotal,
+            campaignCurrentDuel: s.campaignCurrentDuel ?? prev.campaignCurrentDuel,
+            campaignTotalDuels: s.campaignTotalDuels ?? prev.campaignTotalDuels,
+            campaignNextRivalName: s.campaignNextRivalName ?? prev.campaignNextRivalName,
             campaignBoss: bossHudSnapshot,
           }));
         }
@@ -15430,8 +15491,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             <span className="px-1 text-[7px] text-[#fbbf24] font-bold whitespace-nowrap tabular-nums">
               {gameMode === 'campaign' && campaignWorld
                 ? hudState.campaignStage === 'boss' || hudState.campaignStage === 'boss_alert'
-                  ? `M${campaignWorld.worldNumber}/7 · BOSS`
-                  : `M${campaignWorld.worldNumber}/7 · ${hudState.campaignEnemiesDefeated}/${hudState.campaignEnemiesTotal}`
+                  ? `M${campaignWorld.worldNumber} · JEFE FINAL`
+                  : `M${campaignWorld.worldNumber} · DUELO ${hudState.campaignCurrentDuel}/${hudState.campaignTotalDuels}`
                 : hudState.maxRounds >= 999
                 ? gameMode === 'practice'
                   ? 'PRÁC'
@@ -15497,26 +15558,26 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             <div className="flex items-center gap-2.5 text-[#d1d5db]">
               <span className="text-[#fbbf24] font-black uppercase tracking-wider">
                 {gameMode === 'campaign' && campaignWorld
-                  ? `MUNDO ${campaignWorld.worldNumber}/${CAMPAIGN_WORLDS.length} · ${campaignWorld.name}`
+                  ? `MUNDO ${campaignWorld.worldNumber} · ${campaignWorld.name}`
                   : hudState.worldName}
               </span>
               <span className="text-[#2f3640]">|</span>
               <span className="text-[#e5e7eb] tabular-nums">
                 {gameMode === 'campaign' && campaignWorld
                   ? hudState.campaignStage === 'boss' || hudState.campaignStage === 'boss_alert'
-                    ? 'ETAPA 2 · JEFE FINAL'
-                    : `ETAPA 1 · ${hudState.campaignEnemiesDefeated}/${hudState.campaignEnemiesTotal} CAÍDOS`
+                    ? `MUNDO ${campaignWorld.worldNumber} · JEFE FINAL`
+                    : `MUNDO ${campaignWorld.worldNumber} · DUELO ${hudState.campaignCurrentDuel}/${hudState.campaignTotalDuels}`
                   : hudState.maxRounds >= 999
                   ? `RONDA ${hudState.round} (INFINITO)`
                   : `RONDA ${hudState.round}/${hudState.maxRounds}`}
               </span>
             </div>
 
-            {/* Centro de Pantalla: J1 vs COM / J2 / BOTS / Práctica / Campaña */}
+            {/* Centro de Pantalla: J1 vs COM / J2 / BOTS / Práctica / Modo Extremo */}
             <div className="flex items-center gap-3 font-pixel text-[9px]">
               {gameMode === 'campaign' && campaignWorld ? (
                 <div className="flex items-center gap-2">
-                  <span className="text-[#fbbf24] font-bold">CAMPAÑA</span>
+                  <span className="text-[#dc2626] font-black">MODO EXTREMO</span>
                   <span className="text-[#fbbf24]">{'★'.repeat(campaignWorld.intensity)}</span>
                   <span
                     className={`px-1.5 py-0.5 border text-[8px] font-black uppercase ${
@@ -15668,6 +15729,27 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               visible={!isPaused && !hudState.isMatchOver && gameMode !== 'practice'}
             />
 
+            {/* Banner Arcade: Transición entre Duelos 1v1 (Modo Extremo) */}
+            {gameMode === 'campaign' &&
+              campaignWorld &&
+              hudState.campaignStage === 'duel_intermission' &&
+              !hudState.isMatchOver &&
+              !isPaused && (
+                <div className="pointer-events-none absolute inset-x-0 top-3 sm:top-6 z-30 flex justify-center px-3 font-pixel">
+                  <div className="border-2 border-[#f59e0b] bg-[#161a20]/95 px-4 py-2 sm:px-6 sm:py-2.5 shadow-[4px_4px_0_#000] text-center max-w-md w-full">
+                    <div className="text-[#fbbf24] font-black tracking-[0.16em] text-[9px] sm:text-[11px] uppercase">
+                      DUELO {hudState.campaignCurrentDuel} / {hudState.campaignTotalDuels} · SIGUIENTE RIVAL
+                    </div>
+                    <div className="text-white font-black uppercase text-xs sm:text-sm mt-1 drop-shadow-[2px_2px_0_#000]">
+                      {hudState.campaignNextRivalName}
+                    </div>
+                    <div className="text-[#86efac] text-[7px] sm:text-[8px] uppercase mt-0.5">
+                      +25% HP RECUPERADO
+                    </div>
+                  </div>
+                </div>
+              )}
+
             {/* Banner Arcade: ¡ALERTA DE JEFE! (no bloquea el movimiento) */}
             {gameMode === 'campaign' &&
               campaignWorld &&
@@ -15685,7 +15767,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                       {campaignWorld.boss.name}
                     </div>
                     <div className="text-[#d1d5db] text-[7px] sm:text-[8px] uppercase mt-0.5">
-                      {campaignWorld.boss.title} · RECOGE EL SUMINISTRO
+                      {campaignWorld.boss.title} · +35% HP Y SUMINISTRO LISTO
                     </div>
                   </div>
                 </div>
@@ -16182,15 +16264,15 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   }`}
                 >
                   {hudState.campaignOutcome === 'campaign_complete'
-                    ? '★ ¡CAMPAÑA COMPLETADA! ★'
+                    ? '★ ¡MODO EXTREMO COMPLETADO! ★'
                     : hudState.campaignOutcome === 'world_cleared'
                     ? `¡MUNDO ${campaignWorld.worldNumber} SUPERADO!`
-                    : '¡DERROTA EN COMBATE!'}
+                    : '¡DERROTA EN MODO EXTREMO!'}
                 </h2>
 
                 {hudState.campaignOutcome === 'defeat' ? (
                   <p className="text-[8px] sm:text-[9px] text-[#d1d5db] leading-relaxed">
-                    Reintenta la etapa de inmediato para vencer a{' '}
+                    Reintenta la escalera 1v1 para llegar y derrotar a{' '}
                     <span className="text-[#fca5a5] font-bold">{campaignWorld.boss.name}</span>.
                   </p>
                 ) : (
@@ -16206,7 +16288,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                       </span>
                     </div>
                     <div className="flex items-center justify-between">
-                      <span className="text-[#9ca3af]">PROGRESO</span>
+                      <span className="text-[#9ca3af]">PROGRESO EXTREMO</span>
                       <span className="text-[#86efac] font-bold tabular-nums">
                         {Math.max(hudState.campaignCompletedCount, campaignWorld.worldNumber)}/{CAMPAIGN_WORLDS.length} MUNDOS
                       </span>
@@ -16220,7 +16302,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                       )}
                     {hudState.campaignOutcome === 'campaign_complete' && (
                       <div className="mt-1 pt-1.5 border-t border-[#2f3640] text-[7px] sm:text-[8px] text-[#fbbf24] uppercase">
-                        HAS CONQUISTADO LOS 7 MUNDOS Y DERROTADO AL TITÁN BLINDADO.
+                        HAS SUPERADO LOS 7 MUNDOS Y DERROTADO AL TITÁN BLINDADO.
                       </div>
                     )}
                   </div>
@@ -16262,7 +16344,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                     onClick={onExitToMenu}
                     className="w-full px-4 py-2.5 bg-[#0d0f12] hover:bg-[#e5e7eb] hover:text-[#0d0f12] text-[#e5e7eb] font-pixel text-[9px] border-2 border-[#e5e7eb] shadow-[3px_3px_0_#000] active:translate-y-[2px] transition-colors cursor-pointer"
                   >
-                    MAPA DE CAMPAÑA
+                    MAPA EXTREMO
                   </button>
                 </div>
               </div>

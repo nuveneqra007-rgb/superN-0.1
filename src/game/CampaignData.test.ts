@@ -6,6 +6,8 @@ import {
   CAMPAIGN_STORAGE_KEY,
   CAMPAIGN_WORLDS,
   StorageLike,
+  computeCampaignBossPower,
+  computeCampaignEnemyPower,
   createDefaultCampaignProgress,
   getCampaignWorldById,
   getCampaignWorldByIndex,
@@ -35,7 +37,8 @@ function createMemoryStorage(): StorageLike {
 }
 
 describe('CampaignData — 7 Mundos, Arquetipos y Escalado', () => {
-  it('define exactamente 7 mundos válidos mapeados a BATTLE_WORLDS en WorldData.ts', () => {
+  it('define exactamente 7 mundos válidos en formato 1v1 secuencial (CAMPAIGN_MAX_SIMULTANEOUS_BOTS === 1)', () => {
+    assert.equal(CAMPAIGN_MAX_SIMULTANEOUS_BOTS, 1);
     assert.equal(CAMPAIGN_WORLDS.length, 7);
 
     const battleWorldIds = new Set(BATTLE_WORLDS.map((w) => w.id));
@@ -48,9 +51,10 @@ describe('CampaignData — 7 Mundos, Arquetipos y Escalado', () => {
       assert.ok(battleWorldIds.has(world.worldId), `worldId "${world.worldId}" debe existir en BATTLE_WORLDS`);
       assert.equal(getWorldConfig(world.worldId).id, world.worldId);
       assert.equal(world.intensity, idx + 1);
-      assert.ok(
-        world.maxSimultaneous >= 1 && world.maxSimultaneous <= CAMPAIGN_MAX_SIMULTANEOUS_BOTS,
-        `maxSimultaneous en mundo ${world.worldNumber} no debe exceder ${CAMPAIGN_MAX_SIMULTANEOUS_BOTS}`
+      assert.equal(
+        world.maxSimultaneous,
+        1,
+        `maxSimultaneous en mundo ${world.worldNumber} debe ser exactamente 1 (Gauntlet 1v1)`
       );
     });
   });
@@ -95,6 +99,24 @@ describe('CampaignData — 7 Mundos, Arquetipos y Escalado', () => {
     assert.equal(finalWorld.boss.faction, BotFaction.Boss_Tank);
     assert.equal(finalWorld.boss.hpMultiplier, 2.3);
     assert.equal(finalWorld.boss.difficulty, 'expert');
+  });
+
+  it('ordena la escalera 1v1 de cada mundo estrictamente del rival más débil al más fuerte hasta el Jefe', () => {
+    for (const world of CAMPAIGN_WORLDS) {
+      const powers = world.stageEnemies.map((enemy) => computeCampaignEnemyPower(enemy));
+      for (let i = 1; i < powers.length; i++) {
+        assert.ok(
+          powers[i] > powers[i - 1],
+          `Mundo ${world.worldNumber} (${world.name}): rival #${i + 1} (${powers[i].toFixed(1)}) debe superar a rival #${i} (${powers[i - 1].toFixed(1)})`
+        );
+      }
+      const bossPower = computeCampaignBossPower(world.boss);
+      const strongestRegular = powers[powers.length - 1];
+      assert.ok(
+        bossPower > strongestRegular,
+        `Mundo ${world.worldNumber} (${world.name}): el Jefe ${world.boss.name} (${bossPower.toFixed(1)}) debe superar al último rival normal (${strongestRegular.toFixed(1)})`
+      );
+    }
   });
 
   it('permite consultar mundos por índice (con clamping seguro) y por ID', () => {

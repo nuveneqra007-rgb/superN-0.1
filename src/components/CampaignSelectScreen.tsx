@@ -1,5 +1,5 @@
 // ==============================================================================
-// CampaignSelectScreen.tsx — Selector de Mundos de Campaña (7 Mundos + Jefes)
+// CampaignSelectScreen.tsx — Selector de Mundos de Modo Extremo (7 Mundos · Duelos 1v1 + Jefes)
 // Estética industrial Superfighters Deluxe (#0d0f12 / #161a20), bordes pixel 2px,
 // sombras duras negras, acento ámbar (#f59e0b) y rojo peligro/BOSS (#dc2626).
 // 100% adaptable a PC y móvil horizontal (h-dvh sin desbordes).
@@ -187,13 +187,20 @@ export const CampaignSelectScreen: React.FC<CampaignSelectScreenProps> = ({
             <span className="text-[#dc2626] drop-shadow-[3px_3px_0_#000]">N</span>
           </div>
 
-          <span
-            className={`border-2 border-[#dc2626] bg-[#1a0f12] text-[#fbbf24] font-black tracking-wider uppercase whitespace-nowrap ${
-              isMobile ? 'px-1.5 py-0.5 text-[7px]' : 'px-2.5 py-1 text-[8px]'
-            }`}
-          >
-            CAMPAÑA · 7 MUNDOS
-          </span>
+          <div className="flex items-center gap-2 min-w-0">
+            <span
+              className={`border-2 border-[#dc2626] bg-[#1a0f12] text-[#fbbf24] font-black tracking-wider uppercase whitespace-nowrap ${
+                isMobile ? 'px-1.5 py-0.5 text-[7px]' : 'px-2.5 py-1 text-[8px]'
+              }`}
+            >
+              MODO EXTREMO
+            </span>
+            {!isMobile && (
+              <span className="hidden lg:inline-block text-[7px] text-[#9ca3af] tracking-widest uppercase whitespace-nowrap">
+                7 MUNDOS · DUELOS 1v1 + JEFES
+              </span>
+            )}
+          </div>
         </div>
 
         {/* Progreso global + controles */}
@@ -221,8 +228,8 @@ export const CampaignSelectScreen: React.FC<CampaignSelectScreenProps> = ({
                 setConfirmReset(true);
               }}
               className="p-1.5 bg-[#161a20] border-2 border-[#2f3640] hover:border-[#dc2626] text-[#9ca3af] hover:text-[#dc2626] active:translate-y-[2px] shadow-[3px_3px_0_#000] transition-colors cursor-pointer"
-              title="Reiniciar progreso de campaña"
-              aria-label="Reiniciar progreso de campaña"
+              title="Reiniciar progreso de Modo Extremo"
+              aria-label="Reiniciar progreso de Modo Extremo"
             >
               <RotateCcw className="w-3.5 h-3.5" />
             </button>
@@ -413,7 +420,7 @@ export const CampaignSelectScreen: React.FC<CampaignSelectScreenProps> = ({
                       </span>
                       <span className="text-[#9ca3af] truncate">
                         {world.stageEnemies.length}{' '}
-                        {world.stageEnemies.length === 1 ? 'BOT' : 'BOTS'} + JEFE
+                        {world.stageEnemies.length === 1 ? 'DUELO 1v1' : 'DUELOS 1v1'} + JEFE
                       </span>
                     </div>
                   </div>
@@ -496,26 +503,32 @@ export const CampaignSelectScreen: React.FC<CampaignSelectScreenProps> = ({
               </div>
             </div>
 
-            {/* Etapa 1: Escuadrón */}
+            {/* Escalera de duelos 1v1 secuenciales */}
             <div className="border-2 border-[#2f3640] bg-[#0d0f12] p-2">
               <div className="flex items-center justify-between text-[7px] text-[#9ca3af] uppercase mb-1.5">
-                <span>ETAPA 1 · ESCUADRÓN ({selectedWorld.stageEnemies.length})</span>
-                {selectedWorld.stageEnemies.length > selectedWorld.maxSimultaneous && (
-                  <span className="text-[#fbbf24]">REFUERZOS MÁX. 3</span>
-                )}
+                <span>
+                  ESCALERA 1v1 ({selectedWorld.stageEnemies.length} + JEFE)
+                </span>
+                <span className="text-[#fbbf24]">1 VS 1 SECUENCIAL</span>
               </div>
-              <div className="flex flex-wrap gap-1">
+              <div className="flex flex-wrap items-center gap-1">
                 {selectedWorld.stageEnemies.map((enemy, i) => {
                   const arch = getBotArchetype(enemy.faction);
                   return (
-                    <span
-                      key={`${enemy.faction}-${i}`}
-                      className="px-1.5 py-0.5 bg-[#161a20] border border-[#2f3640] text-[#e5e7eb] text-[7px] uppercase"
-                    >
-                      {arch.name}
-                    </span>
+                    <React.Fragment key={`${enemy.faction}-${i}`}>
+                      <span className="px-1.5 py-0.5 bg-[#161a20] border border-[#2f3640] text-[#e5e7eb] text-[7px] uppercase">
+                        <span className="text-[#fbbf24] mr-1">{i + 1}.</span>
+                        {arch.name}
+                      </span>
+                      <span className="text-[7px] text-[#6b7280]" aria-hidden="true">
+                        →
+                      </span>
+                    </React.Fragment>
                   );
                 })}
+                <span className="px-1.5 py-0.5 bg-[#450a0a] border border-[#dc2626] text-[#fca5a5] text-[7px] font-black uppercase">
+                  JEFE
+                </span>
               </div>
             </div>
 
@@ -615,10 +628,10 @@ export const CampaignSelectScreen: React.FC<CampaignSelectScreenProps> = ({
         <div className="fixed inset-0 bg-black/90 flex items-center justify-center p-3 z-50">
           <div className="border-2 border-[#dc2626] bg-[#161a20] p-4 flex flex-col items-center gap-3 max-w-sm w-full shadow-[4px_4px_0_#000] text-center">
             <h3 className="text-[10px] text-[#dc2626] font-black uppercase border-b-2 border-[#2f3640] pb-2 w-full">
-              ¿REINICIAR PROGRESO DE CAMPAÑA?
+              ¿REINICIAR PROGRESO DE MODO EXTREMO?
             </h3>
             <p className="text-[8px] text-[#d1d5db] leading-relaxed">
-              Se volverán a bloquear los mundos 2 al 7 y se reiniciará tu puntuación de campaña.
+              Se volverán a bloquear los mundos 2 al 7 y se reiniciará tu puntuación de Modo Extremo.
             </p>
             <div className="flex gap-2 w-full">
               <button

@@ -1,10 +1,10 @@
 // =============================================================
-// CampaignData.ts — Modo Campaña (Arcade por 7 Mundos)
-// Progresión oficial con escalado táctico y Jefes Finales por mundo
+// CampaignData.ts — MODO EXTREMO (Escalera 1v1 + Jefes por 7 Mundos)
+// Progresión oficial en duelos secuenciales con Jefes Finales por mundo
 // =============================================================
 
-import { BotFaction } from './BotData';
-import { WeaponType } from './WeaponData';
+import { BotFaction, getBotArchetype } from './BotData';
+import { WeaponType, getWeapon } from './WeaponData';
 
 export type CampaignDifficulty = 'easy' | 'normal' | 'hard' | 'expert';
 
@@ -57,7 +57,50 @@ export interface StorageLike {
 }
 
 export const CAMPAIGN_STORAGE_KEY = 'supern_campaign_progress_v1';
-export const CAMPAIGN_MAX_SIMULTANEOUS_BOTS = 3;
+export const CAMPAIGN_MAX_SIMULTANEOUS_BOTS = 1;
+
+const DIFFICULTY_POWER_WEIGHT: Record<CampaignDifficulty, number> = {
+  easy: 0.85,
+  normal: 1.0,
+  hard: 1.18,
+  expert: 1.35,
+};
+
+/**
+ * Calcula un índice objetivo de poder de combate para verificar que cada mundo
+ * ordena sus duelos 1v1 estrictamente del rival más débil al más fuerte hasta el Jefe.
+ */
+export function computeCampaignEnemyPower(enemy: CampaignEnemySpec): number {
+  const arch = getBotArchetype(enemy.faction);
+  const effectiveHp = arch.maxHealth * (enemy.hpMultiplier ?? 1);
+  const combatFactor =
+    (arch.damageDealtModifier * (0.65 + arch.speedModifier * 0.35)) /
+    Math.max(0.4, arch.damageTakenModifier);
+  const weapon = enemy.weapon ? getWeapon(enemy.weapon) : undefined;
+  const weaponBonus =
+    enemy.weapon && enemy.weapon !== WeaponType.Fists
+      ? weapon?.category === 'Firearm'
+        ? 18
+        : 8
+      : 0;
+  return effectiveHp * combatFactor * DIFFICULTY_POWER_WEIGHT[enemy.difficulty] + weaponBonus;
+}
+
+export function computeCampaignBossPower(boss: CampaignBossSpec): number {
+  const arch = getBotArchetype(boss.faction);
+  const effectiveHp = arch.maxHealth * boss.hpMultiplier;
+  const combatFactor =
+    (arch.damageDealtModifier * boss.damageMultiplier * (0.65 + arch.speedModifier * 0.35)) /
+    Math.max(0.4, arch.damageTakenModifier);
+  const weapon = boss.weapon ? getWeapon(boss.weapon) : undefined;
+  const weaponBonus =
+    boss.weapon && boss.weapon !== WeaponType.Fists
+      ? weapon?.category === 'Firearm'
+        ? 18
+        : 8
+      : 0;
+  return effectiveHp * combatFactor * DIFFICULTY_POWER_WEIGHT[boss.difficulty] + weaponBonus;
+}
 
 export const CAMPAIGN_WORLDS: readonly CampaignWorldDef[] = [
   {
@@ -67,9 +110,9 @@ export const CAMPAIGN_WORLDS: readonly CampaignWorldDef[] = [
     name: 'Arena Clásica',
     subtitle: 'Almacén industrial · Iniciación',
     intensity: 1,
-    maxSimultaneous: 3,
+    maxSimultaneous: 1,
     stageEnemies: [
-      { faction: BotFaction.Thug, difficulty: 'easy', weapon: WeaponType.Fists },
+      { faction: BotFaction.Thug, difficulty: 'easy', weapon: WeaponType.Fists, hpMultiplier: 1.0 },
     ],
     boss: {
       name: 'EL CAPO CALLEJERO',
@@ -92,10 +135,10 @@ export const CAMPAIGN_WORLDS: readonly CampaignWorldDef[] = [
     name: 'Puerto Maldito',
     subtitle: 'Muelles nocturnos · Contrabando',
     intensity: 2,
-    maxSimultaneous: 3,
+    maxSimultaneous: 1,
     stageEnemies: [
-      { faction: BotFaction.Gangster, difficulty: 'normal', weapon: WeaponType.Pistol },
-      { faction: BotFaction.Punk, difficulty: 'normal', weapon: WeaponType.Bat },
+      { faction: BotFaction.Punk, difficulty: 'easy', weapon: WeaponType.Bat, hpMultiplier: 1.0 },
+      { faction: BotFaction.Gangster, difficulty: 'normal', weapon: WeaponType.Pistol, hpMultiplier: 1.05 },
     ],
     boss: {
       name: 'SARGENTO DEL MUELLE',
@@ -118,11 +161,11 @@ export const CAMPAIGN_WORLDS: readonly CampaignWorldDef[] = [
     name: 'Fundición Roja',
     subtitle: 'Acería ardiente · Prensa hidráulica',
     intensity: 3,
-    maxSimultaneous: 3,
+    maxSimultaneous: 1,
     stageEnemies: [
-      { faction: BotFaction.Biker, difficulty: 'normal', weapon: WeaponType.LeadPipe },
-      { faction: BotFaction.Gangster, difficulty: 'normal', weapon: WeaponType.Uzi },
-      { faction: BotFaction.Punk, difficulty: 'normal', weapon: WeaponType.Machete },
+      { faction: BotFaction.Punk, difficulty: 'normal', weapon: WeaponType.Machete, hpMultiplier: 1.0 },
+      { faction: BotFaction.Gangster, difficulty: 'normal', weapon: WeaponType.Uzi, hpMultiplier: 1.05 },
+      { faction: BotFaction.Biker, difficulty: 'hard', weapon: WeaponType.LeadPipe, hpMultiplier: 1.12 },
     ],
     boss: {
       name: 'FORJADOR BERSERKER',
@@ -145,11 +188,11 @@ export const CAMPAIGN_WORLDS: readonly CampaignWorldDef[] = [
     name: 'Metro Neón',
     subtitle: 'Andén subterráneo · Comando táctico',
     intensity: 4,
-    maxSimultaneous: 3,
+    maxSimultaneous: 1,
     stageEnemies: [
-      { faction: BotFaction.MetroCop, difficulty: 'hard', weapon: WeaponType.SMG },
-      { faction: BotFaction.Agent, difficulty: 'hard', weapon: WeaponType.SilencedPistol },
-      { faction: BotFaction.Sniper, difficulty: 'hard', weapon: WeaponType.Carbine },
+      { faction: BotFaction.MetroCop, difficulty: 'normal', weapon: WeaponType.SMG, hpMultiplier: 1.0 },
+      { faction: BotFaction.Sniper, difficulty: 'hard', weapon: WeaponType.Carbine, hpMultiplier: 1.05 },
+      { faction: BotFaction.Agent, difficulty: 'hard', weapon: WeaponType.SilencedPistol, hpMultiplier: 1.12 },
     ],
     boss: {
       name: 'SOMBRA DEL ANDÉN',
@@ -170,14 +213,14 @@ export const CAMPAIGN_WORLDS: readonly CampaignWorldDef[] = [
     worldNumber: 5,
     worldId: 'toxico',
     name: 'Laboratorio Tóxico',
-    subtitle: 'Zona de cuarentena · Horda mutante',
+    subtitle: 'Zona de cuarentena · Escalera mutante',
     intensity: 5,
-    maxSimultaneous: 3,
+    maxSimultaneous: 1,
     stageEnemies: [
-      { faction: BotFaction.Zombie, difficulty: 'hard', weapon: WeaponType.Fists },
-      { faction: BotFaction.Zombie, difficulty: 'hard', weapon: WeaponType.Pipe },
-      { faction: BotFaction.Soldier, difficulty: 'hard', weapon: WeaponType.Rifle },
-      { faction: BotFaction.Mutant, difficulty: 'hard', weapon: WeaponType.Hammer },
+      { faction: BotFaction.Zombie, difficulty: 'normal', weapon: WeaponType.Fists, hpMultiplier: 1.0 },
+      { faction: BotFaction.Zombie, difficulty: 'hard', weapon: WeaponType.Pipe, hpMultiplier: 1.1 },
+      { faction: BotFaction.Soldier, difficulty: 'hard', weapon: WeaponType.Rifle, hpMultiplier: 1.05 },
+      { faction: BotFaction.Mutant, difficulty: 'hard', weapon: WeaponType.Hammer, hpMultiplier: 1.0 },
     ],
     boss: {
       name: 'SUJETO ZERO',
@@ -200,12 +243,12 @@ export const CAMPAIGN_WORLDS: readonly CampaignWorldDef[] = [
     name: 'Foso "БОЙ!"',
     subtitle: 'Coliseo clandestino · Élite armada',
     intensity: 6,
-    maxSimultaneous: 3,
+    maxSimultaneous: 1,
     stageEnemies: [
-      { faction: BotFaction.Soldier, difficulty: 'hard', weapon: WeaponType.Assault },
-      { faction: BotFaction.Agent, difficulty: 'hard', weapon: WeaponType.MP50 },
-      { faction: BotFaction.Sniper, difficulty: 'hard', weapon: WeaponType.Sniper },
-      { faction: BotFaction.Cowboy, difficulty: 'hard', weapon: WeaponType.Magnum },
+      { faction: BotFaction.Sniper, difficulty: 'hard', weapon: WeaponType.Sniper, hpMultiplier: 1.0 },
+      { faction: BotFaction.Soldier, difficulty: 'hard', weapon: WeaponType.Assault, hpMultiplier: 1.05 },
+      { faction: BotFaction.Agent, difficulty: 'hard', weapon: WeaponType.MP50, hpMultiplier: 1.12 },
+      { faction: BotFaction.Cowboy, difficulty: 'expert', weapon: WeaponType.Magnum, hpMultiplier: 1.15 },
     ],
     boss: {
       name: 'CAMPEÓN DEL FOSO',
@@ -226,15 +269,15 @@ export const CAMPAIGN_WORLDS: readonly CampaignWorldDef[] = [
     worldNumber: 7,
     worldId: 'azotea',
     name: 'Azotea Hotel',
-    subtitle: 'Clímax final · Escuadrón supremo',
+    subtitle: 'Clímax final · Gauntlet supremo',
     intensity: 7,
-    maxSimultaneous: 3,
+    maxSimultaneous: 1,
     stageEnemies: [
-      { faction: BotFaction.Soldier, difficulty: 'hard', weapon: WeaponType.Assault },
-      { faction: BotFaction.Assassin, difficulty: 'hard', weapon: WeaponType.Katana },
-      { faction: BotFaction.Sniper, difficulty: 'hard', weapon: WeaponType.Sniper },
-      { faction: BotFaction.Agent, difficulty: 'hard', weapon: WeaponType.MP50 },
-      { faction: BotFaction.Mutant, difficulty: 'hard', weapon: WeaponType.Shotgun },
+      { faction: BotFaction.Sniper, difficulty: 'hard', weapon: WeaponType.Sniper, hpMultiplier: 1.0 },
+      { faction: BotFaction.Soldier, difficulty: 'hard', weapon: WeaponType.Assault, hpMultiplier: 1.05 },
+      { faction: BotFaction.Agent, difficulty: 'hard', weapon: WeaponType.MP50, hpMultiplier: 1.12 },
+      { faction: BotFaction.Assassin, difficulty: 'expert', weapon: WeaponType.Katana, hpMultiplier: 1.15 },
+      { faction: BotFaction.Mutant, difficulty: 'expert', weapon: WeaponType.Shotgun, hpMultiplier: 1.05 },
     ],
     boss: {
       name: 'TITÁN BLINDADO',

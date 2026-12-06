@@ -347,7 +347,7 @@ export function fireWeaponProjectiles(params: FireWeaponParams): FireWeaponResul
         pelletCount: count,
         lifeTicks: 0,
         maxLifeTicks: maxLife,
-        color: isDark ? '#c084fc' : '#fbbf24',
+        color: '#fb923c',
         ballisticType,
         lifestealRatio: isDark ? 0.5 : undefined,
         knockbackOverrideX: isSawedOff ? 290 : undefined,
@@ -359,8 +359,8 @@ export function fireWeaponProjectiles(params: FireWeaponParams): FireWeaponResul
       ballisticType,
       recoilForce: isSawedOff ? 95 : 75,
       screenShake: 7,
-      sparkColor: isDark ? '#c084fc' : '#fde047',
-      sparkCount: 12,
+      sparkColor: '#fbbf24',
+      sparkCount: 10,
     };
   }
 
@@ -382,12 +382,23 @@ export function fireWeaponProjectiles(params: FireWeaponParams): FireWeaponResul
       : ballisticType === 'sniper_pierce' || weaponType === WeaponType.Sniper
       ? 99
       : undefined;
-  const projColor =
-    isStealth
-      ? '#94a3b8'
-      : ballisticType === 'sniper_pierce'
-      ? '#fef08a'
-      : bulletColor || '#facc15';
+  const isHeavyCaliber =
+    weaponType === WeaponType.Magnum || weaponType === WeaponType.Revolver;
+  const isRifleCaliber =
+    weaponType === WeaponType.Assault ||
+    weaponType === WeaponType.Rifle ||
+    weaponType === WeaponType.Carbine ||
+    weaponType === WeaponType.M60;
+  const projColor = isStealth
+    ? '#cbd5e1'
+    : ballisticType === 'sniper_pierce'
+    ? '#e2e8f0'
+    : isHeavyCaliber
+    ? '#fde68a'
+    : isRifleCaliber
+    ? '#f59e0b'
+    : '#fbbf24';
+  void bulletColor;
 
   for (let i = 0; i < count; i++) {
     const spreadAngle = ((Math.random() - 0.5) * ((wpn.accuracyDeg || 3) * Math.PI)) / 180;
@@ -430,7 +441,7 @@ export function fireWeaponProjectiles(params: FireWeaponParams): FireWeaponResul
     ballisticType,
     recoilForce,
     screenShake,
-    sparkColor: isStealth ? '#cbd5e1' : '#fde047',
-    sparkCount: isStealth ? 3 : 9,
+    sparkColor: isStealth ? '#cbd5e1' : '#fbbf24',
+    sparkCount: isStealth ? 2 : 7,
   };
 }

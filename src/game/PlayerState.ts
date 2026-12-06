@@ -95,6 +95,10 @@ export interface PlayerState {
   aimAngle?: number;
   aimFacingRight?: boolean;
   fireHoldTicks?: number;
+  autoFireCooldownTicks?: number;
+  autoFireActive?: boolean;
+  dryFireCooldownTicks?: number;
+  dryFireLocked?: boolean;
   burstRemaining?: number;
   burstTickTimer?: number;
   burstCooldownTicks?: number;

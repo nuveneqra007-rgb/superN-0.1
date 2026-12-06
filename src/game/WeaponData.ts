@@ -1560,6 +1560,48 @@ export function isAutomaticFirearm(type: WeaponType): boolean {
   return AUTOMATIC_FIREARM_WEAPONS.has(type);
 }
 
+/**
+ * Intervalo real de fuego continuo a 60 Hz (en ticks por disparo) para armas automáticas.
+ * Retorna 0 para armas semiautomáticas, de cerrojo, escopetas, lanzadores, arco o melee
+ * (que disparan estrictamente 1 tiro por pulsación/suelta).
+ */
+const AUTO_FIRE_INTERVAL_TICKS: Partial<Record<WeaponType, number>> = {
+  // Muy rápidas (~15 tiros/s)
+  [WeaponType.Uzi]: 4,
+  [WeaponType.SilencedUzi]: 4,
+  [WeaponType.MachinePistol]: 4,
+  // Subfusiles (~12 tiros/s)
+  [WeaponType.SMG]: 5,
+  [WeaponType.MP50]: 5,
+  [WeaponType.TommyGun]: 5,
+  // Rifles de asalto y ametralladora pesada (~10 tiros/s)
+  [WeaponType.Assault]: 6,
+  [WeaponType.Rifle]: 6,
+  [WeaponType.M60]: 6,
+  // Carabina táctica precisa (~8.5 tiros/s)
+  [WeaponType.Carbine]: 7,
+  // Emisión continua especial (Flamethrower / Lazer)
+  [WeaponType.Flamethrower]: 4,
+  [WeaponType.Lazer]: 2,
+};
+
+export function getAutoFireIntervalTicks(type: WeaponType): number {
+  return AUTO_FIRE_INTERVAL_TICKS[type] ?? 0;
+}
+
+/**
+ * Verdadero únicamente para armas de fuego automáticas balísticas convencionales
+ * (disparo continuo bala a bala mientras se mantiene el gatillo; excluye Flamethrower y Lazer
+ * que poseen emisión de chorro/haz dedicado).
+ */
+export function isBallisticAutoFirearm(type: WeaponType): boolean {
+  return (
+    AUTOMATIC_FIREARM_WEAPONS.has(type) &&
+    type !== WeaponType.Flamethrower &&
+    type !== WeaponType.Lazer
+  );
+}
+
 export interface WeaponStunData {
   stunLight: number;
   stunMedium: number;

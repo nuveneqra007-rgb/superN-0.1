@@ -1,0 +1,1813 @@
+{
+  "version": "rigby2d-v1",
+  "frameWidth": 148,
+  "frameHeight": 157,
+  "origin": [
+    74.0,
+    112.0
+  ],
+  "fps": 15.0,
+  "bots": {
+    "thug": {
+      "sheetUrl": "/assets/sprites/bot/rigby/bot_thug.png",
+      "handColor": "#ff9562",
+      "scale": 1.0
+    },
+    "punk": {
+      "sheetUrl": "/assets/sprites/bot/rigby/bot_punk.png",
+      "handColor": "#ff9562",
+      "scale": 1.0
+    },
+    "biker": {
+      "sheetUrl": "/assets/sprites/bot/rigby/bot_biker.png",
+      "handColor": "#ff9562",
+      "scale": 1.0
+    },
+    "gangster": {
+      "sheetUrl": "/assets/sprites/bot/rigby/bot_gangster.png",
+      "handColor": "#ffc0a0",
+      "scale": 1.0
+    },
+    "police": {
+      "sheetUrl": "/assets/sprites/bot/rigby/bot_police.png",
+      "handColor": "#ffc0a0",
+      "scale": 1.0
+    },
+    "metrocop": {
+      "sheetUrl": "/assets/sprites/bot/rigby/bot_metrocop.png",
+      "handColor": "#404048",
+      "scale": 1.0
+    },
+    "mutant": {
+      "sheetUrl": "/assets/sprites/bot/rigby/bot_mutant.png",
+      "handColor": "#d0c0c0",
+      "scale": 1.0
+    },
+    "zombie": {
+      "sheetUrl": "/assets/sprites/bot/rigby/bot_zombie.png",
+      "handColor": "#739646",
+      "scale": 1.0
+    },
+    "soldier": {
+      "sheetUrl": "/assets/sprites/bot/rigby/bot_soldier.png",
+      "handColor": "#ffc0a0",
+      "scale": 1.0
+    },
+    "agent": {
+      "sheetUrl": "/assets/sprites/bot/rigby/bot_agent.png",
+      "handColor": "#ffac84",
+      "scale": 1.0
+    },
+    "assassin": {
+      "sheetUrl": "/assets/sprites/bot/rigby/bot_assassin.png",
+      "handColor": "#ffc0a0",
+      "scale": 1.0
+    },
+    "cowboy": {
+      "sheetUrl": "/assets/sprites/bot/rigby/bot_cowboy.png",
+      "handColor": "#ff9562",
+      "scale": 1.0
+    },
+    "sniper": {
+      "sheetUrl": "/assets/sprites/bot/rigby/bot_sniper.png",
+      "handColor": "#ff9562",
+      "scale": 1.0
+    },
+    "berserker": {
+      "sheetUrl": "/assets/sprites/bot/rigby/bot_berserker.png",
+      "handColor": "#54342c",
+      "scale": 1.08
+    },
+    "tank": {
+      "sheetUrl": "/assets/sprites/bot/rigby/bot_tank.png",
+      "handColor": "#383840",
+      "scale": 1.08
+    }
+  },
+  "animations": {
+    "idle": [
+      {
+        "t": 0.0,
+        "rect": [
+          0,
+          0,
+          148,
+          157
+        ],
+        "hand": [
+          106.85,
+          62.87
+        ],
+        "offHand": [
+          97.22,
+          50.72
+        ],
+        "angleDeg": -19.0,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.0667,
+        "rect": [
+          148,
+          0,
+          148,
+          157
+        ],
+        "hand": [
+          107.03,
+          63.03
+        ],
+        "offHand": [
+          97.33,
+          50.82
+        ],
+        "angleDeg": -19.3,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.1333,
+        "rect": [
+          296,
+          0,
+          148,
+          157
+        ],
+        "hand": [
+          107.54,
+          63.53
+        ],
+        "offHand": [
+          97.66,
+          51.16
+        ],
+        "angleDeg": -20.21,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.2,
+        "rect": [
+          444,
+          0,
+          148,
+          157
+        ],
+        "hand": [
+          108.15,
+          64.13
+        ],
+        "offHand": [
+          98.04,
+          51.57
+        ],
+        "angleDeg": -21.3,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.2667,
+        "rect": [
+          592,
+          0,
+          148,
+          157
+        ],
+        "hand": [
+          108.49,
+          64.47
+        ],
+        "offHand": [
+          98.25,
+          51.81
+        ],
+        "angleDeg": -21.93,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.3333,
+        "rect": [
+          740,
+          0,
+          148,
+          157
+        ],
+        "hand": [
+          108.49,
+          64.47
+        ],
+        "offHand": [
+          98.25,
+          51.81
+        ],
+        "angleDeg": -21.93,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.4,
+        "rect": [
+          888,
+          0,
+          148,
+          157
+        ],
+        "hand": [
+          108.15,
+          64.13
+        ],
+        "offHand": [
+          98.04,
+          51.57
+        ],
+        "angleDeg": -21.3,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.4667,
+        "rect": [
+          1036,
+          0,
+          148,
+          157
+        ],
+        "hand": [
+          107.54,
+          63.53
+        ],
+        "offHand": [
+          97.66,
+          51.16
+        ],
+        "angleDeg": -20.21,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.5333,
+        "rect": [
+          1184,
+          0,
+          148,
+          157
+        ],
+        "hand": [
+          107.03,
+          63.03
+        ],
+        "offHand": [
+          97.33,
+          50.82
+        ],
+        "angleDeg": -19.3,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.6,
+        "rect": [
+          1332,
+          0,
+          148,
+          157
+        ],
+        "hand": [
+          106.85,
+          62.87
+        ],
+        "offHand": [
+          97.22,
+          50.72
+        ],
+        "angleDeg": -19.0,
+        "event": null,
+        "showWeapon": true
+      }
+    ],
+    "walk": [
+      {
+        "t": 0.0,
+        "rect": [
+          0,
+          157,
+          148,
+          157
+        ],
+        "hand": [
+          96.34,
+          85.03
+        ],
+        "offHand": [
+          102.12,
+          61.0
+        ],
+        "angleDeg": 39.0,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.0667,
+        "rect": [
+          148,
+          157,
+          148,
+          157
+        ],
+        "hand": [
+          100.76,
+          81.04
+        ],
+        "offHand": [
+          101.41,
+          64.89
+        ],
+        "angleDeg": 27.89,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.1333,
+        "rect": [
+          296,
+          157,
+          148,
+          157
+        ],
+        "hand": [
+          104.58,
+          76.24
+        ],
+        "offHand": [
+          99.7,
+          68.54
+        ],
+        "angleDeg": 16.78,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.2,
+        "rect": [
+          444,
+          157,
+          148,
+          157
+        ],
+        "hand": [
+          107.66,
+          72.78
+        ],
+        "offHand": [
+          97.07,
+          73.77
+        ],
+        "angleDeg": 5.67,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.2667,
+        "rect": [
+          592,
+          157,
+          148,
+          157
+        ],
+        "hand": [
+          109.89,
+          69.46
+        ],
+        "offHand": [
+          93.61,
+          79.07
+        ],
+        "angleDeg": -5.44,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.3333,
+        "rect": [
+          740,
+          157,
+          148,
+          157
+        ],
+        "hand": [
+          109.89,
+          69.46
+        ],
+        "offHand": [
+          93.61,
+          79.07
+        ],
+        "angleDeg": -5.44,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.4,
+        "rect": [
+          888,
+          157,
+          148,
+          157
+        ],
+        "hand": [
+          107.66,
+          72.78
+        ],
+        "offHand": [
+          97.07,
+          73.77
+        ],
+        "angleDeg": 5.67,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.4667,
+        "rect": [
+          1036,
+          157,
+          148,
+          157
+        ],
+        "hand": [
+          104.58,
+          76.24
+        ],
+        "offHand": [
+          99.7,
+          68.54
+        ],
+        "angleDeg": 16.78,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.5333,
+        "rect": [
+          1184,
+          157,
+          148,
+          157
+        ],
+        "hand": [
+          100.76,
+          81.04
+        ],
+        "offHand": [
+          101.41,
+          64.89
+        ],
+        "angleDeg": 27.89,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.6,
+        "rect": [
+          1332,
+          157,
+          148,
+          157
+        ],
+        "hand": [
+          96.34,
+          85.03
+        ],
+        "offHand": [
+          102.12,
+          61.0
+        ],
+        "angleDeg": 39.0,
+        "event": null,
+        "showWeapon": true
+      }
+    ],
+    "run": [
+      {
+        "t": 0.0,
+        "rect": [
+          0,
+          314,
+          148,
+          157
+        ],
+        "hand": [
+          94.54,
+          88.57
+        ],
+        "offHand": [
+          106.75,
+          58.85
+        ],
+        "angleDeg": 43.0,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.0667,
+        "rect": [
+          148,
+          314,
+          148,
+          157
+        ],
+        "hand": [
+          104.86,
+          79.43
+        ],
+        "offHand": [
+          105.32,
+          67.94
+        ],
+        "angleDeg": 15.0,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.1333,
+        "rect": [
+          296,
+          314,
+          148,
+          157
+        ],
+        "hand": [
+          111.57,
+          70.06
+        ],
+        "offHand": [
+          97.92,
+          78.82
+        ],
+        "angleDeg": -13.0,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.2,
+        "rect": [
+          444,
+          314,
+          148,
+          157
+        ],
+        "hand": [
+          113.09,
+          62.63
+        ],
+        "offHand": [
+          86.28,
+          88.96
+        ],
+        "angleDeg": -41.0,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.2667,
+        "rect": [
+          592,
+          314,
+          148,
+          157
+        ],
+        "hand": [
+          111.57,
+          70.06
+        ],
+        "offHand": [
+          97.92,
+          78.82
+        ],
+        "angleDeg": -13.0,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.3333,
+        "rect": [
+          740,
+          314,
+          148,
+          157
+        ],
+        "hand": [
+          104.86,
+          79.43
+        ],
+        "offHand": [
+          105.32,
+          67.94
+        ],
+        "angleDeg": 15.0,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.4,
+        "rect": [
+          888,
+          314,
+          148,
+          157
+        ],
+        "hand": [
+          94.54,
+          88.57
+        ],
+        "offHand": [
+          106.75,
+          58.85
+        ],
+        "angleDeg": 43.0,
+        "event": null,
+        "showWeapon": true
+      }
+    ],
+    "jump": [
+      {
+        "t": 0.0,
+        "rect": [
+          1036,
+          314,
+          148,
+          157
+        ],
+        "hand": [
+          114.15,
+          62.73
+        ],
+        "offHand": [
+          100.21,
+          47.68
+        ],
+        "angleDeg": -31.0,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.0667,
+        "rect": [
+          1184,
+          314,
+          148,
+          157
+        ],
+        "hand": [
+          112.22,
+          48.34
+        ],
+        "offHand": [
+          97.33,
+          34.23
+        ],
+        "angleDeg": -34.74,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.1333,
+        "rect": [
+          1332,
+          314,
+          148,
+          157
+        ],
+        "hand": [
+          111.05,
+          40.17
+        ],
+        "offHand": [
+          95.64,
+          26.62
+        ],
+        "angleDeg": -36.88,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.2,
+        "rect": [
+          0,
+          471,
+          148,
+          157
+        ],
+        "hand": [
+          111.27,
+          41.32
+        ],
+        "offHand": [
+          95.95,
+          27.67
+        ],
+        "angleDeg": -36.48,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.2667,
+        "rect": [
+          148,
+          471,
+          148,
+          157
+        ],
+        "hand": [
+          112.38,
+          47.79
+        ],
+        "offHand": [
+          97.56,
+          33.6
+        ],
+        "angleDeg": -34.44,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.3333,
+        "rect": [
+          296,
+          471,
+          148,
+          157
+        ],
+        "hand": [
+          113.11,
+          52.18
+        ],
+        "offHand": [
+          98.64,
+          37.63
+        ],
+        "angleDeg": -33.05,
+        "event": null,
+        "showWeapon": true
+      }
+    ],
+    "roll": [
+      {
+        "t": 0.0,
+        "rect": [
+          444,
+          471,
+          148,
+          157
+        ],
+        "hand": [
+          121.01,
+          80.51
+        ],
+        "offHand": [
+          114.25,
+          64.93
+        ],
+        "angleDeg": -8.0,
+        "event": null,
+        "showWeapon": false
+      },
+      {
+        "t": 0.0667,
+        "rect": [
+          592,
+          471,
+          148,
+          157
+        ],
+        "hand": [
+          96.67,
+          131.21
+        ],
+        "offHand": [
+          110.11,
+          120.83
+        ],
+        "angleDeg": 67.81,
+        "event": null,
+        "showWeapon": false
+      },
+      {
+        "t": 0.1333,
+        "rect": [
+          740,
+          471,
+          148,
+          157
+        ],
+        "hand": [
+          38.1,
+          117.35
+        ],
+        "offHand": [
+          51.46,
+          127.84
+        ],
+        "angleDeg": 143.62,
+        "event": null,
+        "showWeapon": false
+      },
+      {
+        "t": 0.2,
+        "rect": [
+          888,
+          471,
+          148,
+          157
+        ],
+        "hand": [
+          28.15,
+          70.49
+        ],
+        "offHand": [
+          25.51,
+          87.27
+        ],
+        "angleDeg": 204.43,
+        "event": null,
+        "showWeapon": false
+      },
+      {
+        "t": 0.2667,
+        "rect": [
+          1036,
+          471,
+          148,
+          157
+        ],
+        "hand": [
+          61.07,
+          42.03
+        ],
+        "offHand": [
+          45.7,
+          49.27
+        ],
+        "angleDeg": 260.24,
+        "event": null,
+        "showWeapon": false
+      },
+      {
+        "t": 0.3333,
+        "rect": [
+          1184,
+          471,
+          148,
+          157
+        ],
+        "hand": [
+          105.31,
+          54.43
+        ],
+        "offHand": [
+          90.69,
+          45.79
+        ],
+        "angleDeg": 316.05,
+        "event": null,
+        "showWeapon": false
+      }
+    ],
+    "unarmed": [
+      {
+        "t": 0.0,
+        "rect": [
+          1332,
+          471,
+          148,
+          157
+        ],
+        "hand": [
+          108.05,
+          60.76
+        ],
+        "offHand": [
+          101.98,
+          53.13
+        ],
+        "angleDeg": -31.0,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.0667,
+        "rect": [
+          0,
+          628,
+          148,
+          157
+        ],
+        "hand": [
+          106.72,
+          73.85
+        ],
+        "offHand": [
+          108.27,
+          56.6
+        ],
+        "angleDeg": -3.67,
+        "event": "impact",
+        "showWeapon": true
+      },
+      {
+        "t": 0.1333,
+        "rect": [
+          148,
+          628,
+          148,
+          157
+        ],
+        "hand": [
+          99.97,
+          76.92
+        ],
+        "offHand": [
+          105.11,
+          55.4
+        ],
+        "angleDeg": 8.05,
+        "event": "impact",
+        "showWeapon": true
+      },
+      {
+        "t": 0.2,
+        "rect": [
+          296,
+          628,
+          148,
+          157
+        ],
+        "hand": [
+          95.48,
+          75.92
+        ],
+        "offHand": [
+          97.59,
+          53.22
+        ],
+        "angleDeg": 6.0,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.2667,
+        "rect": [
+          444,
+          628,
+          148,
+          157
+        ],
+        "hand": [
+          115.15,
+          72.38
+        ],
+        "offHand": [
+          106.38,
+          58.86
+        ],
+        "angleDeg": 2.93,
+        "event": "impact",
+        "showWeapon": true
+      },
+      {
+        "t": 0.3333,
+        "rect": [
+          592,
+          628,
+          148,
+          157
+        ],
+        "hand": [
+          122.19,
+          62.45
+        ],
+        "offHand": [
+          109.97,
+          61.01
+        ],
+        "angleDeg": -10.53,
+        "event": "impact",
+        "showWeapon": true
+      },
+      {
+        "t": 0.4,
+        "rect": [
+          740,
+          628,
+          148,
+          157
+        ],
+        "hand": [
+          111.84,
+          61.19
+        ],
+        "offHand": [
+          104.09,
+          55.0
+        ],
+        "angleDeg": -26.16,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.45,
+        "rect": [
+          888,
+          628,
+          148,
+          157
+        ],
+        "hand": [
+          108.05,
+          60.76
+        ],
+        "offHand": [
+          101.98,
+          53.13
+        ],
+        "angleDeg": -31.0,
+        "event": null,
+        "showWeapon": true
+      }
+    ],
+    "melee1h": [
+      {
+        "t": 0.0,
+        "rect": [
+          1036,
+          628,
+          148,
+          157
+        ],
+        "hand": [
+          50.85,
+          40.52
+        ],
+        "offHand": [
+          88.06,
+          46.93
+        ],
+        "angleDeg": -167.0,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.0667,
+        "rect": [
+          1184,
+          628,
+          148,
+          157
+        ],
+        "hand": [
+          97.47,
+          33.06
+        ],
+        "offHand": [
+          100.91,
+          69.66
+        ],
+        "angleDeg": -71.83,
+        "event": "impact",
+        "showWeapon": true
+      },
+      {
+        "t": 0.1333,
+        "rect": [
+          1332,
+          628,
+          148,
+          157
+        ],
+        "hand": [
+          121.46,
+          75.65
+        ],
+        "offHand": [
+          98.42,
+          84.89
+        ],
+        "angleDeg": 38.05,
+        "event": "impact",
+        "showWeapon": true
+      },
+      {
+        "t": 0.2,
+        "rect": [
+          0,
+          785,
+          148,
+          157
+        ],
+        "hand": [
+          114.53,
+          82.94
+        ],
+        "offHand": [
+          101.71,
+          80.72
+        ],
+        "angleDeg": 58.0,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.2667,
+        "rect": [
+          148,
+          785,
+          148,
+          157
+        ],
+        "hand": [
+          114.32,
+          74.56
+        ],
+        "offHand": [
+          101.53,
+          73.78
+        ],
+        "angleDeg": 26.41,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.3333,
+        "rect": [
+          296,
+          785,
+          148,
+          157
+        ],
+        "hand": [
+          111.3,
+          61.95
+        ],
+        "offHand": [
+          98.0,
+          66.83
+        ],
+        "angleDeg": -18.09,
+        "event": null,
+        "showWeapon": true
+      }
+    ],
+    "melee2h": [
+      {
+        "t": 0.0,
+        "rect": [
+          444,
+          785,
+          148,
+          157
+        ],
+        "hand": [
+          111.25,
+          61.94
+        ],
+        "offHand": [
+          99.8,
+          49.78
+        ],
+        "angleDeg": -37.0,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.0667,
+        "rect": [
+          592,
+          785,
+          148,
+          157
+        ],
+        "hand": [
+          85.19,
+          29.56
+        ],
+        "offHand": [
+          63.97,
+          29.98
+        ],
+        "angleDeg": -108.12,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.1333,
+        "rect": [
+          740,
+          785,
+          148,
+          157
+        ],
+        "hand": [
+          95.65,
+          32.82
+        ],
+        "offHand": [
+          74.89,
+          30.82
+        ],
+        "angleDeg": -76.38,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.2,
+        "rect": [
+          888,
+          785,
+          148,
+          157
+        ],
+        "hand": [
+          127.31,
+          74.3
+        ],
+        "offHand": [
+          118.44,
+          59.97
+        ],
+        "angleDeg": 28.0,
+        "event": "impact",
+        "showWeapon": true
+      },
+      {
+        "t": 0.2667,
+        "rect": [
+          1036,
+          785,
+          148,
+          157
+        ],
+        "hand": [
+          119.88,
+          85.37
+        ],
+        "offHand": [
+          115.4,
+          72.16
+        ],
+        "angleDeg": 60.49,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.3333,
+        "rect": [
+          1184,
+          785,
+          148,
+          157
+        ],
+        "hand": [
+          118.41,
+          83.8
+        ],
+        "offHand": [
+          113.55,
+          70.87
+        ],
+        "angleDeg": 52.17,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.4,
+        "rect": [
+          1332,
+          785,
+          148,
+          157
+        ],
+        "hand": [
+          113.95,
+          67.61
+        ],
+        "offHand": [
+          104.22,
+          54.93
+        ],
+        "angleDeg": -14.2,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.45,
+        "rect": [
+          0,
+          942,
+          148,
+          157
+        ],
+        "hand": [
+          111.25,
+          61.94
+        ],
+        "offHand": [
+          99.8,
+          49.78
+        ],
+        "angleDeg": -37.0,
+        "event": null,
+        "showWeapon": true
+      }
+    ],
+    "heavy_hold": [
+      {
+        "t": 0.0,
+        "rect": [
+          148,
+          942,
+          148,
+          157
+        ],
+        "hand": [
+          113.66,
+          75.99
+        ],
+        "offHand": [
+          106.44,
+          61.73
+        ],
+        "angleDeg": 5.0,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.0667,
+        "rect": [
+          296,
+          942,
+          148,
+          157
+        ],
+        "hand": [
+          116.93,
+          78.25
+        ],
+        "offHand": [
+          109.72,
+          64.61
+        ],
+        "angleDeg": 10.33,
+        "event": "impact",
+        "showWeapon": true
+      },
+      {
+        "t": 0.1333,
+        "rect": [
+          444,
+          942,
+          148,
+          157
+        ],
+        "hand": [
+          117.4,
+          78.78
+        ],
+        "offHand": [
+          110.21,
+          65.14
+        ],
+        "angleDeg": 10.33,
+        "event": "impact",
+        "showWeapon": true
+      },
+      {
+        "t": 0.2,
+        "rect": [
+          592,
+          942,
+          148,
+          157
+        ],
+        "hand": [
+          115.1,
+          77.55
+        ],
+        "offHand": [
+          107.93,
+          63.3
+        ],
+        "angleDeg": 5.0,
+        "event": "impact",
+        "showWeapon": true
+      },
+      {
+        "t": 0.2667,
+        "rect": [
+          740,
+          942,
+          148,
+          157
+        ],
+        "hand": [
+          114.47,
+          76.86
+        ],
+        "offHand": [
+          107.26,
+          62.61
+        ],
+        "angleDeg": 5.0,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.3333,
+        "rect": [
+          888,
+          942,
+          148,
+          157
+        ],
+        "hand": [
+          113.82,
+          76.16
+        ],
+        "offHand": [
+          106.6,
+          61.91
+        ],
+        "angleDeg": 5.0,
+        "event": null,
+        "showWeapon": true
+      }
+    ],
+    "shoot1h": [
+      {
+        "t": 0.0,
+        "rect": [
+          1036,
+          942,
+          148,
+          157
+        ],
+        "hand": [
+          112.0,
+          59.0
+        ],
+        "offHand": [
+          90.17,
+          81.98
+        ],
+        "angleDeg": -0.0,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.0667,
+        "rect": [
+          1184,
+          942,
+          148,
+          157
+        ],
+        "hand": [
+          109.67,
+          55.58
+        ],
+        "offHand": [
+          88.96,
+          81.32
+        ],
+        "angleDeg": -11.33,
+        "event": "fire",
+        "showWeapon": true
+      },
+      {
+        "t": 0.1333,
+        "rect": [
+          1332,
+          942,
+          148,
+          157
+        ],
+        "hand": [
+          105.61,
+          47.7
+        ],
+        "offHand": [
+          87.71,
+          80.68
+        ],
+        "angleDeg": -35.47,
+        "event": "fire",
+        "showWeapon": true
+      },
+      {
+        "t": 0.2,
+        "rect": [
+          0,
+          1099,
+          148,
+          157
+        ],
+        "hand": [
+          99.66,
+          40.74
+        ],
+        "offHand": [
+          86.44,
+          80.04
+        ],
+        "angleDeg": -58.0,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.2667,
+        "rect": [
+          148,
+          1099,
+          148,
+          157
+        ],
+        "hand": [
+          106.03,
+          47.58
+        ],
+        "offHand": [
+          87.98,
+          80.82
+        ],
+        "angleDeg": -34.51,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.3333,
+        "rect": [
+          296,
+          1099,
+          148,
+          157
+        ],
+        "hand": [
+          111.84,
+          58.52
+        ],
+        "offHand": [
+          90.08,
+          81.93
+        ],
+        "angleDeg": -1.42,
+        "event": null,
+        "showWeapon": true
+      }
+    ],
+    "shoot2h": [
+      {
+        "t": 0.0,
+        "rect": [
+          444,
+          1099,
+          148,
+          157
+        ],
+        "hand": [
+          114.55,
+          67.37
+        ],
+        "offHand": [
+          103.31,
+          52.55
+        ],
+        "angleDeg": 7.0,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.0667,
+        "rect": [
+          592,
+          1099,
+          148,
+          157
+        ],
+        "hand": [
+          110.28,
+          61.74
+        ],
+        "offHand": [
+          96.21,
+          46.85
+        ],
+        "angleDeg": -5.67,
+        "event": "fire",
+        "showWeapon": true
+      },
+      {
+        "t": 0.1333,
+        "rect": [
+          740,
+          1099,
+          148,
+          157
+        ],
+        "hand": [
+          104.62,
+          53.21
+        ],
+        "offHand": [
+          88.11,
+          42.02
+        ],
+        "angleDeg": -28.05,
+        "event": "fire",
+        "showWeapon": true
+      },
+      {
+        "t": 0.2,
+        "rect": [
+          888,
+          1099,
+          148,
+          157
+        ],
+        "hand": [
+          97.1,
+          45.62
+        ],
+        "offHand": [
+          79.16,
+          38.23
+        ],
+        "angleDeg": -49.0,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.2667,
+        "rect": [
+          1036,
+          1099,
+          148,
+          157
+        ],
+        "hand": [
+          105.74,
+          53.83
+        ],
+        "offHand": [
+          89.93,
+          42.97
+        ],
+        "angleDeg": -26.32,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.3333,
+        "rect": [
+          1184,
+          1099,
+          148,
+          157
+        ],
+        "hand": [
+          114.28,
+          66.8
+        ],
+        "offHand": [
+          102.82,
+          52.1
+        ],
+        "angleDeg": 5.63,
+        "event": null,
+        "showWeapon": true
+      }
+    ],
+    "throw": [
+      {
+        "t": 0.0,
+        "rect": [
+          1332,
+          1099,
+          148,
+          157
+        ],
+        "hand": [
+          109.72,
+          59.45
+        ],
+        "offHand": [
+          94.0,
+          45.15
+        ],
+        "angleDeg": -20.0,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.0667,
+        "rect": [
+          0,
+          1256,
+          148,
+          157
+        ],
+        "hand": [
+          78.87,
+          30.34
+        ],
+        "offHand": [
+          87.82,
+          40.93
+        ],
+        "angleDeg": -102.38,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.1333,
+        "rect": [
+          148,
+          1256,
+          148,
+          157
+        ],
+        "hand": [
+          82.23,
+          30.91
+        ],
+        "offHand": [
+          103.16,
+          67.76
+        ],
+        "angleDeg": -100.91,
+        "event": null,
+        "showWeapon": true
+      },
+      {
+        "t": 0.2,
+        "rect": [
+          296,
+          1256,
+          148,
+          157
+        ],
+        "hand": [
+          125.95,
+          56.08
+        ],
+        "offHand": [
+          91.57,
+          91.4
+        ],
+        "angleDeg": -17.0,
+        "event": "release",
+        "showWeapon": true
+      },
+      {
+        "t": 0.2667,
+        "rect": [
+          444,
+          1256,
+          148,
+          157
+        ],
+        "hand": [
+          121.12,
+          69.82
+        ],
+        "offHand": [
+          89.27,
+          89.61
+        ],
+        "angleDeg": 11.03,
+        "event": null,
+        "showWeapon": false
+      },
+      {
+        "t": 0.3333,
+        "rect": [
+          592,
+          1256,
+          148,
+          157
+        ],
+        "hand": [
+          114.45,
+          77.13
+        ],
+        "offHand": [
+          87.9,
+          88.59
+        ],
+        "angleDeg": 27.06,
+        "event": null,
+        "showWeapon": false
+      }
+    ]
+  }
+}

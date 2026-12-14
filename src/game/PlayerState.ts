@@ -216,6 +216,48 @@ export interface PlayerState {
   // Estado del personaje según arma equipada ('arma_dos_manos' | 'arma_una_mano' | 'pistola' | 'rifle' | 'arrojadiza' | 'desarmado')
   characterState?: string;
   weaponState?: 'arma_dos_manos' | 'arma_una_mano' | 'pistola' | 'rifle' | 'arrojadiza' | 'desarmado';
+
+  // Estado de animación esquelética Rigby2D (exclusivo para los 15 bots enemigos canónicos)
+  rigbyAnim?:
+    | 'idle'
+    | 'walk'
+    | 'run'
+    | 'jump'
+    | 'roll'
+    | 'unarmed'
+    | 'melee1h'
+    | 'melee2h'
+    | 'heavy_hold'
+    | 'shoot1h'
+    | 'shoot2h'
+    | 'throw';
+  rigbyAnimTime?: number;
+  rigbyActionAnim?:
+    | 'idle'
+    | 'walk'
+    | 'run'
+    | 'jump'
+    | 'roll'
+    | 'unarmed'
+    | 'melee1h'
+    | 'melee2h'
+    | 'heavy_hold'
+    | 'shoot1h'
+    | 'shoot2h'
+    | 'throw'
+    | null;
+  rigbyActionElapsed?: number;
+  rigbyThrowWeaponType?: WeaponType | null;
+  rigbyPendingAction?: {
+    kind: 'melee_normal' | 'melee_heavy' | 'melee_slide' | 'fire' | 'throw_grenade';
+    triggered: boolean;
+    targetId?: number;
+    isBlade?: boolean;
+    chargeRatio?: number;
+    grenadeType?: string;
+    aimAngle?: number;
+    aimFacingRight?: boolean;
+  } | null;
 }
 
 export function createPlayerState(

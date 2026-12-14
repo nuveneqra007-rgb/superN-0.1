@@ -144,7 +144,7 @@ export function getBotSpritePackSpec(faction: BotFaction | string | undefined): 
   };
 }
 
-// Caché perezoso de HTMLImageElement por clave `bot_<slug>_<anim>` (cero descargas duplicadas)
+// Caché perezoso de HTMLImageElement por clave `bot_<slug>_<anim>` (legado F8.0 — mantenido solo para compatibilidad de pruebas)
 const botSheetImageCache: Record<string, HTMLImageElement> = {};
 
 export function getBotSheetImage(slug: BotSpriteSlug | null, anim: BotAnimKind): HTMLImageElement | null {
@@ -156,4 +156,32 @@ export function getBotSheetImage(slug: BotSpriteSlug | null, anim: BotAnimKind):
   img.src = `/assets/sprites/bot/sheets/${key}.png`;
   botSheetImageCache[key] = img;
   return img;
+}
+
+export const ALL_CANONICAL_BOT_SLUGS: readonly BotSpriteSlug[] = [
+  'thug',
+  'punk',
+  'biker',
+  'gangster',
+  'police',
+  'metrocop',
+  'mutant',
+  'zombie',
+  'soldier',
+  'agent',
+  'assassin',
+  'cowboy',
+  'sniper',
+  'berserker',
+  'tank',
+];
+
+/**
+ * Retorna la ruta del atlas Rigby2D unificado (`bot_<slug>.png`, 85 frames, 12 animaciones)
+ * para un bot canónico. Devuelve null para los 3 protagonistas (Ninja, Gymrat, Santaclo).
+ */
+export function getBotRigbyAtlasUrl(faction: BotFaction | string | undefined): string | null {
+  const slug = getBotSpriteSlug(faction);
+  if (!slug) return null;
+  return `/assets/sprites/bot/rigby/bot_${slug}.png`;
 }

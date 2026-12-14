@@ -39,7 +39,16 @@ import {
   resolveNinjaAimBodyFrame,
   resolveNinjaFirearmArmFrame,
 } from '../game/fighter/layeredRenderer';
-import { getBotSheetImage, getBotSpriteSlug } from '../game/fighter/botSpritePack';
+import { getBotSpriteSlug } from '../game/fighter/botSpritePack';
+import {
+  computeBotRigbyMuzzleWorld,
+  preloadBotRigbySheet,
+  renderBotRigby,
+  renderDeadBotRigby,
+  resolveBotRigbyAnim,
+  resolveBotRigbyAttackAnim,
+  stepBotRigbyAction,
+} from '../game/fighter/botRigbyRenderer';
 import {
   MAX_SHELL_CASINGS,
   MOBILE_MAX_SHELL_CASINGS,
@@ -1289,8 +1298,20 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         })
       : null;
 
+    const shooterBotRigbySlug =
+      shooterCharId === 'bot' ? getBotSpriteSlug(shooter.faction) : null;
+    const rigbyMuzzleWorld = shooterBotRigbySlug
+      ? computeBotRigbyMuzzleWorld({
+          slug: shooterBotRigbySlug,
+          bot: shooter,
+          worldTick: s.worldTick,
+        })
+      : null;
+
     const muzzleWorld = layeredAnchors
       ? layeredAnchors.muzzle
+      : rigbyMuzzleWorld
+      ? { x: rigbyMuzzleWorld.x, y: rigbyMuzzleWorld.y }
       : computeWeaponMuzzleWorld({
           x: shooter.x,
           y: shooter.y,
@@ -3384,16 +3405,23 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     const p1IdleSprite = new Image();
     p1IdleSprite.src = p1Cfg.idleUrl || pArch.spriteUrl || '/assets/sprites/player/ninja.png';
 
-    const botWalkSheet = botCfg.hasWalkSheet ? loadSheet(botCfg.walkSheetUrl, 'walk', effectiveP2Faction) : null;
-    const botRunSheet = botCfg.hasRunSheet ? loadSheet(botCfg.runSheetUrl, 'run', effectiveP2Faction) : null;
-    const botRollSheet = botCfg.hasRollSheet ? loadSheet(botCfg.rollSheetUrl, 'roll', effectiveP2Faction) : null;
-    const botJumpSheet = botCfg.hasJumpSheet ? loadSheet(botCfg.jumpSheetUrl, 'jump', effectiveP2Faction) : null;
-    const botMeleeSheet = botCfg.hasMeleeSheet ? loadSheet(botCfg.meleeSheetUrl, 'melee', effectiveP2Faction) : null;
-    const botOneHandSheet = botCfg.hasOneHandAttackSheet ? loadSheet(botCfg.oneHandAttackSheetUrl, 'oneHandAttack', effectiveP2Faction) : null;
-    const botTwoHandSheet = botCfg.hasTwoHandAttackSheet ? loadSheet(botCfg.twoHandAttackSheetUrl, 'twoHandAttack', effectiveP2Faction) : null;
-    const botPistolSheet = botCfg.hasPistolShootSheet ? loadSheet(botCfg.pistolShootSheetUrl, 'pistolShoot', effectiveP2Faction) : null;
-    const botRifleSheet = botCfg.hasRifleShootSheet ? loadSheet(botCfg.rifleShootSheetUrl, 'rifleShoot', effectiveP2Faction) : null;
-    const botThrowUpSheet = botCfg.hasThrowUpSheet ? loadSheet(botCfg.throwUpSheetUrl, 'throwUp', effectiveP2Faction) : null;
+    // Los 15 bots canónicos usan 100% Rigby2D (cero descargas de bot/sheets/); solo precargar hojas clásicas si P2 es protagonista
+    const isP2RigbyBot = getBotSpriteSlug(effectiveP2Faction) !== null;
+    const botWalkSheet = !isP2RigbyBot && botCfg.hasWalkSheet ? loadSheet(botCfg.walkSheetUrl, 'walk', effectiveP2Faction) : null;
+    const botRunSheet = !isP2RigbyBot && botCfg.hasRunSheet ? loadSheet(botCfg.runSheetUrl, 'run', effectiveP2Faction) : null;
+    const botRollSheet = !isP2RigbyBot && botCfg.hasRollSheet ? loadSheet(botCfg.rollSheetUrl, 'roll', effectiveP2Faction) : null;
+    const botJumpSheet = !isP2RigbyBot && botCfg.hasJumpSheet ? loadSheet(botCfg.jumpSheetUrl, 'jump', effectiveP2Faction) : null;
+    const botMeleeSheet = !isP2RigbyBot && botCfg.hasMeleeSheet ? loadSheet(botCfg.meleeSheetUrl, 'melee', effectiveP2Faction) : null;
+    const botOneHandSheet = !isP2RigbyBot && botCfg.hasOneHandAttackSheet ? loadSheet(botCfg.oneHandAttackSheetUrl, 'oneHandAttack', effectiveP2Faction) : null;
+    const botTwoHandSheet = !isP2RigbyBot && botCfg.hasTwoHandAttackSheet ? loadSheet(botCfg.twoHandAttackSheetUrl, 'twoHandAttack', effectiveP2Faction) : null;
+    const botPistolSheet = !isP2RigbyBot && botCfg.hasPistolShootSheet ? loadSheet(botCfg.pistolShootSheetUrl, 'pistolShoot', effectiveP2Faction) : null;
+    const botRifleSheet = !isP2RigbyBot && botCfg.hasRifleShootSheet ? loadSheet(botCfg.rifleShootSheetUrl, 'rifleShoot', effectiveP2Faction) : null;
+    const botThrowUpSheet = !isP2RigbyBot && botCfg.hasThrowUpSheet ? loadSheet(botCfg.throwUpSheetUrl, 'throwUp', effectiveP2Faction) : null;
+
+    initialBots.forEach((bInst) => {
+      const slug = getBotSpriteSlug(bInst.faction);
+      if (slug) preloadBotRigbySheet(slug);
+    });
 
     const botIdleSprite = new Image();
     botIdleSprite.src = botCfg.idleUrl || arch.spriteUrl || '/assets/sprites/bot/agent.png';
@@ -11037,7 +11065,20 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             const canSlide = targetDist > 35 && targetDist < 75 && Math.abs(bot.velocityX) > 90 && bot.onGround;
             const canHeavySmash = target.fsm === PlayerFSMState.KnockedDown || target.fsm === PlayerFSMState.Hitstun;
 
-            if (canGrapple && Math.random() < 0.28) {
+            const botRigbySlug = getBotSpriteSlug(bot.faction);
+            const canStartBotMelee = !botRigbySlug || !bot.rigbyActionAnim;
+            const resolveBotMeleeRigbyAnim = () => {
+              const wpnInfo = getWeapon(bot.equippedWeapon);
+              // Si el bot hace golpe melee de emergencia cargando un arma de fuego, usa puñetazo 'unarmed'
+              if (wpnInfo && wpnInfo.category === 'Firearm') {
+                return 'unarmed' as const;
+              }
+              return resolveBotRigbyAttackAnim(bot.equippedWeapon);
+            };
+
+            if (!canStartBotMelee) {
+              // Espera a completar la secuencia Rigby2D en curso (cero daño fantasma)
+            } else if (canGrapple && Math.random() < 0.28) {
               bot.isGrappling = true;
               bot.grabbedTargetId = target.id;
               bot.grappleTicks = 0;
@@ -11069,7 +11110,16 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               PlayerFSM.tryTransition(bot, PlayerFSMState.CrouchSlide);
               addSparks(bot.x, bot.y + 16, isBladeBot ? '#e0f2fe' : '#94a3b8', 14);
 
-              if (isBladeBot) {
+              if (botRigbySlug) {
+                bot.rigbyActionAnim = resolveBotMeleeRigbyAnim();
+                bot.rigbyActionElapsed = 0;
+                bot.rigbyPendingAction = {
+                  kind: 'melee_slide',
+                  triggered: false,
+                  targetId: target.id,
+                  isBlade: isBladeBot,
+                };
+              } else if (isBladeBot) {
                 const prevAlive = target.isAlive;
                 const slideHit = CombatSystem.resolveBladeDashSlash(bot, target);
                 if (slideHit.didHit) {
@@ -11139,61 +11189,73 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               if ((inst as any).controller) {
                 (inst as any).controller.vx = bot.velocityX;
               }
-              s.screenShake = 14;
 
-              if (isBladeBot) {
-                const prevAlive = target.isAlive;
-                const smashHit = CombatSystem.resolveBladeHeavySlash(bot, target, chargeRatio);
-                inst.ai.currentComboPause = inst.ai.comboPauseTicks;
-                if (smashHit.didHit) {
-                  metricsRef.current.recordHit({
-                    attackerId: bot.id,
-                    victimId: target.id,
-                    damage: smashHit.damageDealt,
-                    isProjectile: false,
-                    isMelee: true,
-                    causedKnockdown: smashHit.causedKnockdown,
-                    causedDeath: prevAlive && !target.isAlive,
-                    weaponLabel: formatWeaponKillLabel(bot.equippedWeapon),
-                  });
-                  sounds.playBladeHit();
-                  addSparks(target.x, target.y, '#e0f2fe', 26);
-                  addSparks(target.x, target.y, '#ef4444', 18);
-                  s.floatingTexts.push({
-                    id: s.nextEntityId++,
-                    text: `¡TAJO DEMOLEDOR BOT! -${Math.round(smashHit.damageDealt)}`,
-                    x: target.x,
-                    y: target.y - 35,
-                    color: '#ef4444',
-                    life: 45,
-                  });
-                }
+              if (botRigbySlug) {
+                bot.rigbyActionAnim = resolveBotMeleeRigbyAnim();
+                bot.rigbyActionElapsed = 0;
+                bot.rigbyPendingAction = {
+                  kind: 'melee_heavy',
+                  triggered: false,
+                  targetId: target.id,
+                  isBlade: isBladeBot,
+                  chargeRatio,
+                };
               } else {
-                const prevAlive = target.isAlive;
-                const smashHit = CombatSystem.resolveHeavySmash(bot, target, chargeRatio);
-                inst.ai.currentComboPause = inst.ai.comboPauseTicks;
-                if (smashHit.didHit) {
-                  metricsRef.current.recordHit({
-                    attackerId: bot.id,
-                    victimId: target.id,
-                    damage: smashHit.damageDealt,
-                    isProjectile: false,
-                    isMelee: true,
-                    causedKnockdown: smashHit.causedKnockdown,
-                    causedDeath: prevAlive && !target.isAlive,
-                    weaponLabel: formatWeaponKillLabel(bot.equippedWeapon),
-                  });
-                  sounds.playHit();
-                  addSparks(target.x, target.y, '#f59e0b', 24);
-                  addSparks(target.x, target.y, '#ef4444', 16);
-                  s.floatingTexts.push({
-                    id: s.nextEntityId++,
-                    text: `¡HEAVY SMASH BOT! -${Math.round(smashHit.damageDealt)}`,
-                    x: target.x,
-                    y: target.y - 35,
-                    color: '#f59e0b',
-                    life: 45,
-                  });
+                s.screenShake = 14;
+                if (isBladeBot) {
+                  const prevAlive = target.isAlive;
+                  const smashHit = CombatSystem.resolveBladeHeavySlash(bot, target, chargeRatio);
+                  inst.ai.currentComboPause = inst.ai.comboPauseTicks;
+                  if (smashHit.didHit) {
+                    metricsRef.current.recordHit({
+                      attackerId: bot.id,
+                      victimId: target.id,
+                      damage: smashHit.damageDealt,
+                      isProjectile: false,
+                      isMelee: true,
+                      causedKnockdown: smashHit.causedKnockdown,
+                      causedDeath: prevAlive && !target.isAlive,
+                      weaponLabel: formatWeaponKillLabel(bot.equippedWeapon),
+                    });
+                    sounds.playBladeHit();
+                    addSparks(target.x, target.y, '#e0f2fe', 26);
+                    addSparks(target.x, target.y, '#ef4444', 18);
+                    s.floatingTexts.push({
+                      id: s.nextEntityId++,
+                      text: `¡TAJO DEMOLEDOR BOT! -${Math.round(smashHit.damageDealt)}`,
+                      x: target.x,
+                      y: target.y - 35,
+                      color: '#ef4444',
+                      life: 45,
+                    });
+                  }
+                } else {
+                  const prevAlive = target.isAlive;
+                  const smashHit = CombatSystem.resolveHeavySmash(bot, target, chargeRatio);
+                  inst.ai.currentComboPause = inst.ai.comboPauseTicks;
+                  if (smashHit.didHit) {
+                    metricsRef.current.recordHit({
+                      attackerId: bot.id,
+                      victimId: target.id,
+                      damage: smashHit.damageDealt,
+                      isProjectile: false,
+                      isMelee: true,
+                      causedKnockdown: smashHit.causedKnockdown,
+                      causedDeath: prevAlive && !target.isAlive,
+                      weaponLabel: formatWeaponKillLabel(bot.equippedWeapon),
+                    });
+                    sounds.playHit();
+                    addSparks(target.x, target.y, '#f59e0b', 24);
+                    addSparks(target.x, target.y, '#ef4444', 16);
+                    s.floatingTexts.push({
+                      id: s.nextEntityId++,
+                      text: `¡HEAVY SMASH BOT! -${Math.round(smashHit.damageDealt)}`,
+                      x: target.x,
+                      y: target.y - 35,
+                      color: '#f59e0b',
+                      life: 45,
+                    });
+                  }
                 }
               }
             } else {
@@ -11206,7 +11268,18 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               bot.attackCooldown = isBladeBot ? 14 : GameConstants.FistsCooldownTicks;
               PlayerFSM.tryTransition(bot, PlayerFSMState.MeleeAttack);
 
-              if (isBladeBot) {
+              if (botRigbySlug) {
+                if (isBladeBot) sounds.playSwordSwing();
+                else sounds.playPunch();
+                bot.rigbyActionAnim = resolveBotMeleeRigbyAnim();
+                bot.rigbyActionElapsed = 0;
+                bot.rigbyPendingAction = {
+                  kind: 'melee_normal',
+                  triggered: false,
+                  targetId: target.id,
+                  isBlade: isBladeBot,
+                };
+              } else if (isBladeBot) {
                 sounds.playSwordSwing();
                 if (isTargetInvuln) {
                   s.floatingTexts.push({
@@ -11288,24 +11361,26 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               }
             }
 
-            s.crates.forEach((crate) => {
-              if (Math.hypot(bot.x - (crate.x + crate.w / 2), bot.y - (crate.y + crate.h / 2)) < 45) {
-                crate.health -= 15;
-                crate.vx = botFacingDir * 200;
-                sounds.playHit();
-                addSparks(crate.x + 16, crate.y + 16, '#d97706', 8);
-              }
-            });
+            if (!botRigbySlug) {
+              s.crates.forEach((crate) => {
+                if (Math.hypot(bot.x - (crate.x + crate.w / 2), bot.y - (crate.y + crate.h / 2)) < 45) {
+                  crate.health -= 15;
+                  crate.vx = botFacingDir * 200;
+                  sounds.playHit();
+                  addSparks(crate.x + 16, crate.y + 16, '#d97706', 8);
+                }
+              });
 
-            s.barrels.forEach((barrel) => {
-              if (Math.hypot(bot.x - (barrel.x + barrel.w / 2), bot.y - (barrel.y + barrel.h / 2)) < 45) {
-                barrel.health -= 15;
-                barrel.lastHitterId = bot.id;
-                barrel.vx = botFacingDir * 240;
-                sounds.playHit();
-                addSparks(barrel.x + 12, barrel.y + 16, '#ef4444', 8);
-              }
-            });
+              s.barrels.forEach((barrel) => {
+                if (Math.hypot(bot.x - (barrel.x + barrel.w / 2), bot.y - (barrel.y + barrel.h / 2)) < 45) {
+                  barrel.health -= 15;
+                  barrel.lastHitterId = bot.id;
+                  barrel.vx = botFacingDir * 240;
+                  sounds.playHit();
+                  addSparks(barrel.x + 12, barrel.y + 16, '#ef4444', 8);
+                }
+              });
+            }
           }
 
           if (bot.isSliding) {
@@ -11316,8 +11391,19 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           }
 
           // Bot Disparo dirigido con puntería de 2 ejes y verificación estricta de objetivo/LOS
+          const fireBotRigbySlug = getBotSpriteSlug(bot.faction);
+          const canStartBotFire =
+            !fireBotRigbySlug ||
+            !bot.rigbyActionAnim ||
+            (Boolean(bot.rigbyPendingAction?.triggered) &&
+              (bot.rigbyActionAnim === 'shoot1h' ||
+                bot.rigbyActionAnim === 'shoot2h' ||
+                bot.rigbyActionAnim === 'heavy_hold') &&
+              (bot.rigbyActionElapsed ?? 0) >= 0.14);
+
           if (
             botInput.fire &&
+            canStartBotFire &&
             bot.attackCooldown <= 0 &&
             bot.equippedWeapon !== WeaponType.Fists &&
             bot.ammo > 0 &&
@@ -11328,9 +11414,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             const wpn = getWeapon(bot.equippedWeapon);
             if (wpn.category === 'Firearm') {
               bot.attackCooldown = wpn.cooldownTicks;
-              bot.ammo--;
               PlayerFSM.tryTransition(bot, PlayerFSMState.RangedFire);
-              sounds.playGunshot(wpn.type.toLowerCase());
 
               const dxToTarget = target.x - bot.x;
               if (Math.abs(dxToTarget) >= 2) {
@@ -11343,26 +11427,41 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               bot.aimAngle = botInput.aimAngle;
               bot.isAiming = true;
 
-              if (isPistolWeapon(wpn.type)) {
-                bot.isPistolShooting = true;
-                bot.pistolAnimFrame = 0;
-                bot.pistolAnimTimer = 0;
-              } else if (isRifleWeapon(wpn.type)) {
-                bot.isRifleShooting = true;
-                bot.rifleAnimFrame = 0;
-                bot.rifleAnimTimer = 0;
+              if (fireBotRigbySlug) {
+                // Rigby2D: arranca desde frame 0 y dispara exactamente en el frame 'fire'/'impact'
+                bot.rigbyActionAnim = resolveBotRigbyAttackAnim(wpn.type);
+                bot.rigbyActionElapsed = 0;
+                bot.rigbyPendingAction = {
+                  kind: 'fire',
+                  triggered: false,
+                  targetId: target.id,
+                  aimAngle: bot.aimAngle,
+                  aimFacingRight: bot.aimFacingRight,
+                };
+              } else {
+                bot.ammo--;
+                sounds.playGunshot(wpn.type.toLowerCase());
+                if (isPistolWeapon(wpn.type)) {
+                  bot.isPistolShooting = true;
+                  bot.pistolAnimFrame = 0;
+                  bot.pistolAnimTimer = 0;
+                } else if (isRifleWeapon(wpn.type)) {
+                  bot.isRifleShooting = true;
+                  bot.rifleAnimFrame = 0;
+                  bot.rifleAnimTimer = 0;
+                }
+                const dir = bot.aimFacingRight ? 1 : -1;
+                const muzzleX = bot.x + dir * 28;
+                const muzzleY = bot.y - 6;
+                emitWeaponFire(bot, muzzleX, muzzleY, undefined, '#f87171');
               }
-
-              const dir = bot.aimFacingRight ? 1 : -1;
-              const muzzleX = bot.x + dir * 28;
-              const muzzleY = bot.y - 6;
-              emitWeaponFire(bot, muzzleX, muzzleY, undefined, '#f87171');
             }
           }
 
           // Uso táctico de granadas controlado por el perfil del arquetipo en BotAI
           if (
             botInput.throwGrenade &&
+            (!fireBotRigbySlug || !bot.rigbyActionAnim) &&
             bot.attackCooldown <= 0 &&
             bot.fsm !== PlayerFSMState.Roll &&
             bot.fsm !== PlayerFSMState.KnockedDown &&
@@ -11372,44 +11471,60 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             const thrownType = consumeGrenade(inst.grenades);
             if (thrownType) {
               bot.attackCooldown = 55;
-              sounds.playGunshot('grenade');
               const dir = target.x >= bot.x ? 1 : -1;
               bot.facingRight = dir > 0;
               bot.aimFacingRight = bot.facingRight;
-              const gCfg = GRENADE_DATABASE[thrownType];
-              const throwDist = Math.min(380, Math.max(120, Math.abs(target.x - bot.x)));
-              const throwVx = dir * (250 + throwDist * 0.55) + bot.velocityX * 0.2;
-              const throwVy = -260 - Math.max(0, (bot.y - target.y) * 0.45);
-              s.projectiles.push({
-                id: s.nextEntityId++,
-                x: bot.x + dir * 18,
-                y: bot.y - 12,
-                vx: throwVx,
-                vy: throwVy,
-                damage: gCfg.damage * bot.damageDealtModifier,
-                onFireDuration: gCfg.burnDurationTicks || 0,
-                explosionRadius: gCfg.explosionRadius,
-                shooterId: bot.id,
-                weaponType: WeaponType.Grenade,
-                pelletCount: 1,
-                lifeTicks: 0,
-                maxLifeTicks: gCfg.fuseTicks || 85,
-                isGrenade: true,
-                isMolotov: thrownType === GrenadeType.Molotov,
-                grenadeType: thrownType,
-                rotation: 0,
-                rotationSpeed: dir * 0.22,
-                color: gCfg.color,
-              });
 
-              s.floatingTexts.push({
-                id: s.nextEntityId++,
-                text: `¡${gCfg.shortName} BOT! (${inst.grenades.ammo[thrownType]} rest.)`,
-                x: bot.x,
-                y: bot.y - 32,
-                color: gCfg.color,
-                life: 30,
-              });
+              if (fireBotRigbySlug) {
+                // Rigby2D: reproduce secuencia 'throw' desde frame 0 y suelta la granada en el frame 'release' (frame 3)
+                bot.isThrowing = true;
+                bot.rigbyActionAnim = 'throw';
+                bot.rigbyActionElapsed = 0;
+                bot.rigbyThrowWeaponType =
+                  thrownType === GrenadeType.Molotov ? WeaponType.Molotov : WeaponType.Grenade;
+                bot.rigbyPendingAction = {
+                  kind: 'throw_grenade',
+                  triggered: false,
+                  targetId: target.id,
+                  grenadeType: thrownType,
+                };
+              } else {
+                sounds.playGunshot('grenade');
+                const gCfg = GRENADE_DATABASE[thrownType];
+                const throwDist = Math.min(380, Math.max(120, Math.abs(target.x - bot.x)));
+                const throwVx = dir * (250 + throwDist * 0.55) + bot.velocityX * 0.2;
+                const throwVy = -260 - Math.max(0, (bot.y - target.y) * 0.45);
+                s.projectiles.push({
+                  id: s.nextEntityId++,
+                  x: bot.x + dir * 18,
+                  y: bot.y - 12,
+                  vx: throwVx,
+                  vy: throwVy,
+                  damage: gCfg.damage * bot.damageDealtModifier,
+                  onFireDuration: gCfg.burnDurationTicks || 0,
+                  explosionRadius: gCfg.explosionRadius,
+                  shooterId: bot.id,
+                  weaponType: WeaponType.Grenade,
+                  pelletCount: 1,
+                  lifeTicks: 0,
+                  maxLifeTicks: gCfg.fuseTicks || 85,
+                  isGrenade: true,
+                  isMolotov: thrownType === GrenadeType.Molotov,
+                  grenadeType: thrownType,
+                  rotation: 0,
+                  rotationSpeed: dir * 0.22,
+                  color: gCfg.color,
+                });
+
+                s.floatingTexts.push({
+                  id: s.nextEntityId++,
+                  text: `¡${gCfg.shortName} BOT! (${inst.grenades.ammo[thrownType]} rest.)`,
+                  x: bot.x,
+                  y: bot.y - 32,
+                  color: gCfg.color,
+                  life: 30,
+                });
+              }
             }
           }
         }
@@ -11523,27 +11638,283 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           b.laserHeatTicks = Math.max(0, (b.laserHeatTicks || 0) - 2);
           if (b.laserHeatTicks <= 0) b.laserOverheated = false;
         }
-        // Avance breve de animación visual de retroceso para bots IA
+        // Avance de animaciones Rigby2D + sincronización exacta de eventos de combate (cero daño fantasma)
         if (!inst.controller) {
-          if (b.isPistolShooting) {
-            b.pistolAnimTimer = (b.pistolAnimTimer || 0) + 1;
-            if (b.pistolAnimTimer >= 3) {
-              b.pistolAnimTimer = 0;
-              b.pistolAnimFrame = (b.pistolAnimFrame || 0) + 1;
-              if (b.pistolAnimFrame >= 4) {
+          const bRigbySlug = getBotSpriteSlug(b.faction);
+          if (bRigbySlug) {
+            const interrupted =
+              !b.isAlive ||
+              b.fsm === PlayerFSMState.Hitstun ||
+              b.fsm === PlayerFSMState.KnockedDown ||
+              b.fsm === PlayerFSMState.Dead ||
+              b.fsm === PlayerFSMState.Roll;
+
+            if (interrupted) {
+              b.rigbyActionAnim = null;
+              b.rigbyActionElapsed = 0;
+              b.rigbyPendingAction = null;
+              b.rigbyThrowWeaponType = null;
+              b.isThrowing = false;
+            } else if (b.rigbyActionAnim) {
+              const stepRes = stepBotRigbyAction(
+                b.rigbyActionAnim,
+                b.rigbyActionElapsed ?? 0,
+                1 / 60,
+                Boolean(b.rigbyPendingAction?.triggered)
+              );
+              b.rigbyActionElapsed = stepRes.nextElapsedSec;
+
+              const pending = b.rigbyPendingAction;
+              if (stepRes.eventFired && pending && !pending.triggered) {
+                pending.triggered = true;
+                const findTargetById = (tid?: number): PlayerState | null => {
+                  if (tid === undefined) return null;
+                  if (tid === p1.id) return p1;
+                  const found = s.bots.find((other) => other.id === tid);
+                  return found ? found.state : null;
+                };
+                const actionTarget = findTargetById(pending.targetId);
+                const botFacingDir = b.facingRight ? 1 : -1;
+
+                if (
+                  pending.kind === 'melee_normal' ||
+                  pending.kind === 'melee_heavy' ||
+                  pending.kind === 'melee_slide'
+                ) {
+                  if (actionTarget && actionTarget.isAlive) {
+                    const isTargetInvuln =
+                      actionTarget.invulnerabilityTicks > 0 ||
+                      (actionTarget.id === s.p1.id && s.p1Controller.isInvulnerable);
+                    if (isTargetInvuln && pending.kind === 'melee_normal') {
+                      s.floatingTexts.push({
+                        id: s.nextEntityId++,
+                        text: '¡ESQUIVADO!',
+                        x: actionTarget.x,
+                        y: actionTarget.y - 25,
+                        color: '#38bdf8',
+                        life: 25,
+                      });
+                    } else if (!isTargetInvuln) {
+                      const prevAlive = actionTarget.isAlive;
+                      if (pending.kind === 'melee_slide') {
+                        const slideHit = pending.isBlade
+                          ? CombatSystem.resolveBladeDashSlash(b, actionTarget)
+                          : CombatSystem.resolveSlideTackle(b, actionTarget);
+                        if (slideHit.didHit) {
+                          metricsRef.current.recordHit({
+                            attackerId: b.id,
+                            victimId: actionTarget.id,
+                            damage: slideHit.damageDealt,
+                            isProjectile: false,
+                            isMelee: true,
+                            causedKnockdown: slideHit.causedKnockdown,
+                            causedDeath: prevAlive && !actionTarget.isAlive,
+                            weaponLabel: pending.isBlade ? formatWeaponKillLabel(b.equippedWeapon) : 'BARRIDA',
+                          });
+                          if (pending.isBlade) sounds.playBladeHit();
+                          else sounds.playHit();
+                          s.screenShake = pending.isBlade ? 9 : 8;
+                          addSparks(actionTarget.x, actionTarget.y + 12, '#ef4444', 16);
+                          s.floatingTexts.push({
+                            id: s.nextEntityId++,
+                            text: `${pending.isBlade ? '¡TAJO RASANTE BOT!' : '¡BARRIDA BOT!'} -${Math.round(slideHit.damageDealt)}`,
+                            x: actionTarget.x,
+                            y: actionTarget.y - 25,
+                            color: '#ef4444',
+                            life: 35,
+                          });
+                        }
+                      } else if (pending.kind === 'melee_heavy') {
+                        const ratio = pending.chargeRatio ?? 0.85;
+                        const smashHit = pending.isBlade
+                          ? CombatSystem.resolveBladeHeavySlash(b, actionTarget, ratio)
+                          : CombatSystem.resolveHeavySmash(b, actionTarget, ratio);
+                        inst.ai.currentComboPause = inst.ai.comboPauseTicks;
+                        if (smashHit.didHit) {
+                          metricsRef.current.recordHit({
+                            attackerId: b.id,
+                            victimId: actionTarget.id,
+                            damage: smashHit.damageDealt,
+                            isProjectile: false,
+                            isMelee: true,
+                            causedKnockdown: smashHit.causedKnockdown,
+                            causedDeath: prevAlive && !actionTarget.isAlive,
+                            weaponLabel: formatWeaponKillLabel(b.equippedWeapon),
+                          });
+                          if (pending.isBlade) sounds.playBladeHit();
+                          else sounds.playHit();
+                          s.screenShake = 14;
+                          addSparks(actionTarget.x, actionTarget.y, pending.isBlade ? '#e0f2fe' : '#f59e0b', 22);
+                          addSparks(actionTarget.x, actionTarget.y, '#ef4444', 16);
+                          s.floatingTexts.push({
+                            id: s.nextEntityId++,
+                            text: `${pending.isBlade ? '¡TAJO DEMOLEDOR BOT!' : '¡HEAVY SMASH BOT!'} -${Math.round(smashHit.damageDealt)}`,
+                            x: actionTarget.x,
+                            y: actionTarget.y - 35,
+                            color: pending.isBlade ? '#ef4444' : '#f59e0b',
+                            life: 45,
+                          });
+                        }
+                      } else {
+                        const hit = pending.isBlade
+                          ? CombatSystem.resolveBladeMelee(b, actionTarget)
+                          : CombatSystem.resolveMelee(b, actionTarget);
+                        if (hit.didHit) {
+                          metricsRef.current.recordHit({
+                            attackerId: b.id,
+                            victimId: actionTarget.id,
+                            damage: hit.damageDealt,
+                            isProjectile: false,
+                            isMelee: true,
+                            causedKnockdown: hit.causedKnockdown,
+                            causedDeath: prevAlive && !actionTarget.isAlive,
+                            weaponLabel: formatWeaponKillLabel(b.equippedWeapon),
+                          });
+                          if (pending.isBlade) {
+                            sounds.playBladeHit();
+                            addSparks(actionTarget.x, actionTarget.y, '#e0f2fe', 16);
+                            addSparks(actionTarget.x, actionTarget.y, '#ef4444', 12);
+                          } else {
+                            sounds.playHit();
+                            addSparks(actionTarget.x, actionTarget.y, '#ef4444', 12);
+                          }
+                          s.screenShake = b.comboStep === 2 ? 9 : 5;
+                          const names = pending.isBlade
+                            ? ['¡TAJO HORIZONTAL!', '¡CLEAVE DESCENDENTE!', '¡CORTE FINAL!']
+                            : ['¡JAB!', '¡CROSS!', '¡PATADA!'];
+                          s.floatingTexts.push({
+                            id: s.nextEntityId++,
+                            text: `${names[b.comboStep % 3]} -${Math.round(hit.damageDealt)}`,
+                            x: actionTarget.x,
+                            y: actionTarget.y - 25,
+                            color: '#ef4444',
+                            life: 35,
+                          });
+                        }
+                      }
+                    }
+                  }
+
+                  s.crates.forEach((crate) => {
+                    if (Math.hypot(b.x - (crate.x + crate.w / 2), b.y - (crate.y + crate.h / 2)) < 45) {
+                      crate.health -= 15;
+                      crate.vx = botFacingDir * 200;
+                      sounds.playHit();
+                      addSparks(crate.x + 16, crate.y + 16, '#d97706', 8);
+                    }
+                  });
+                  s.barrels.forEach((barrel) => {
+                    if (Math.hypot(b.x - (barrel.x + barrel.w / 2), b.y - (barrel.y + barrel.h / 2)) < 45) {
+                      barrel.health -= 15;
+                      barrel.lastHitterId = b.id;
+                      barrel.vx = botFacingDir * 240;
+                      sounds.playHit();
+                      addSparks(barrel.x + 12, barrel.y + 16, '#ef4444', 8);
+                    }
+                  });
+                } else if (pending.kind === 'fire') {
+                  const wpn = getWeapon(b.equippedWeapon);
+                  if (wpn && wpn.category === 'Firearm' && b.ammo > 0) {
+                    b.ammo--;
+                    sounds.playGunshot(wpn.type.toLowerCase());
+                    if (pending.aimFacingRight !== undefined) {
+                      b.aimFacingRight = pending.aimFacingRight;
+                      b.facingRight = pending.aimFacingRight;
+                    }
+                    if (pending.aimAngle !== undefined) {
+                      b.aimAngle = pending.aimAngle;
+                    }
+                    const muzzlePos = computeBotRigbyMuzzleWorld({
+                      slug: bRigbySlug,
+                      bot: b,
+                      worldTick: s.worldTick,
+                    });
+                    emitWeaponFire(b, muzzlePos.x, muzzlePos.y, undefined, '#f87171');
+                  }
+                } else if (pending.kind === 'throw_grenade' && pending.grenadeType) {
+                  const thrownType = pending.grenadeType as GrenadeType;
+                  const gCfg = GRENADE_DATABASE[thrownType];
+                  if (gCfg) {
+                    sounds.playGunshot('grenade');
+                    const dir = actionTarget ? (actionTarget.x >= b.x ? 1 : -1) : (b.facingRight ? 1 : -1);
+                    const throwDist = actionTarget
+                      ? Math.min(380, Math.max(120, Math.abs(actionTarget.x - b.x)))
+                      : 220;
+                    const throwVx = dir * (250 + throwDist * 0.55) + b.velocityX * 0.2;
+                    const throwVy = actionTarget
+                      ? -260 - Math.max(0, (b.y - actionTarget.y) * 0.45)
+                      : -260;
+                    const handPos = computeBotRigbyMuzzleWorld({
+                      slug: bRigbySlug,
+                      bot: b,
+                      anim: 'throw',
+                      weaponType: b.rigbyThrowWeaponType || WeaponType.Grenade,
+                      worldTick: s.worldTick,
+                    });
+                    s.projectiles.push({
+                      id: s.nextEntityId++,
+                      x: handPos.handWorldX,
+                      y: handPos.handWorldY,
+                      vx: throwVx,
+                      vy: throwVy,
+                      damage: gCfg.damage * b.damageDealtModifier,
+                      onFireDuration: gCfg.burnDurationTicks || 0,
+                      explosionRadius: gCfg.explosionRadius,
+                      shooterId: b.id,
+                      weaponType: WeaponType.Grenade,
+                      pelletCount: 1,
+                      lifeTicks: 0,
+                      maxLifeTicks: gCfg.fuseTicks || 85,
+                      isGrenade: true,
+                      isMolotov: thrownType === GrenadeType.Molotov,
+                      grenadeType: thrownType,
+                      rotation: 0,
+                      rotationSpeed: dir * 0.22,
+                      color: gCfg.color,
+                    });
+                    s.floatingTexts.push({
+                      id: s.nextEntityId++,
+                      text: `¡${gCfg.shortName} BOT! (${inst.grenades.ammo[thrownType]} rest.)`,
+                      x: b.x,
+                      y: b.y - 32,
+                      color: gCfg.color,
+                      life: 30,
+                    });
+                  }
+                }
+              }
+
+              if (stepRes.completed) {
+                b.rigbyActionAnim = null;
+                b.rigbyActionElapsed = 0;
+                b.rigbyPendingAction = null;
+                b.rigbyThrowWeaponType = null;
+                b.isThrowing = false;
                 b.isPistolShooting = false;
-                b.pistolAnimFrame = 0;
+                b.isRifleShooting = false;
               }
             }
-          }
-          if (b.isRifleShooting) {
-            b.rifleAnimTimer = (b.rifleAnimTimer || 0) + 1;
-            if (b.rifleAnimTimer >= 3) {
-              b.rifleAnimTimer = 0;
-              b.rifleAnimFrame = (b.rifleAnimFrame || 0) + 1;
-              if (b.rifleAnimFrame >= 4) {
-                b.isRifleShooting = false;
-                b.rifleAnimFrame = 0;
+          } else {
+            if (b.isPistolShooting) {
+              b.pistolAnimTimer = (b.pistolAnimTimer || 0) + 1;
+              if (b.pistolAnimTimer >= 3) {
+                b.pistolAnimTimer = 0;
+                b.pistolAnimFrame = (b.pistolAnimFrame || 0) + 1;
+                if (b.pistolAnimFrame >= 4) {
+                  b.isPistolShooting = false;
+                  b.pistolAnimFrame = 0;
+                }
+              }
+            }
+            if (b.isRifleShooting) {
+              b.rifleAnimTimer = (b.rifleAnimTimer || 0) + 1;
+              if (b.rifleAnimTimer >= 3) {
+                b.rifleAnimTimer = 0;
+                b.rifleAnimFrame = (b.rifleAnimFrame || 0) + 1;
+                if (b.rifleAnimFrame >= 4) {
+                  b.isRifleShooting = false;
+                  b.rifleAnimFrame = 0;
+                }
               }
             }
           }
@@ -11727,6 +12098,25 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           b.animFrame = 0;
           b.animFrameTimer = 0;
           b.animSpeed = 1.0;
+        }
+
+        // Reloj de animación Rigby2D para los 15 bots canónicos (15 FPS base, arranque en frame 0 al cambiar estado)
+        const rigbySlugTick = getBotSpriteSlug(b.faction);
+        if (rigbySlugTick) {
+          preloadBotRigbySheet(rigbySlugTick);
+          const nextRigbyAnim = resolveBotRigbyAnim(b, b.equippedWeapon);
+          if (b.rigbyAnim !== nextRigbyAnim) {
+            b.rigbyAnim = nextRigbyAnim;
+            b.rigbyAnimTime = 0;
+          } else {
+            const strideScale =
+              nextRigbyAnim === 'walk'
+                ? Math.min(1.35, Math.max(0.7, bSpeed / 140))
+                : nextRigbyAnim === 'run'
+                ? Math.min(1.4, Math.max(0.85, bSpeed / PLAYER_CONFIG.RUN_THRESHOLD))
+                : 1.0;
+            b.rigbyAnimTime = (b.rigbyAnimTime ?? 0) + (1 / 60) * strideScale;
+          }
         }
       }
 
@@ -13714,26 +14104,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         const fighterHandProfile = getCharacterHandProfile(charId, p.name);
 
         const controller = isP1 ? s.p1Controller : isP2Human ? s.p2Controller : undefined;
-        const sheet = isP1
-          ? s.p1WalkSheet
-          : isP2Human
-          ? s.botWalkSheet
-          : getBotSheetImage(botSlug, 'walk');
-        const runSheet = isP1
-          ? s.p1RunSheet
-          : isP2Human
-          ? s.botRunSheet
-          : getBotSheetImage(botSlug, 'run');
-        const rollSheet = isP1
-          ? s.p1RollSheet
-          : isP2Human
-          ? s.botRollSheet
-          : getBotSheetImage(botSlug, 'roll');
-        const jumpSheet = isP1
-          ? s.p1JumpSheet
-          : isP2Human
-          ? s.botJumpSheet
-          : getBotSheetImage(botSlug, 'jump');
+        const sheet = isP1 ? s.p1WalkSheet : isP2Human ? s.botWalkSheet : null;
+        const runSheet = isP1 ? s.p1RunSheet : isP2Human ? s.botRunSheet : null;
+        const rollSheet = isP1 ? s.p1RollSheet : isP2Human ? s.botRollSheet : null;
+        const jumpSheet = isP1 ? s.p1JumpSheet : isP2Human ? s.botJumpSheet : null;
         const idleImg = isP1
           ? s.p1IdleSprite
           : isP2Human
@@ -13745,12 +14119,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         const activePistolSheet = isP1 ? s.p1PistolSheet : (isP2Human ? s.botPistolSheet : null);
         const activeTwoHandSheet = isP1 ? s.p1TwoHandSheet : (isP2Human ? s.botTwoHandSheet : null);
         const activeOneHandSheet = isP1 ? s.p1OneHandSheet : (isP2Human ? s.botOneHandSheet : null);
-        const activeMeleeSheet = isP1
-          ? s.p1MeleeSheet
-          : isP2Human
-          ? s.botMeleeSheet
-          : getBotSheetImage(botSlug, 'melee');
-        const botSwordSheet = botSlug ? getBotSheetImage(botSlug, 'sword') : null;
+        const activeMeleeSheet = isP1 ? s.p1MeleeSheet : isP2Human ? s.botMeleeSheet : null;
         // Sombra suave proyectada bajo los pies del Ninja y los bots (solo visual, sin colisión)
         if (p.isAlive) {
           ctx.save();
@@ -13777,9 +14146,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           ctx.translate(p.x, p.y + 16);
           ctx.rotate((p.facingRight ? 1 : -1) * 1.5);
           ctx.globalAlpha = 0.65;
-          const deadImg = isP1 || isP2Human ? (idleImg || sprite) : (sprite || s.botIdleSprite);
-          if (deadImg && deadImg.complete && deadImg.naturalWidth > 0) {
-            ctx.drawImage(deadImg, drawX, drawY, charW, charH);
+          if (charId === 'bot' && botSlug && renderDeadBotRigby(ctx, botSlug)) {
             if (!isP1 && isDuplicateFaction) {
               ctx.save();
               ctx.globalCompositeOperation = 'source-atop';
@@ -13787,13 +14154,26 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               ctx.globalAlpha = 0.25;
               ctx.fillRect(drawX, drawY, charW, charH);
               ctx.restore();
-              ctx.strokeStyle = nameTagColor;
-              ctx.lineWidth = 1.5;
-              ctx.strokeRect(drawX, drawY, charW, charH);
             }
           } else {
-            ctx.fillStyle = 'rgba(100, 116, 139, 0.6)';
-            ctx.fillRect(-charW / 3, -charH / 2, (charW * 2) / 3, charH);
+            const deadImg = isP1 || isP2Human ? (idleImg || sprite) : (sprite || s.botIdleSprite);
+            if (deadImg && deadImg.complete && deadImg.naturalWidth > 0) {
+              ctx.drawImage(deadImg, drawX, drawY, charW, charH);
+              if (!isP1 && isDuplicateFaction) {
+                ctx.save();
+                ctx.globalCompositeOperation = 'source-atop';
+                ctx.fillStyle = nameTagColor;
+                ctx.globalAlpha = 0.25;
+                ctx.fillRect(drawX, drawY, charW, charH);
+                ctx.restore();
+                ctx.strokeStyle = nameTagColor;
+                ctx.lineWidth = 1.5;
+                ctx.strokeRect(drawX, drawY, charW, charH);
+              }
+            } else {
+              ctx.fillStyle = 'rgba(100, 116, 139, 0.6)';
+              ctx.fillRect(-charW / 3, -charH / 2, (charW * 2) / 3, charH);
+            }
           }
           ctx.restore();
           return;
@@ -13855,10 +14235,44 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         }
 
         const visualFacingRight =
-          p.isAiming || p.isPistolShooting || p.isRifleShooting
+          p.isAiming || p.isPistolShooting || p.isRifleShooting ||
+          p.rigbyActionAnim === 'shoot1h' ||
+          p.rigbyActionAnim === 'shoot2h' ||
+          p.rigbyActionAnim === 'heavy_hold'
             ? (p.aimFacingRight ?? p.facingRight)
             : p.facingRight;
         ctx.scale(visualFacingRight ? 1 : -1, 1);
+
+        // Rama exclusiva 100% Rigby2D para los 15 bots canónicos (cero mezcla con bot/sheets/ y cero impacto en protagonistas)
+        let renderedByBotRigby = false;
+        if (charId === 'bot' && botSlug) {
+          const rigbyRollProgress = isP1
+            ? s.p1Controller.rollProgress
+            : isP2Human
+            ? s.p2Controller.rollProgress
+            : Math.min(1, Math.max(0, 1 - p.rollTicks / (GameConstants.RollDurationTicks || 18)));
+          const isHumanControlledBot = isP1 || isP2Human;
+          const isHumanHolstered =
+            isHumanControlledBot &&
+            (p.equipState === 'holstered' || p.equipState === 'holstering') &&
+            !p.isAiming &&
+            !p.isPistolShooting &&
+            !p.isRifleShooting &&
+            !p.isOneHandAttacking &&
+            !p.isTwoHandAttacking &&
+            !p.isThrowing &&
+            (p.weaponGuardTicks || 0) <= 0;
+          renderedByBotRigby = renderBotRigby({
+            ctx,
+            slug: botSlug,
+            bot: p,
+            weaponImages: s.weaponImages,
+            worldTick: s.worldTick,
+            isRolling: Boolean(isRolling),
+            rollProgress: rigbyRollProgress,
+            isHolstered: isHumanHolstered,
+          });
+        }
 
         // Estado de caminata activo sobre el suelo
         const isWalking =
@@ -13876,8 +14290,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           !p.isTwoHandAttacking &&
           (p.fsm === PlayerFSMState.MeleeAttack || p.isSliding || p.isChargingHeavy);
 
-        // -2.5 Animación de Atrapar / Grappling exclusiva de Gymrat y Santaclo (4 frames)
-        if (
+        if (renderedByBotRigby) {
+          // Ya renderizado completamente por el pipeline Rigby2D + weapon_socket + puño pixel-art
+        } else if (
           ((isGymratFighter && s.gymratGrabSheet?.complete && s.gymratGrabSheet.naturalWidth > 0) ||
             (isSantaFighter && s.santacloGrabSheet?.complete && s.santacloGrabSheet.naturalWidth > 0)) &&
           p.isGrappling
@@ -14365,21 +14780,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           ctx.imageSmoothingEnabled = false;
           ctx.drawImage(activeSwordSheet, sCol * sw, sRow * sh, sw, sh, swordDrawX, swordDrawY, swordDrawW, swordDrawH);
           ctx.imageSmoothingEnabled = prevSmooth;
-        } else if (
-          charId === 'bot' &&
-          p.isOneHandAttacking &&
-          isBladeWeapon(p.equippedWeapon) &&
-          botSwordSheet &&
-          botSwordSheet.complete &&
-          botSwordSheet.naturalWidth > 0
-        ) {
-          // F8.0: Bots con espada/katana/machete usan SU PROPIA hoja `bot_<slug>_sword.png` (jamás Ninja)
-          const swordCols = cfg?.swordCols || 4;
-          const swordRows = cfg?.swordRows || 1;
-          const safeFrame = Math.min(swordCols - 1, Math.max(0, p.oneHandAnimFrame || 0));
-          const botSwordW = charW * (168 / 120);
-          const botSwordX = -botSwordW * 0.40;
-          drawSheetFrame(ctx, botSwordSheet, `${charPrefix}sword`, safeFrame, swordCols, swordRows, botSwordX, drawY, botSwordW, charH);
         } else if (p.isOneHandAttacking) {
           const custom1hSheet = isGymratFighter
             ? s.gymratOneHandSheets[p.equippedWeapon]
@@ -14855,38 +15255,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           const safeFrame = Math.min(totalRollFrames - 1, Math.max(0, Math.floor(rollProgress * totalRollFrames)));
           drawSheetFrame(ctx, rollSheet, `${charPrefix}roll`, safeFrame, rollCols, rollRows, drawX, drawY, charW, charH);
         } else if (
-          charId === 'bot' &&
-          (isBladeAttacking ||
-            p.isSwordAttacking ||
-            (p.isOneHandAttacking && isBladeWeapon(p.equippedWeapon))) &&
-          botSwordSheet &&
-          botSwordSheet.complete &&
-          botSwordSheet.naturalWidth > 0
-        ) {
-          // F8.0: Bots usan SU PROPIA hoja de espada `bot_<slug>_sword.png` (JAMÁS el sprite del Ninja)
-          const swordCols = cfg?.swordCols || 4;
-          const swordRows = cfg?.swordRows || 1;
-          const rawFrame = p.isSwordAttacking
-            ? p.swordAnimFrame || 0
-            : p.isOneHandAttacking
-            ? p.oneHandAnimFrame || 0
-            : p.meleeAnimFrame || 1;
-          const safeFrame = Math.min(swordCols - 1, Math.max(0, rawFrame));
-          const botSwordW = charW * (168 / 120);
-          const botSwordX = -botSwordW * 0.40;
-          drawSheetFrame(
-            ctx,
-            botSwordSheet,
-            `${charPrefix}sword`,
-            safeFrame,
-            swordCols,
-            swordRows,
-            botSwordX,
-            drawY,
-            botSwordW,
-            charH
-          );
-        } else if (
           charId === 'ninja' &&
           isBladeAttacking &&
           s.swordComboSheet &&
@@ -15052,9 +15420,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         }
 
         // Arma equipada en mano anclada al perfil único de cada protagonista (Ninja, Gymrat, Santa)
-        // Si está ejecutando ataque de filo, una mano, dos manos, pistola, rifle, combo melee o apuntado por capas, las manos muestran la animación
+        // Si ya fue renderizado por Rigby2D o está ejecutando ataque/apuntado por capas, omitir este overlay
         const isLayeredNinjaAiming = isLayeredNinjaFirearm(charId, p.equippedWeapon) && Boolean(p.isAiming);
-        if (p.equippedWeapon !== WeaponType.Fists && !isBladeAttacking && !p.isMeleeComboAttacking && !p.isOneHandAttacking && !p.isTwoHandAttacking && !p.isPistolShooting && !p.isRifleShooting && !isLayeredNinjaAiming) {
+        if (!renderedByBotRigby && p.equippedWeapon !== WeaponType.Fists && !isBladeAttacking && !p.isMeleeComboAttacking && !p.isOneHandAttacking && !p.isTwoHandAttacking && !p.isPistolShooting && !p.isRifleShooting && !isLayeredNinjaAiming) {
           const wImg = s.weaponImages[p.equippedWeapon];
           if (wImg && wImg.complete && wImg.naturalWidth > 0) {
             const isCrouching =

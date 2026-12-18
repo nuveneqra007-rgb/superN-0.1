@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://supern.devs.surf/sitemap.xml

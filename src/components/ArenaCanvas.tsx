@@ -24,6 +24,22 @@ import {
   recordCampaignDefeat,
   recordCampaignWorldClear,
 } from '../game/CampaignData';
+import {
+  COOP_INTERMISSION_TICKS,
+  COOP_REINFORCEMENT_COOLDOWN_TICKS,
+  COOP_WAVE_START_INVULN_TICKS,
+  computeCoopProtagonistBuffs,
+  computeCoopWaveHealHealth,
+  getCoopGlobalShotStaggerTicks,
+  getCoopMaxSimultaneous,
+  getCoopSlotCooldownOffset,
+  getCoopWaveBotCount,
+  getCoopWaveBotSpec,
+  getCoopWaveDifficulty,
+  getCoopWaveStatMultipliers,
+  isCoopWaveCompleted,
+  splitCoopWaveDeployment,
+} from '../game/CoopHordeBalance';
 import { GameMode } from './ModeSelectScreen';
 import { FighterBar, FighterBarData, FighterSlotInfo, SHOW_ENERGY_BAR } from './FighterBar';
 import { useMobileDevice } from '../hooks/useMobileDevice';
@@ -975,8 +991,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     announcement: string;
     announcementTicks: number;
     coopWave?: number;
+    coopWavesCleared?: number;
     coopIntermission?: boolean;
     coopIntermissionTicks?: number;
+    coopWaveQueue?: BotInstance[];
+    coopSpawnCooldownTicks?: number;
+    coopGlobalShotStaggerTicks?: number;
     campaignStage?: 'enemies' | 'duel_intermission' | 'boss_alert' | 'boss' | 'victory' | 'defeat';
     campaignDuelIntermissionTicks?: number;
     campaignNextRivalName?: string;
@@ -2904,32 +2924,17 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
   const createCoopWaveBots = useCallback(
     (worldCfg: WorldConfig, wave: number, currentScoreMap?: Map<number, number>): BotInstance[] => {
-      const waveBotCount = wave === 1 ? 3 : wave === 2 ? 4 : wave === 3 ? 5 : Math.min(8, 4 + wave);
-      const hpMultiplier = 1.0 + (wave - 1) * 0.18;
-      const dmgMultiplier = 1.0 + (wave - 1) * 0.12;
-      const difficulty = wave === 1 ? 'normal' : wave === 2 ? 'hard' : 'expert';
-
-      const waveFactionsPool = [
-        BotFaction.Thug,
-        BotFaction.Punk,
-        BotFaction.Police,
-        BotFaction.Gangster,
-        BotFaction.MetroCop,
-        BotFaction.Soldier,
-        BotFaction.Boss_Berserker,
-        BotFaction.Biker,
-        BotFaction.Mutant,
-        BotFaction.Assassin,
-        BotFaction.Sniper,
-        BotFaction.Boss_Tank,
-      ];
+      const waveBotCount = getCoopWaveBotCount(wave);
+      const { hpMultiplier, dmgMultiplier, speedScale } = getCoopWaveStatMultipliers(wave);
+      const difficulty = getCoopWaveDifficulty(wave);
 
       const spawns = computeFighterSpawns(worldCfg, 2 + waveBotCount);
       const botInstances: BotInstance[] = [];
 
       for (let idx = 0; idx < waveBotCount; idx++) {
         const id = idx + 3;
-        const faction = waveFactionsPool[(idx + (wave - 1) * 2) % waveFactionsPool.length];
+        const spec = getCoopWaveBotSpec(wave, idx, waveBotCount);
+        const faction = spec.faction;
         const arch = getBotArchetype(faction);
         const spawn = spawns[idx + 2] || { x: 300 + ((idx * 140) % 550), y: 460 };
         const label = `${arch.name.toUpperCase()} (H${idx + 1})`;
@@ -2938,29 +2943,20 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         state.faction = faction;
         state.maxHealth = Math.round(arch.maxHealth * hpMultiplier);
         state.health = state.maxHealth;
-        state.speedModifier = arch.speedModifier * (1 + Math.min(0.2, (wave - 1) * 0.04));
+        state.speedModifier = arch.speedModifier * speedScale;
         state.damageDealtModifier = arch.damageDealtModifier * dmgMultiplier;
         state.damageTakenModifier = arch.damageTakenModifier;
         state.meleeForceModifier = arch.meleeForceModifier;
         state.lifestealOnHit = arch.lifestealOnHit ?? 0;
 
-        if (wave >= 3) {
-          const highWeapons = [WeaponType.Rifle, WeaponType.Assault, WeaponType.Carbine, WeaponType.Katana, WeaponType.Shotgun];
-          state.equippedWeapon = highWeapons[idx % highWeapons.length];
-          state.ammo = getWeapon(state.equippedWeapon)?.magSize || 20;
-          state.characterState = isRifleWeapon(state.equippedWeapon) ? 'rifle' : 'arma_dos_manos';
-          state.weaponState = isRifleWeapon(state.equippedWeapon) ? 'rifle' : 'arma_dos_manos';
-        } else if (wave === 2) {
-          const midWeapons = [WeaponType.Pistol, WeaponType.Revolver, WeaponType.Bat, WeaponType.Knife];
-          state.equippedWeapon = midWeapons[idx % midWeapons.length];
-          state.ammo = getWeapon(state.equippedWeapon)?.magSize || 12;
-          state.characterState = isPistolWeapon(state.equippedWeapon) ? 'pistola' : 'arma_una_mano';
-          state.weaponState = isPistolWeapon(state.equippedWeapon) ? 'pistola' : 'arma_una_mano';
-        } else {
-          state.equippedWeapon = idx % 2 === 0 ? WeaponType.Pistol : WeaponType.Fists;
-          state.ammo = idx % 2 === 0 ? 8 : 0;
-          state.characterState = idx % 2 === 0 ? 'pistola' : 'desarmado';
-          state.weaponState = idx % 2 === 0 ? 'pistola' : 'desarmado';
+        state.equippedWeapon = spec.weapon;
+        state.ammo = spec.ammo;
+        state.characterState = spec.stance;
+        state.weaponState = spec.stance;
+
+        const rigbySlug = getBotSpriteSlug(faction);
+        if (rigbySlug) {
+          preloadBotRigbySheet(rigbySlug);
         }
 
         let bSprite: HTMLImageElement | undefined;
@@ -2974,11 +2970,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           slot: idx + 1,
           faction,
           state,
-          ai: createBotFSMData(arch.aiType, difficulty as any, faction),
+          ai: createBotFSMData(arch.aiType, difficulty, faction),
           grenades: createGrenadeInventory(
             GRENADE_MAX_CAPACITY,
             GrenadeType.Frag,
-            wave >= 3 ? 1 : 0
+            spec.fragGrenades
           ),
           controller: undefined,
           quiet: false,
@@ -2999,6 +2995,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     const chosenW2 = eligibleWeapons[Math.floor(Math.random() * eligibleWeapons.length)];
     const dropX1 = 340 + Math.random() * 80;
     const dropX2 = 560 + Math.random() * 80;
+    const medX1 = 265 + Math.random() * 45;
+    const medX2 = 650 + Math.random() * 45;
     const groundY = 475;
 
     s.worldWeapons.push({
@@ -3025,12 +3023,21 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       pickupCooldownTicks: 20,
     });
 
+    // Soltar 2 botiquines separados para ambos protagonistas
     s.medkits.push({
       id: s.nextEntityId++,
-      x: 460 + (Math.random() - 0.5) * 60,
+      x: medX1,
       y: groundY,
       baseY: groundY,
       bobTicks: 0,
+    });
+
+    s.medkits.push({
+      id: s.nextEntityId++,
+      x: medX2,
+      y: groundY,
+      baseY: groundY,
+      bobTicks: 16,
     });
 
     s.grenadePickups.push({
@@ -3047,7 +3054,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     sounds.playMedkit();
     addSparks(dropX1, groundY, '#facc15', 20);
     addSparks(dropX2, groundY, '#38bdf8', 20);
-    addSparks(480, groundY, '#22c55e', 20);
+    addSparks(medX1, groundY, '#22c55e', 16);
+    addSparks(medX2, groundY, '#22c55e', 16);
     s.floatingTexts.push({
       id: s.nextEntityId++,
       text: '¡SUMINISTROS DESPLEGADOS!',
@@ -3061,13 +3069,43 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   const spawnNextCoopWave = useCallback(
     (s: NonNullable<typeof stateRef.current>, wave: number) => {
       const p2Bot = s.bots.find((b) => b.id === 2);
-      const newWaveBots = createCoopWaveBots(s.worldConfig, wave);
+      const allWaveBots = createCoopWaveBots(s.worldConfig, wave);
+      const { active, queue } = splitCoopWaveDeployment(allWaveBots, wave);
       if (p2Bot) {
-        s.bots = [p2Bot, ...newWaveBots];
+        s.bots = [p2Bot, ...active];
       } else {
-        s.bots = newWaveBots;
+        s.bots = active;
       }
-      newWaveBots.forEach((b) => {
+      s.coopWaveQueue = queue;
+      s.coopSpawnCooldownTicks = COOP_REINFORCEMENT_COOLDOWN_TICKS;
+      s.coopGlobalShotStaggerTicks = 0;
+
+      // Otorgar 90 ticks (1.5 s) de invulnerabilidad a protagonistas vivos al iniciar la oleada
+      if (s.p1.isAlive) {
+        s.p1.invulnerabilityTicks = Math.max(
+          s.p1.invulnerabilityTicks || 0,
+          COOP_WAVE_START_INVULN_TICKS
+        );
+        s.p1Controller.isInvulnerable = true;
+        s.p1Controller.invulnerableTicks = Math.max(
+          s.p1Controller.invulnerableTicks || 0,
+          COOP_WAVE_START_INVULN_TICKS
+        );
+      }
+      if (p2Bot && p2Bot.state.isAlive) {
+        p2Bot.state.invulnerabilityTicks = Math.max(
+          p2Bot.state.invulnerabilityTicks || 0,
+          COOP_WAVE_START_INVULN_TICKS
+        );
+        const p2Ctrl = p2Bot.controller || s.p2Controller;
+        p2Ctrl.isInvulnerable = true;
+        p2Ctrl.invulnerableTicks = Math.max(
+          p2Ctrl.invulnerableTicks || 0,
+          COOP_WAVE_START_INVULN_TICKS
+        );
+      }
+
+      active.forEach((b) => {
         addSparks(b.state.x, b.state.y, '#ef4444', 20);
       });
       sounds.playRoundGong(true);
@@ -3227,7 +3265,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       if (gameMode === 'coop') {
         const p2 = createP2BotInstance(worldCfg, currentScoreMap);
         const waveBots = createCoopWaveBots(worldCfg, 1, currentScoreMap);
-        return [p2, ...waveBots];
+        const { active } = splitCoopWaveDeployment(waveBots, 1);
+        return [p2, ...active];
       }
 
       if (gameMode === 'campaign') {
@@ -3737,6 +3776,13 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           ? `MUNDO ${(campaignWorldIndex ?? 0) + 1} · DUELO 1/${getCampaignWorldByIndex(campaignWorldIndex ?? 0).stageEnemies.length + 1}`
           : '¡PELEA!',
       announcementTicks: 90,
+      coopWave: gameMode === 'coop' ? 1 : undefined,
+      coopWavesCleared: gameMode === 'coop' ? 0 : undefined,
+      coopIntermission: false,
+      coopIntermissionTicks: 0,
+      coopWaveQueue: [],
+      coopSpawnCooldownTicks: COOP_REINFORCEMENT_COOLDOWN_TICKS,
+      coopGlobalShotStaggerTicks: 0,
       campaignStage: gameMode === 'campaign' ? 'enemies' : undefined,
       campaignDuelIntermissionTicks: 0,
       campaignNextRivalName: '',
@@ -4084,6 +4130,16 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       s.campaignWorldIdx = worldDef.index;
       s.campaignRetiredBotIds = [];
       s.announcement = `MUNDO ${worldDef.worldNumber} · DUELO 1/${worldDef.stageEnemies.length + 1}`;
+    } else if (gameMode === 'coop') {
+      s.coopWave = 1;
+      s.coopWavesCleared = 0;
+      s.coopIntermission = false;
+      s.coopIntermissionTicks = 0;
+      s.coopWaveQueue = [];
+      s.coopSpawnCooldownTicks = COOP_REINFORCEMENT_COOLDOWN_TICKS;
+      s.coopGlobalShotStaggerTicks = 0;
+      s.p1BaseDamageModifier = s.p1.damageDealtModifier;
+      s.announcement = '¡OLEADA 1!';
     } else {
       s.announcement = '¡PELEA!';
     }
@@ -5099,10 +5155,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       // Fin de ronda y match
       // En modo 'coop': supervivencia por oleadas. La ronda continúa mientras al menos un humano esté en pie.
       // Si ambos humanos caen al mismo tiempo -> DERROTA / FIN DE PARTIDA.
-      // Si todos los bots de la oleada son eliminados -> OLEADA COMPLETADA -> TEMPORIZADOR 3S -> SUMINISTROS -> SIGUIENTE OLEADA.
+      // Si todos los bots de la oleada y la cola de refuerzos son eliminados -> OLEADA COMPLETADA -> TEMPORIZADOR 5S -> SUMINISTROS -> SIGUIENTE OLEADA.
       const aliveFighters = allFighters.filter((f) => f.isAlive);
 
       if (gameMode === 'coop') {
+        if ((s.coopGlobalShotStaggerTicks ?? 0) > 0) {
+          s.coopGlobalShotStaggerTicks = (s.coopGlobalShotStaggerTicks ?? 0) - 1;
+        }
+
         const p2Inst = s.bots.find((b) => b.id === 2);
         const p1Alive = p1.isAlive;
         const p2Alive = p2Inst ? p2Inst.state.isAlive : false;
@@ -5123,19 +5183,106 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             if (onMatchComplete) onMatchComplete(false);
           }, 1800);
         } else if (!bothHumansDead && s.roundActive) {
+          const currentWave = s.coopWave || 1;
+          const maxActive = getCoopMaxSimultaneous(currentWave);
           const enemyBots = s.bots.filter((b) => b.id >= 3);
           const aliveEnemyBots = enemyBots.filter((b) => b.state.isAlive);
+          if (!s.coopWaveQueue) s.coopWaveQueue = [];
+          const queue = s.coopWaveQueue;
 
-          if (enemyBots.length > 0 && aliveEnemyBots.length === 0) {
+          // Despliegue escalonado de refuerzos desde coopWaveQueue
+          if (!s.coopIntermission && queue.length > 0) {
+            if (aliveEnemyBots.length < maxActive) {
+              s.coopSpawnCooldownTicks =
+                (s.coopSpawnCooldownTicks ?? COOP_REINFORCEMENT_COOLDOWN_TICKS) - 1;
+              if (s.coopSpawnCooldownTicks <= 0) {
+                const nextReinforcement = queue.shift();
+                if (nextReinforcement) {
+                  // Evitar aparecer encima de un jugador vivo si el punto inicial está muy cerca
+                  const minDistToHumans = Math.min(
+                    p1.isAlive ? Math.hypot(nextReinforcement.state.x - p1.x, nextReinforcement.state.y - p1.y) : 9999,
+                    p2Inst && p2Inst.state.isAlive
+                      ? Math.hypot(nextReinforcement.state.x - p2Inst.state.x, nextReinforcement.state.y - p2Inst.state.y)
+                      : 9999
+                  );
+                  if (minDistToHumans < 110 && s.worldConfig.spawns.length > 0) {
+                    let bestSpawn = s.worldConfig.spawns[0];
+                    let bestScore = -1;
+                    for (const sp of s.worldConfig.spawns) {
+                      const dHumans = Math.min(
+                        p1.isAlive ? Math.hypot(sp.x - p1.x, sp.y - p1.y) : 9999,
+                        p2Inst && p2Inst.state.isAlive
+                          ? Math.hypot(sp.x - p2Inst.state.x, sp.y - p2Inst.state.y)
+                          : 9999
+                      );
+                      if (dHumans > bestScore) {
+                        bestScore = dHumans;
+                        bestSpawn = sp;
+                      }
+                    }
+                    nextReinforcement.state.x = bestSpawn.x;
+                    nextReinforcement.state.y = bestSpawn.y;
+                  }
+
+                  const slug = getBotSpriteSlug(nextReinforcement.faction);
+                  if (slug) preloadBotRigbySheet(slug);
+
+                  s.bots.push(nextReinforcement);
+                  addSparks(nextReinforcement.state.x, nextReinforcement.state.y, '#f97316', 20);
+                  addSparks(nextReinforcement.state.x, nextReinforcement.state.y, '#ef4444', 12);
+                  s.floatingTexts.push({
+                    id: s.nextEntityId++,
+                    text: 'REFUERZO ENTRANTE',
+                    x: nextReinforcement.state.x,
+                    y: nextReinforcement.state.y - 44,
+                    color: '#fbbf24',
+                    life: 70,
+                  });
+                }
+                s.coopSpawnCooldownTicks = COOP_REINFORCEMENT_COOLDOWN_TICKS;
+              }
+            } else {
+              s.coopSpawnCooldownTicks = COOP_REINFORCEMENT_COOLDOWN_TICKS;
+            }
+          }
+
+          if (isCoopWaveCompleted(enemyBots.length, aliveEnemyBots.length, queue.length)) {
             if (!s.coopIntermission) {
               s.coopIntermission = true;
-              s.coopIntermissionTicks = 180; // 3 segundos (180 ticks a 60fps)
+              s.coopIntermissionTicks = COOP_INTERMISSION_TICKS; // 5 segundos (300 ticks a 60fps)
               s.announcement = '¡OLEADA COMPLETADA! PREPARANDO SIGUIENTE...';
               s.announcementTicks = 180;
               sounds.playRoundGong(true);
 
-              // Auto-reanimar al compañero caído al completar la oleada
-              if (!p1.isAlive) {
+              // Fortalecimiento progresivo acumulable por oleada superada
+              s.coopWavesCleared = (s.coopWavesCleared || 0) + 1;
+
+              const p1Arch = getBotArchetype(p1.faction || playerFaction || BotFaction.Ninja);
+              const p1Buffs = computeCoopProtagonistBuffs(
+                p1Arch.damageDealtModifier,
+                p1Arch.speedModifier,
+                s.coopWavesCleared
+              );
+              s.p1BaseDamageModifier = p1Buffs.damageDealtModifier;
+              p1.damageDealtModifier =
+                (s.p1StrengthTicks || 0) > 0
+                  ? p1Buffs.damageDealtModifier * 2.5
+                  : p1Buffs.damageDealtModifier;
+              p1.speedModifier = p1Buffs.speedModifier;
+
+              // Curación automática +35% HP para P1 vivo, o auto-reanimar si cayó
+              if (p1.isAlive) {
+                p1.health = computeCoopWaveHealHealth(p1.health, p1.maxHealth);
+                addSparks(p1.x, p1.y, '#86efac', 16);
+                s.floatingTexts.push({
+                  id: s.nextEntityId++,
+                  text: '¡+35% HP · +5% DAÑO!',
+                  x: p1.x,
+                  y: p1.y - 42,
+                  color: '#86efac',
+                  life: 85,
+                });
+              } else {
                 p1.isAlive = true;
                 p1.health = Math.round(p1.maxHealth * 0.6);
                 p1.x = s.worldConfig.spawns[0]?.x ?? 200;
@@ -5153,29 +5300,55 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   life: 60,
                 });
               }
-              if (p2Inst && !p2Inst.state.isAlive) {
-                p2Inst.state.isAlive = true;
-                p2Inst.state.health = Math.round(p2Inst.state.maxHealth * 0.6);
-                p2Inst.state.x = s.worldConfig.spawns[1]?.x ?? 760;
-                p2Inst.state.y = s.worldConfig.spawns[1]?.y ?? 460;
-                s.p2Controller.setPosition(p2Inst.state.x, p2Inst.state.y);
-                s.p2Controller.isInvulnerable = true;
-                s.p2Controller.invulnerableTicks = 120;
-                PlayerFSM.tryTransition(p2Inst.state, PlayerFSMState.Idle);
-                s.floatingTexts.push({
-                  id: s.nextEntityId++,
-                  text: '¡REANIMADO PARA OLEADA!',
-                  x: p2Inst.state.x,
-                  y: p2Inst.state.y - 40,
-                  color: '#38bdf8',
-                  life: 60,
-                });
+
+              if (p2Inst) {
+                const p2Arch = getBotArchetype(p2Inst.faction || botFaction || BotFaction.Ninja);
+                const p2Buffs = computeCoopProtagonistBuffs(
+                  p2Arch.damageDealtModifier,
+                  p2Arch.speedModifier,
+                  s.coopWavesCleared
+                );
+                p2Inst.state.damageDealtModifier = p2Buffs.damageDealtModifier;
+                p2Inst.state.speedModifier = p2Buffs.speedModifier;
+
+                if (p2Inst.state.isAlive) {
+                  p2Inst.state.health = computeCoopWaveHealHealth(
+                    p2Inst.state.health,
+                    p2Inst.state.maxHealth
+                  );
+                  addSparks(p2Inst.state.x, p2Inst.state.y, '#86efac', 16);
+                  s.floatingTexts.push({
+                    id: s.nextEntityId++,
+                    text: '¡+35% HP · +5% DAÑO!',
+                    x: p2Inst.state.x,
+                    y: p2Inst.state.y - 42,
+                    color: '#86efac',
+                    life: 85,
+                  });
+                } else {
+                  p2Inst.state.isAlive = true;
+                  p2Inst.state.health = Math.round(p2Inst.state.maxHealth * 0.6);
+                  p2Inst.state.x = s.worldConfig.spawns[1]?.x ?? 760;
+                  p2Inst.state.y = s.worldConfig.spawns[1]?.y ?? 460;
+                  s.p2Controller.setPosition(p2Inst.state.x, p2Inst.state.y);
+                  s.p2Controller.isInvulnerable = true;
+                  s.p2Controller.invulnerableTicks = 120;
+                  PlayerFSM.tryTransition(p2Inst.state, PlayerFSMState.Idle);
+                  s.floatingTexts.push({
+                    id: s.nextEntityId++,
+                    text: '¡REANIMADO PARA OLEADA!',
+                    x: p2Inst.state.x,
+                    y: p2Inst.state.y - 40,
+                    color: '#38bdf8',
+                    life: 60,
+                  });
+                }
               }
 
-              // Desplegar suministros (armas aleatorias + botiquines en el suelo)
+              // Desplegar suministros (armas aleatorias + 2 botiquines separados + granadas)
               dropCoopSupplies(s);
             } else {
-              s.coopIntermissionTicks = (s.coopIntermissionTicks ?? 180) - 1;
+              s.coopIntermissionTicks = (s.coopIntermissionTicks ?? COOP_INTERMISSION_TICKS) - 1;
               if (s.coopIntermissionTicks <= 0) {
                 s.coopIntermission = false;
                 s.coopWave = (s.coopWave || 1) + 1;
@@ -5979,8 +6152,19 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         ) {
           const prevRoll = s.p1Controller.state === ControllerState.Roll;
           const prevJump = s.p1Controller.state === ControllerState.Jump;
+          const prevP1CtrlX = s.p1Controller.x;
 
           s.p1Controller.update(1 / 60, p1Input, s.platforms);
+          if (gameMode === 'coop' && (s.coopWavesCleared || 0) > 0) {
+            const dxP1 = s.p1Controller.x - prevP1CtrlX;
+            if (Math.abs(dxP1) > 0.01) {
+              const coopSpeedBonus = Math.min(0.15, (s.coopWavesCleared || 0) * 0.03);
+              s.p1Controller.x = Math.max(
+                24,
+                Math.min(ARENA_WIDTH - 24, s.p1Controller.x + dxP1 * coopSpeedBonus)
+              );
+            }
+          }
 
           // Progreso automático de tutorial por inputs del jugador (Modo Práctica)
           if (gameMode === 'practice') {
@@ -8696,8 +8880,19 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           ) {
             const prevRoll = s.p2Controller.state === ControllerState.Roll;
             const prevJump = s.p2Controller.state === ControllerState.Jump;
+            const prevP2CtrlX = s.p2Controller.x;
 
             s.p2Controller.update(1 / 60, p2Input, s.platforms);
+            if (gameMode === 'coop' && (s.coopWavesCleared || 0) > 0) {
+              const dxP2 = s.p2Controller.x - prevP2CtrlX;
+              if (Math.abs(dxP2) > 0.01) {
+                const coopSpeedBonus = Math.min(0.15, (s.coopWavesCleared || 0) * 0.03);
+                s.p2Controller.x = Math.max(
+                  24,
+                  Math.min(ARENA_WIDTH - 24, s.p2Controller.x + dxP2 * coopSpeedBonus)
+                );
+              }
+            }
 
             const isP2NinjaIdentityNow = isNinjaFighterIdentity(
               (s.botFaction === BotFaction.Santa || bot.name.toUpperCase().includes('SANTA'))
@@ -11401,8 +11596,13 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 bot.rigbyActionAnim === 'heavy_hold') &&
               (bot.rigbyActionElapsed ?? 0) >= 0.14);
 
+          const isCoopHordeEnemy = gameMode === 'coop' && bot.id >= 3;
+          const coopShotBlocked =
+            isCoopHordeEnemy && (s.coopGlobalShotStaggerTicks ?? 0) > 0;
+
           if (
             botInput.fire &&
+            !coopShotBlocked &&
             canStartBotFire &&
             bot.attackCooldown <= 0 &&
             bot.equippedWeapon !== WeaponType.Fists &&
@@ -11413,7 +11613,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           ) {
             const wpn = getWeapon(bot.equippedWeapon);
             if (wpn.category === 'Firearm') {
-              bot.attackCooldown = wpn.cooldownTicks;
+              bot.attackCooldown =
+                wpn.cooldownTicks + (isCoopHordeEnemy ? getCoopSlotCooldownOffset(inst.slot) : 0);
+              if (isCoopHordeEnemy) {
+                s.coopGlobalShotStaggerTicks = getCoopGlobalShotStaggerTicks(inst.slot);
+              }
               PlayerFSM.tryTransition(bot, PlayerFSMState.RangedFire);
 
               const dxToTarget = target.x - bot.x;
@@ -11461,6 +11665,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           // Uso táctico de granadas controlado por el perfil del arquetipo en BotAI
           if (
             botInput.throwGrenade &&
+            !coopShotBlocked &&
             (!fireBotRigbySlug || !bot.rigbyActionAnim) &&
             bot.attackCooldown <= 0 &&
             bot.fsm !== PlayerFSMState.Roll &&
@@ -11471,6 +11676,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             const thrownType = consumeGrenade(inst.grenades);
             if (thrownType) {
               bot.attackCooldown = 55;
+              if (isCoopHordeEnemy) {
+                s.coopGlobalShotStaggerTicks = Math.max(
+                  s.coopGlobalShotStaggerTicks ?? 0,
+                  getCoopGlobalShotStaggerTicks(inst.slot)
+                );
+              }
               const dir = target.x >= bot.x ? 1 : -1;
               bot.facingRight = dir > 0;
               bot.aimFacingRight = bot.facingRight;

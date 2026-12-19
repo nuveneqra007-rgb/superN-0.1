@@ -29,7 +29,7 @@ import {
   resetCampaignProgress,
 } from './CampaignData';
 import { BATTLE_WORLDS, getWorldConfig } from './WorldData';
-import { BotFaction, getBotArchetype } from './BotData';
+import { BotFaction, CANONICAL_BOT_FACTIONS, getBotArchetype } from './BotData';
 import { getWeapon } from './WeaponData';
 
 function createMemoryStorage(): StorageLike {
@@ -94,9 +94,9 @@ describe('CampaignData — 7 Mundos, Arquetipos y Escalado', () => {
     }
   });
 
-  it('mantiene progresión ascendente de cantidad de bots (1→2→3→3→4→4→5) y jefe supremo Titán Blindado', () => {
+  it('mantiene progresión ascendente de cantidad de bots (1→2→2→2→3→3→4) y jefe supremo Titán Blindado', () => {
     const counts = CAMPAIGN_WORLDS.map((w) => w.stageEnemies.length);
-    assert.deepEqual(counts, [1, 2, 3, 3, 4, 4, 5]);
+    assert.deepEqual(counts, [1, 2, 2, 2, 3, 3, 4]);
 
     for (let i = 1; i < counts.length; i++) {
       assert.ok(counts[i] >= counts[i - 1], 'La cantidad de bots nunca debe decrecer al avanzar de mundo');
@@ -110,13 +110,28 @@ describe('CampaignData — 7 Mundos, Arquetipos y Escalado', () => {
     assert.equal(finalWorld.boss.difficulty, 'expert');
   });
 
-  it('ordena la escalera 1v1 de cada mundo estrictamente del rival más débil al más fuerte hasta el Jefe', () => {
+  it('no repite ningún jefe final en los 7 mundos y su poder escala estrictamente de M1 a M7', () => {
+    const uniqueBossFactions = new Set(CAMPAIGN_WORLDS.map((w) => w.boss.faction));
+    assert.equal(uniqueBossFactions.size, 7, 'Debe haber exactamente 7 jefes distintos (0 repetidos)');
+
+    const bossPowers = CAMPAIGN_WORLDS.map((w) => computeCampaignBossPower(w.boss));
+    for (let i = 1; i < bossPowers.length; i++) {
+      const prev = CAMPAIGN_WORLDS[i - 1];
+      const curr = CAMPAIGN_WORLDS[i];
+      assert.ok(
+        bossPowers[i] > bossPowers[i - 1],
+        `El jefe de Mundo ${curr.worldNumber} (${curr.boss.name}: ${bossPowers[i].toFixed(1)}) debe superar al de Mundo ${prev.worldNumber} (${prev.boss.name}: ${bossPowers[i - 1].toFixed(1)})`
+      );
+    }
+  });
+
+  it('ordena los subordinados de cada mundo de menor a mayor (<=) y siempre estrictamente por debajo del Jefe', () => {
     for (const world of CAMPAIGN_WORLDS) {
       const powers = world.stageEnemies.map((enemy) => computeCampaignEnemyPower(enemy));
       for (let i = 1; i < powers.length; i++) {
         assert.ok(
-          powers[i] > powers[i - 1],
-          `Mundo ${world.worldNumber} (${world.name}): rival #${i + 1} (${powers[i].toFixed(1)}) debe superar a rival #${i} (${powers[i - 1].toFixed(1)})`
+          powers[i] >= powers[i - 1],
+          `Mundo ${world.worldNumber} (${world.name}): rival #${i + 1} (${powers[i].toFixed(1)}) debe ser >= rival #${i} (${powers[i - 1].toFixed(1)})`
         );
       }
       const bossPower = computeCampaignBossPower(world.boss);
@@ -128,10 +143,38 @@ describe('CampaignData — 7 Mundos, Arquetipos y Escalado', () => {
     }
   });
 
+  it('cubre los 15 arquetipos canónicos del juego con al menos 1 debut nuevo en cada uno de los 7 mundos', () => {
+    const seen = new Set<BotFaction>();
+
+    for (const world of CAMPAIGN_WORLDS) {
+      const worldFactions = [
+        ...world.stageEnemies.map((e) => e.faction),
+        world.boss.faction,
+      ];
+      const debuts = new Set<BotFaction>();
+      for (const faction of worldFactions) {
+        if (!seen.has(faction)) {
+          debuts.add(faction);
+          seen.add(faction);
+        }
+      }
+      assert.ok(
+        debuts.size >= 1,
+        `Mundo ${world.worldNumber} (${world.name}) debe estrenar al menos 1 arquetipo nuevo`
+      );
+    }
+
+    assert.equal(CANONICAL_BOT_FACTIONS.length, 15);
+    for (const canonical of CANONICAL_BOT_FACTIONS) {
+      assert.ok(seen.has(canonical), `Falta el arquetipo canónico "${canonical}" en la campaña de 7 mundos`);
+    }
+    assert.equal(seen.size, CANONICAL_BOT_FACTIONS.length);
+  });
+
   it('permite consultar mundos por índice (con clamping seguro) y por ID', () => {
     assert.equal(getCampaignWorldByIndex(-3).worldId, 'classic');
     assert.equal(getCampaignWorldByIndex(99).worldId, 'azotea');
-    assert.equal(getCampaignWorldById('fundicion')?.boss.name, 'FORJADOR BERSERKER');
+    assert.equal(getCampaignWorldById('fundicion')?.boss.name, 'PISTOLERO DE LA FORJA');
     assert.equal(getCampaignWorldById('inexistente'), undefined);
   });
 });

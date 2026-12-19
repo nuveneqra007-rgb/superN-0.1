@@ -106,40 +106,53 @@ const DIFFICULTY_POWER_WEIGHT: Record<CampaignDifficulty, number> = {
   expert: 1.35,
 };
 
+function computeWeaponPowerBonus(weaponType?: WeaponType): number {
+  if (!weaponType || weaponType === WeaponType.Fists) return 0;
+  const weapon = getWeapon(weaponType);
+  if (weapon.category === 'Firearm') return 18;
+  const isEliteMelee =
+    Boolean(weapon.bleedDamagePerSec) ||
+    Boolean(weapon.guardBreak) ||
+    Boolean(weapon.aoeRadius) ||
+    weapon.damage >= 30;
+  return isEliteMelee ? 16 : 8;
+}
+
 /**
  * Calcula un índice objetivo de poder de combate para verificar que cada mundo
- * ordena sus duelos 1v1 estrictamente del rival más débil al más fuerte hasta el Jefe.
+ * ordena sus duelos 1v1 estrictamente del rival más débil al más fuerte hasta el Jefe
+ * y que los 7 jefes finales escalan de forma estrictamente ascendente.
  */
 export function computeCampaignEnemyPower(enemy: CampaignEnemySpec): number {
   const arch = getBotArchetype(enemy.faction);
   const effectiveHp = arch.maxHealth * (enemy.hpMultiplier ?? 1);
-  const combatFactor =
-    (arch.damageDealtModifier * (0.65 + arch.speedModifier * 0.35)) /
-    Math.max(0.4, arch.damageTakenModifier);
   const weapon = enemy.weapon ? getWeapon(enemy.weapon) : undefined;
-  const weaponBonus =
-    enemy.weapon && enemy.weapon !== WeaponType.Fists
-      ? weapon?.category === 'Firearm'
-        ? 18
-        : 8
-      : 0;
-  return effectiveHp * combatFactor * DIFFICULTY_POWER_WEIGHT[enemy.difficulty] + weaponBonus;
+  const isMeleeLoadout = !weapon || weapon.category === 'Melee';
+  const offenseModifier = isMeleeLoadout
+    ? arch.damageDealtModifier * (0.45 + arch.meleeForceModifier * 0.55)
+    : arch.damageDealtModifier;
+  const mobilityFactor = 0.45 + arch.speedModifier * 0.55;
+  const combatFactor = (offenseModifier * mobilityFactor) / Math.max(0.4, arch.damageTakenModifier);
+  return effectiveHp * combatFactor * DIFFICULTY_POWER_WEIGHT[enemy.difficulty] + computeWeaponPowerBonus(enemy.weapon);
 }
 
 export function computeCampaignBossPower(boss: CampaignBossSpec): number {
   const arch = getBotArchetype(boss.faction);
   const effectiveHp = arch.maxHealth * boss.hpMultiplier;
-  const combatFactor =
-    (arch.damageDealtModifier * boss.damageMultiplier * (0.65 + arch.speedModifier * 0.35)) /
-    Math.max(0.4, arch.damageTakenModifier);
   const weapon = boss.weapon ? getWeapon(boss.weapon) : undefined;
-  const weaponBonus =
-    boss.weapon && boss.weapon !== WeaponType.Fists
-      ? weapon?.category === 'Firearm'
-        ? 18
-        : 8
-      : 0;
-  return effectiveHp * combatFactor * DIFFICULTY_POWER_WEIGHT[boss.difficulty] + weaponBonus;
+  const isMeleeLoadout = !weapon || weapon.category === 'Melee';
+  const offenseModifier = isMeleeLoadout
+    ? arch.damageDealtModifier * (0.45 + arch.meleeForceModifier * 0.55)
+    : arch.damageDealtModifier;
+  const mobilityFactor = 0.45 + arch.speedModifier * 0.55;
+  const combatFactor =
+    (offenseModifier * boss.damageMultiplier * mobilityFactor) / Math.max(0.4, arch.damageTakenModifier);
+  const grenadeBonus = (boss.grenades ?? 0) * 6;
+  return (
+    effectiveHp * combatFactor * DIFFICULTY_POWER_WEIGHT[boss.difficulty] +
+    computeWeaponPowerBonus(boss.weapon) +
+    grenadeBonus
+  );
 }
 
 export const CAMPAIGN_WORLDS: readonly CampaignWorldDef[] = [
@@ -203,21 +216,20 @@ export const CAMPAIGN_WORLDS: readonly CampaignWorldDef[] = [
     intensity: 3,
     maxSimultaneous: 1,
     stageEnemies: [
-      { faction: BotFaction.Punk, difficulty: 'normal', weapon: WeaponType.Machete, hpMultiplier: 1.0 },
-      { faction: BotFaction.Gangster, difficulty: 'normal', weapon: WeaponType.Uzi, hpMultiplier: 1.05 },
-      { faction: BotFaction.Biker, difficulty: 'hard', weapon: WeaponType.LeadPipe, hpMultiplier: 1.12 },
+      { faction: BotFaction.MetroCop, difficulty: 'normal', weapon: WeaponType.SMG, hpMultiplier: 1.0 },
+      { faction: BotFaction.Soldier, difficulty: 'normal', weapon: WeaponType.Carbine, hpMultiplier: 1.08 },
     ],
     boss: {
-      name: 'FORJADOR BERSERKER',
-      title: 'COLOSO DEL HORNO',
-      faction: BotFaction.Boss_Berserker,
-      hpMultiplier: 1.6,
-      damageMultiplier: 1.15,
+      name: 'PISTOLERO DE LA FORJA',
+      title: 'TIRADOR IMPLACABLE',
+      faction: BotFaction.Cowboy,
+      hpMultiplier: 1.55,
+      damageMultiplier: 1.12,
       difficulty: 'hard',
-      weapon: WeaponType.Axe,
+      weapon: WeaponType.Magnum,
       grenades: 1,
       badgeColor: '#dc2626',
-      taunt: '¡ARDE EN LA FUNDICIÓN!',
+      taunt: '¡AQUÍ MANDA EL PLOMO!',
     },
     baseClearScore: 1400,
   },
@@ -230,16 +242,15 @@ export const CAMPAIGN_WORLDS: readonly CampaignWorldDef[] = [
     intensity: 4,
     maxSimultaneous: 1,
     stageEnemies: [
-      { faction: BotFaction.MetroCop, difficulty: 'normal', weapon: WeaponType.SMG, hpMultiplier: 1.0 },
-      { faction: BotFaction.Sniper, difficulty: 'hard', weapon: WeaponType.Carbine, hpMultiplier: 1.05 },
-      { faction: BotFaction.Agent, difficulty: 'hard', weapon: WeaponType.SilencedPistol, hpMultiplier: 1.12 },
+      { faction: BotFaction.Sniper, difficulty: 'normal', weapon: WeaponType.Carbine, hpMultiplier: 1.0 },
+      { faction: BotFaction.Agent, difficulty: 'hard', weapon: WeaponType.SilencedPistol, hpMultiplier: 1.08 },
     ],
     boss: {
       name: 'SOMBRA DEL ANDÉN',
       title: 'ESPECTRO LETAL',
       faction: BotFaction.Assassin,
       hpMultiplier: 1.65,
-      damageMultiplier: 1.2,
+      damageMultiplier: 1.18,
       difficulty: 'hard',
       weapon: WeaponType.Katana,
       grenades: 1,
@@ -258,18 +269,17 @@ export const CAMPAIGN_WORLDS: readonly CampaignWorldDef[] = [
     maxSimultaneous: 1,
     stageEnemies: [
       { faction: BotFaction.Zombie, difficulty: 'normal', weapon: WeaponType.Fists, hpMultiplier: 1.0 },
-      { faction: BotFaction.Zombie, difficulty: 'hard', weapon: WeaponType.Pipe, hpMultiplier: 1.1 },
-      { faction: BotFaction.Soldier, difficulty: 'hard', weapon: WeaponType.Rifle, hpMultiplier: 1.05 },
-      { faction: BotFaction.Mutant, difficulty: 'hard', weapon: WeaponType.Hammer, hpMultiplier: 1.0 },
+      { faction: BotFaction.Zombie, difficulty: 'hard', weapon: WeaponType.Pipe, hpMultiplier: 1.12 },
+      { faction: BotFaction.Soldier, difficulty: 'hard', weapon: WeaponType.Rifle, hpMultiplier: 1.08 },
     ],
     boss: {
       name: 'SUJETO ZERO',
       title: 'EXPERIMENTO ALFA',
       faction: BotFaction.Mutant,
-      hpMultiplier: 1.8,
-      damageMultiplier: 1.25,
+      hpMultiplier: 1.75,
+      damageMultiplier: 1.22,
       difficulty: 'hard',
-      weapon: WeaponType.DarkShotgun,
+      weapon: WeaponType.Hammer,
       grenades: 1,
       badgeColor: '#dc2626',
       taunt: '¡CONTENCIÓN ROTA!',
@@ -285,20 +295,19 @@ export const CAMPAIGN_WORLDS: readonly CampaignWorldDef[] = [
     intensity: 6,
     maxSimultaneous: 1,
     stageEnemies: [
-      { faction: BotFaction.Sniper, difficulty: 'hard', weapon: WeaponType.Sniper, hpMultiplier: 1.0 },
-      { faction: BotFaction.Soldier, difficulty: 'hard', weapon: WeaponType.Assault, hpMultiplier: 1.05 },
-      { faction: BotFaction.Agent, difficulty: 'hard', weapon: WeaponType.MP50, hpMultiplier: 1.12 },
-      { faction: BotFaction.Cowboy, difficulty: 'expert', weapon: WeaponType.Magnum, hpMultiplier: 1.15 },
+      { faction: BotFaction.Agent, difficulty: 'hard', weapon: WeaponType.MP50, hpMultiplier: 1.08 },
+      { faction: BotFaction.Cowboy, difficulty: 'hard', weapon: WeaponType.Magnum, hpMultiplier: 1.12 },
+      { faction: BotFaction.Assassin, difficulty: 'expert', weapon: WeaponType.Katana, hpMultiplier: 1.15 },
     ],
     boss: {
       name: 'CAMPEÓN DEL FOSO',
-      title: 'INVICTO DEL COLISEO',
+      title: 'FURIA DEL COLISEO',
       faction: BotFaction.Boss_Berserker,
-      hpMultiplier: 1.95,
-      damageMultiplier: 1.3,
+      hpMultiplier: 1.9,
+      damageMultiplier: 1.28,
       difficulty: 'expert',
-      weapon: WeaponType.Assault,
-      grenades: 2,
+      weapon: WeaponType.Axe,
+      grenades: 1,
       badgeColor: '#dc2626',
       taunt: '¡SOLO UNO SOBREVIVE EN EL FOSO!',
     },
@@ -313,11 +322,10 @@ export const CAMPAIGN_WORLDS: readonly CampaignWorldDef[] = [
     intensity: 7,
     maxSimultaneous: 1,
     stageEnemies: [
-      { faction: BotFaction.Sniper, difficulty: 'hard', weapon: WeaponType.Sniper, hpMultiplier: 1.0 },
-      { faction: BotFaction.Soldier, difficulty: 'hard', weapon: WeaponType.Assault, hpMultiplier: 1.05 },
-      { faction: BotFaction.Agent, difficulty: 'hard', weapon: WeaponType.MP50, hpMultiplier: 1.12 },
+      { faction: BotFaction.Sniper, difficulty: 'hard', weapon: WeaponType.Sniper, hpMultiplier: 1.05 },
+      { faction: BotFaction.Soldier, difficulty: 'hard', weapon: WeaponType.Assault, hpMultiplier: 1.08 },
       { faction: BotFaction.Assassin, difficulty: 'expert', weapon: WeaponType.Katana, hpMultiplier: 1.15 },
-      { faction: BotFaction.Mutant, difficulty: 'expert', weapon: WeaponType.Shotgun, hpMultiplier: 1.05 },
+      { faction: BotFaction.Mutant, difficulty: 'expert', weapon: WeaponType.Shotgun, hpMultiplier: 1.1 },
     ],
     boss: {
       name: 'TITÁN BLINDADO',

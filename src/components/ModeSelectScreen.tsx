@@ -450,8 +450,8 @@ export const ModeSelectScreen: React.FC<ModeSelectScreenProps> = ({
 
       {/* Cuerpo principal organizado por secciones claras (1 JUGADOR / 2 JUGADORES LOCAL) */}
       <main
-        className={`relative z-20 flex-1 min-h-0 flex flex-col justify-center w-full max-w-5xl mx-auto ${
-          isMobile ? 'px-3 py-2 overflow-hidden' : 'px-6 py-4 overflow-y-auto'
+        className={`relative z-20 flex-1 min-h-0 flex flex-col w-full max-w-5xl mx-auto ${
+          isMobile ? 'justify-center px-3 py-2 overflow-hidden' : 'sm:justify-center px-4 sm:px-6 py-4 overflow-y-auto'
         }`}
       >
         <div className={`w-full flex flex-col ${isMobile ? 'gap-2' : 'gap-5'}`}>
@@ -482,8 +482,8 @@ export const ModeSelectScreen: React.FC<ModeSelectScreenProps> = ({
             </div>
 
             <div
-              className={`grid grid-cols-3 ${
-                isMobile ? 'gap-2.5 items-stretch' : 'gap-4'
+              className={`grid ${
+                isMobile ? 'grid-cols-3 gap-2.5 items-stretch' : 'grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4'
               }`}
             >
               {soloCards.map((card, idx) => renderModeCard(card, idx))}
@@ -505,7 +505,7 @@ export const ModeSelectScreen: React.FC<ModeSelectScreenProps> = ({
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                 {localCards.map((card, idx) =>
                   renderModeCard(card, soloCards.length + idx)
                 )}

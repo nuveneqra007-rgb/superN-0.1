@@ -16135,6 +16135,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   ? hudState.campaignStage === 'boss' || hudState.campaignStage === 'boss_alert'
                     ? `MUNDO ${campaignWorld.worldNumber} · JEFE FINAL`
                     : `MUNDO ${campaignWorld.worldNumber} · DUELO ${hudState.campaignCurrentDuel}/${hudState.campaignTotalDuels}`
+                  : gameMode === 'coop'
+                  ? `OLEADA ${hudState.coopWave || 1}`
                   : hudState.maxRounds >= 999
                   ? `RONDA ${hudState.round} (INFINITO)`
                   : `RONDA ${hudState.round}/${hudState.maxRounds}`}
@@ -16173,6 +16175,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   >
                     {tutorialVisible ? 'OCULTAR GUÍA (H)' : 'VER GUÍA (H)'}
                   </button>
+                </div>
+              ) : gameMode === 'coop' ? (
+                <div className="flex items-center gap-3 tabular-nums">
+                  <span className="text-[#fbbf24] font-bold">J1 + J2</span>
+                  <span className="text-[#6b7280] font-bold px-1">VS</span>
+                  <span className="text-[#e5e7eb] font-bold">
+                    HORDA ({hudState.fighters.filter((f) => f.id >= 3 && f.isAlive).length}/{hudState.fighters.filter((f) => f.id >= 3).length})
+                  </span>
                 </div>
               ) : hudState.maxRounds >= 999 ? (
                 <div className="flex items-center gap-3 tabular-nums">

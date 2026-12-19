@@ -157,7 +157,7 @@ export const FighterBar: React.FC<FighterBarProps> = ({ fighters, compactMobile 
                 ? 'border-[#e5e7eb]'
                 : 'border-[#2f3640]'
             }`}
-            style={{ maxWidth: useCompact ? (compactMobile ? '118px' : '180px') : undefined }}
+            style={{ maxWidth: useCompact ? (compactMobile ? '128px' : '225px') : undefined }}
           >
             {/* Retrato pixelado */}
             <div
@@ -204,28 +204,30 @@ export const FighterBar: React.FC<FighterBarProps> = ({ fighters, compactMobile 
                 </span>
               </div>
 
-              {/* Barra de Vida Segmentada Superfighters */}
-              <div
-                className={`w-full bg-[#090b0e] border-2 overflow-hidden relative ${
-                  compactMobile ? 'h-2.5' : 'h-3'
-                } ${isCriticalHp ? 'border-[#dc2626]' : 'border-[#2f3640]'}`}
-              >
+              {/* Barra de Vida Segmentada Superfighters + Valor HP separado sin solape */}
+              <div className="flex items-center gap-1.5 w-full">
                 <div
-                  className={`h-full transition-[width] duration-100 ${
-                    isCriticalHp
-                      ? 'bg-[#dc2626]'
-                      : isMidHp
-                      ? 'bg-[#f59e0b]'
-                      : 'bg-[#e5e7eb]'
-                  }`}
-                  style={{ width: `${hpPercent}%` }}
-                />
-                {/* Divisiones verticales pixeladas */}
-                <div className="absolute inset-0 sf-hp-segments pointer-events-none" />
+                  className={`flex-1 bg-[#090b0e] border-2 overflow-hidden relative ${
+                    compactMobile ? 'h-2.5' : 'h-3'
+                  } ${isCriticalHp ? 'border-[#dc2626]' : 'border-[#2f3640]'}`}
+                >
+                  <div
+                    className={`h-full transition-[width] duration-100 ${
+                      isCriticalHp
+                        ? 'bg-[#dc2626]'
+                        : isMidHp
+                        ? 'bg-[#f59e0b]'
+                        : 'bg-[#e5e7eb]'
+                    }`}
+                    style={{ width: `${hpPercent}%` }}
+                  />
+                  {/* Divisiones verticales pixeladas */}
+                  <div className="absolute inset-0 sf-hp-segments pointer-events-none" />
+                </div>
                 <span
-                  className={`absolute inset-0 flex items-center justify-end pr-1 font-bold leading-none pointer-events-none tabular-nums ${
+                  className={`shrink-0 font-bold leading-none tabular-nums min-w-[22px] text-right ${
                     compactMobile ? 'text-[6px]' : 'text-[7px]'
-                  } ${hpPercent > 55 ? 'text-[#0d0f12]' : 'text-[#e5e7eb]'}`}
+                  } ${isCriticalHp ? 'text-[#f87171]' : isMidHp ? 'text-[#fbbf24]' : 'text-[#e5e7eb]'}`}
                 >
                   {Math.round(f.health)}
                 </span>

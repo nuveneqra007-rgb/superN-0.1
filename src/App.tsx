@@ -27,6 +27,7 @@ export const App: React.FC = () => {
   const [showArsenal, setShowArsenal] = useState<boolean>(false);
 
   const [playerFaction, setPlayerFaction] = useState<BotFaction>(BotFaction.Ninja);
+  const [p2Faction, setP2Faction] = useState<BotFaction>(BotFaction.Gymrat);
   const [botFaction, setBotFaction] = useState<BotFaction>(BotFaction.Thug);
   const [botSlots, setBotSlots] = useState<BotSlotConfig[]>(
     autostart
@@ -64,16 +65,20 @@ export const App: React.FC = () => {
     transitionTo('landing');
   };
 
+  const isPlayableProtagonist = (f: BotFaction): boolean =>
+    f === BotFaction.Ninja || f === BotFaction.Gymrat || f === BotFaction.Santa;
+
   const handleConfirmMode = (mode: GameMode) => {
     setGameMode(mode);
-    const isValidProtag =
-      playerFaction === BotFaction.Ninja ||
-      playerFaction === BotFaction.Gymrat ||
-      playerFaction === BotFaction.Santa;
+    const isValidProtag = isPlayableProtagonist(playerFaction);
 
-    if (mode === 'campaign') {
+    if (mode === 'campaign' || mode === 'campaignCoop') {
+      const nextP1 = isValidProtag ? playerFaction : BotFaction.Ninja;
       if (!isValidProtag) {
-        setPlayerFaction(BotFaction.Ninja);
+        setPlayerFaction(nextP1);
+      }
+      if (mode === 'campaignCoop' && !isPlayableProtagonist(p2Faction)) {
+        setP2Faction(nextP1 === BotFaction.Gymrat ? BotFaction.Santa : BotFaction.Gymrat);
       }
       const prog = loadCampaignProgress();
       setCampaignWorldIndex(prog.unlockedWorldIndex);
@@ -151,10 +156,11 @@ export const App: React.FC = () => {
 
   const handleStartCampaignWorld = (worldIndex: number) => {
     const world = getCampaignWorldByIndex(worldIndex);
-    setGameMode('campaign');
+    const activeCampaignMode: GameMode = gameMode === 'campaignCoop' ? 'campaignCoop' : 'campaign';
+    setGameMode(activeCampaignMode);
     setCampaignWorldIndex(world.index);
     setSelectedWorldId(world.worldId);
-    setBotFaction(world.boss.faction);
+    setBotFaction(activeCampaignMode === 'campaignCoop' ? p2Faction : world.boss.faction);
     setRounds(1);
     setCampaignRunKey((k) => k + 1);
     transitionTo('arena');
@@ -162,11 +168,12 @@ export const App: React.FC = () => {
 
   const handleAdvanceCampaignWorld = (nextWorldIndex: number) => {
     const world = getCampaignWorldByIndex(nextWorldIndex);
+    const isCoopCamp = gameMode === 'campaignCoop';
     setIsTransitioning(true);
     setTimeout(() => {
       setCampaignWorldIndex(world.index);
       setSelectedWorldId(world.worldId);
-      setBotFaction(world.boss.faction);
+      setBotFaction(isCoopCamp ? p2Faction : world.boss.faction);
       setCampaignRunKey((k) => k + 1);
       setScreen('arena');
       setIsTransitioning(false);
@@ -178,7 +185,7 @@ export const App: React.FC = () => {
       transitionTo('practice-select');
       return;
     }
-    if (gameMode === 'campaign') {
+    if (gameMode === 'campaign' || gameMode === 'campaignCoop') {
       transitionTo('campaign-select');
       return;
     }
@@ -193,6 +200,7 @@ export const App: React.FC = () => {
     setShowArsenal(false);
   };
 
+  const isCampaignMode = gameMode === 'campaign' || gameMode === 'campaignCoop';
   const pArch = getBotArchetype(playerFaction);
   const bArch = getBotArchetype(botFaction);
 
@@ -224,8 +232,11 @@ export const App: React.FC = () => {
           />
         ) : screen === 'campaign-select' ? (
           <CampaignSelectScreen
+            gameMode={gameMode === 'campaignCoop' ? 'campaignCoop' : 'campaign'}
             playerFaction={playerFaction}
             onChangePlayerFaction={setPlayerFaction}
+            p2Faction={p2Faction}
+            onChangeP2Faction={setP2Faction}
             initialWorldIndex={campaignWorldIndex}
             onStartWorld={handleStartCampaignWorld}
             onBack={handleBackToMode}
@@ -247,14 +258,15 @@ export const App: React.FC = () => {
           />
         ) : (
           <ArenaCanvas
-            key={gameMode === 'campaign' ? `campaign-${campaignWorldIndex}-${campaignRunKey}` : 'arena'}
+            key={isCampaignMode ? `${gameMode}-${campaignWorldIndex}-${campaignRunKey}` : 'arena'}
             gameMode={gameMode}
             playerFaction={playerFaction}
-            botFaction={botFaction}
+            p2Faction={gameMode === 'campaignCoop' ? p2Faction : undefined}
+            botFaction={gameMode === 'campaignCoop' ? p2Faction : botFaction}
             botSlots={botSlots}
             maxRounds={rounds}
             worldId={selectedWorldId || 'classic'}
-            campaignWorldIndex={gameMode === 'campaign' ? campaignWorldIndex : undefined}
+            campaignWorldIndex={isCampaignMode ? campaignWorldIndex : undefined}
             onCampaignNextWorld={handleAdvanceCampaignWorld}
             onExitToMenu={handleExitToWorldSelect}
           />

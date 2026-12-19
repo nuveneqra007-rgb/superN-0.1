@@ -20,9 +20,13 @@ import {
   CAMPAIGN_WORLDS,
   CampaignBossSpec,
   CampaignEnemySpec,
+  filterCampaignEnemyBots,
+  getCampaignBossMaxHealth,
+  getCampaignEnemyMaxHealth,
   getCampaignWorldByIndex,
+  isCampaignDefeated,
   recordCampaignDefeat,
-  recordCampaignWorldClear,
+  recordCampaignVictory,
 } from '../game/CampaignData';
 import {
   COOP_INTERMISSION_TICKS,
@@ -428,6 +432,7 @@ export const buildFighterBarData = (
 interface ArenaCanvasProps {
   gameMode?: GameMode;
   playerFaction?: BotFaction;
+  p2Faction?: BotFaction;
   botFaction: BotFaction;
   botSlots?: BotSlotConfig[];
   maxRounds: number;
@@ -684,6 +689,7 @@ interface FloatingText {
 export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   gameMode = 'vsBot',
   playerFaction = BotFaction.Assassin,
+  p2Faction,
   botFaction,
   botSlots,
   maxRounds,
@@ -699,13 +705,21 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   const ARENA_WIDTH = 960;
   const ARENA_HEIGHT = 540;
 
+  const isCampaignMode = gameMode === 'campaign' || gameMode === 'campaignCoop';
+  const isCoopCampaign = gameMode === 'campaignCoop';
+  const isTwoPlayerLocal = gameMode === 'local1v1' || gameMode === 'coop' || isCoopCampaign;
+  const isCoopAlliesMode = gameMode === 'coop' || isCoopCampaign;
+  const resolvedP2Faction = isCoopCampaign
+    ? (p2Faction || botFaction || BotFaction.Gymrat)
+    : (botFaction || BotFaction.Ninja);
+
   const campaignWorld =
-    gameMode === 'campaign' ? getCampaignWorldByIndex(campaignWorldIndex ?? 0) : null;
+    isCampaignMode ? getCampaignWorldByIndex(campaignWorldIndex ?? 0) : null;
   const playerArch = getBotArchetype(playerFaction);
   const firstSlotFaction = (botSlots && botSlots.length > 0 && botSlots[0].faction !== 'RANDOM')
     ? (botSlots[0].faction as BotFaction)
     : botFaction;
-  const effectiveBotFaction = firstSlotFaction;
+  const effectiveBotFaction = isCoopCampaign ? resolvedP2Faction : firstSlotFaction;
   const botArch = getBotArchetype(effectiveBotFaction);
   const currentWorld = getWorldConfig(worldId);
 
@@ -2071,7 +2085,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         (target.invulnerabilityTicks || 0) > 0 ||
         (target.id === s.p1.id
           ? s.p1Controller.isInvulnerable
-          : target.id === 2 && (gameMode === 'local1v1' || gameMode === 'coop')
+          : target.id === 2 && isTwoPlayerLocal
           ? s.p2Controller.isInvulnerable
           : target.fsm === PlayerFSMState.Roll);
 
@@ -2218,7 +2232,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           s.p1Controller.setPosition(target.x, target.y);
           s.p1Controller.vx = target.velocityX;
           s.p1Controller.vy = target.velocityY;
-        } else if (target.id === 2 && (gameMode === 'local1v1' || gameMode === 'coop')) {
+        } else if (target.id === 2 && isTwoPlayerLocal) {
           s.p2Controller.setPosition(target.x, target.y);
           s.p2Controller.vx = target.velocityX;
           s.p2Controller.vy = target.velocityY;
@@ -2296,7 +2310,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       const attackerCtrl =
         attacker.id === s.p1.id
           ? s.p1Controller
-          : attacker.id === 2 && (gameMode === 'local1v1' || gameMode === 'coop')
+          : attacker.id === 2 && isTwoPlayerLocal
           ? s.p2Controller
           : undefined;
       consumeMeleeDurability(s, attacker, attackerCtrl);
@@ -2850,7 +2864,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   const isSameTeam = useCallback((idA?: number, idB?: number): boolean => {
     if (idA === undefined || idB === undefined) return false;
     if (idA === idB) return true;
-    if (gameMode === 'coop') {
+    if (isCoopAlliesMode) {
       const isHumanA = idA === 1 || idA === 2;
       const isHumanB = idB === 1 || idB === 2;
       if (isHumanA && isHumanB) return true;
@@ -2862,12 +2876,15 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       return false;
     }
     return false;
-  }, [gameMode]);
+  }, [gameMode, isCoopAlliesMode]);
 
   const createP2BotInstance = useCallback(
     (worldCfg: WorldConfig, currentScoreMap?: Map<number, number>): BotInstance => {
-      const spawnBot = worldCfg.spawns[1] || { x: 760, y: 460 };
-      const effectiveP2Faction = botFaction || BotFaction.Ninja;
+      const p1Spawn = worldCfg.spawns[0] || { x: 200, y: 460 };
+      const spawnBot = isCoopCampaign
+        ? { x: Math.min(ARENA_WIDTH - 160, p1Spawn.x + 56), y: p1Spawn.y }
+        : worldCfg.spawns[1] || { x: 760, y: 460 };
+      const effectiveP2Faction = resolvedP2Faction;
       const arch = getBotArchetype(effectiveP2Faction);
       const p2Name = `${arch.name.toUpperCase()} (J2)`;
       const state = createPlayerState(2, p2Name, false, spawnBot.x, spawnBot.y, effectiveP2Faction);
@@ -2883,6 +2900,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       state.ammo = 0;
       state.characterState = 'desarmado';
       state.weaponState = 'desarmado';
+      state.facingRight = isCoopCampaign;
       state.inventory = {
         melee: WeaponType.Fists,
         handgun: null,
@@ -2891,8 +2909,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       };
       state.slotCooldownTicks = 0;
 
-      const p2Ctrl = new PlayerController(spawnBot.x, spawnBot.y, false, 2);
-      p2Ctrl.facingRight = false;
+      const p2Ctrl = new PlayerController(spawnBot.x, spawnBot.y, isCoopCampaign, 2);
+      p2Ctrl.facingRight = isCoopCampaign;
       p2Ctrl.setPlayerId(2);
 
       let bSprite: HTMLImageElement | undefined;
@@ -2919,7 +2937,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         sprite: bSprite,
       };
     },
-    [botFaction]
+    [isCoopCampaign, resolvedP2Faction]
   );
 
   const createCoopWaveBots = useCallback(
@@ -3164,7 +3182,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       const state = createPlayerState(id, label, true, spawn.x, spawn.y, spec.faction);
       state.faction = spec.faction;
       const hpMult = spec.hpMultiplier ?? 1;
-      state.maxHealth = Math.round(arch.maxHealth * hpMult);
+      state.maxHealth = getCampaignEnemyMaxHealth(arch.maxHealth, hpMult, isCoopCampaign);
       state.health = state.maxHealth;
       state.speedModifier = arch.speedModifier;
       state.damageDealtModifier = arch.damageDealtModifier;
@@ -3174,6 +3192,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       state.facingRight = avoidX > spawn.x;
       state.inventory = undefined;
       applyCampaignWeapon(state, spec.weapon);
+
+      const rigbySlug = getBotSpriteSlug(spec.faction);
+      if (rigbySlug) {
+        preloadBotRigbySheet(rigbySlug);
+      }
 
       const botColors = ['#f87171', '#fb923c', '#a855f7', '#ec4899'];
       let bSprite: HTMLImageElement | undefined;
@@ -3200,7 +3223,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         sprite: bSprite,
       };
     },
-    []
+    [isCoopCampaign]
   );
 
   const createCampaignBossBot = useCallback(
@@ -3209,7 +3232,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       const spawn = pickCampaignSpawnPoint(worldCfg, avoidX, 0);
       const state = createPlayerState(id, boss.name, true, spawn.x, spawn.y, boss.faction);
       state.faction = boss.faction;
-      state.maxHealth = Math.round(arch.maxHealth * boss.hpMultiplier);
+      state.maxHealth = getCampaignBossMaxHealth(arch.maxHealth, boss.hpMultiplier, isCoopCampaign);
       state.health = state.maxHealth;
       state.speedModifier = arch.speedModifier;
       state.damageDealtModifier = arch.damageDealtModifier * boss.damageMultiplier;
@@ -3219,6 +3242,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       state.facingRight = avoidX > spawn.x;
       state.inventory = undefined;
       applyCampaignWeapon(state, boss.weapon);
+
+      const rigbySlug = getBotSpriteSlug(boss.faction);
+      if (rigbySlug) {
+        preloadBotRigbySheet(rigbySlug);
+      }
 
       let bSprite: HTMLImageElement | undefined;
       if (arch.spriteUrl) {
@@ -3246,14 +3274,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         bossTitle: boss.title,
       };
     },
-    []
+    [isCoopCampaign]
   );
 
   /**
    * Crea las instancias de bots para la partida actual.
    * En local1v1: 1 instancia (J2) controlada por p2Controller.
    * En coop: J2 (humano, Team 1) + bots de la Oleada 1 (Team 2).
-   * En campaign: Etapa 1 del mundo seleccionado (hasta maxSimultaneous=3 activos).
+   * En campaign / campaignCoop: Etapa 1 del mundo seleccionado (+ J2 aliado en campaignCoop).
    * En vsBot: hasta ENGINE_MAX_BOTS instancias según botSlots o botFaction.
    */
   const createBotInstances = useCallback(
@@ -3269,14 +3297,20 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         return [p2, ...active];
       }
 
-      if (gameMode === 'campaign') {
+      if (isCampaignMode) {
         const worldDef = getCampaignWorldByIndex(campaignWorldIndex ?? 0);
         const initialBatch = worldDef.stageEnemies.slice(0, worldDef.maxSimultaneous);
         const spawns = computeFighterSpawns(worldCfg, 1 + initialBatch.length);
         const p1X = spawns[0]?.x ?? 200;
-        return initialBatch.map((spec, idx) =>
-          createCampaignEnemyBot(worldCfg, spec, idx + 2, idx, p1X, spawns[idx + 1])
+        const enemyIdBase = isCoopCampaign ? 3 : 2;
+        const enemyBots = initialBatch.map((spec, idx) =>
+          createCampaignEnemyBot(worldCfg, spec, idx + enemyIdBase, idx, p1X, spawns[idx + 1])
         );
+        if (isCoopCampaign) {
+          const p2 = createP2BotInstance(worldCfg, currentScoreMap);
+          return [p2, ...enemyBots];
+        }
+        return enemyBots;
       }
 
       const configuredSlots: BotSlotConfig[] =
@@ -3353,14 +3387,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         };
       });
     },
-    [gameMode, botFaction, botSlots, campaignWorldIndex, createCampaignEnemyBot, createCoopWaveBots, createP2BotInstance]
+    [gameMode, isCampaignMode, isCoopCampaign, botFaction, botSlots, campaignWorldIndex, createCampaignEnemyBot, createCoopWaveBots, createP2BotInstance]
   );
 
   // Inicializar estado del juego
   useEffect(() => {
     const worldCfg = getWorldConfig(worldId);
     const effectiveP1Faction = playerFaction || BotFaction.Ninja;
-    const effectiveP2Faction = botFaction || BotFaction.Ninja;
+    const effectiveP2Faction = resolvedP2Faction;
 
     const arch = getBotArchetype(effectiveP2Faction);
     const pArch = getBotArchetype(effectiveP1Faction);
@@ -3371,7 +3405,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     const activeBotCount = gameMode === 'local1v1' ? 1 : Math.min(configuredSlots.length, ENGINE_MAX_BOTS);
     const allSpawns = computeFighterSpawns(worldCfg, 1 + activeBotCount);
     const spawnP1 = allSpawns[0] || { x: 200, y: 460 };
-    const p1Label = gameMode === 'local1v1' ? `${pArch.name.toUpperCase()} (J1)` : pArch.name.toUpperCase();
+    const p1Label = isTwoPlayerLocal ? `${pArch.name.toUpperCase()} (J1)` : pArch.name.toUpperCase();
 
     const p1 = createPlayerState(1, p1Label, false, spawnP1.x, spawnP1.y, effectiveP1Faction);
     p1.faction = effectiveP1Faction;
@@ -3772,7 +3806,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       p1Score: 0,
       roundActive: true,
       announcement:
-        gameMode === 'campaign'
+        isCampaignMode
           ? `MUNDO ${(campaignWorldIndex ?? 0) + 1} · DUELO 1/${getCampaignWorldByIndex(campaignWorldIndex ?? 0).stageEnemies.length + 1}`
           : '¡PELEA!',
       announcementTicks: 90,
@@ -3783,26 +3817,26 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       coopWaveQueue: [],
       coopSpawnCooldownTicks: COOP_REINFORCEMENT_COOLDOWN_TICKS,
       coopGlobalShotStaggerTicks: 0,
-      campaignStage: gameMode === 'campaign' ? 'enemies' : undefined,
+      campaignStage: isCampaignMode ? 'enemies' : undefined,
       campaignDuelIntermissionTicks: 0,
       campaignNextRivalName: '',
       campaignCurrentDuel: 1,
       campaignTotalDuels:
-        gameMode === 'campaign'
+        isCampaignMode
           ? getCampaignWorldByIndex(campaignWorldIndex ?? 0).stageEnemies.length + 1
           : 0,
       campaignBossAlertTicks: 0,
       campaignReinforcementQueue:
-        gameMode === 'campaign'
+        isCampaignMode
           ? getCampaignWorldByIndex(campaignWorldIndex ?? 0).stageEnemies.slice(1)
           : undefined,
       campaignNextBotId: 10,
       campaignEnemiesDefeated: 0,
       campaignEnemiesTotal:
-        gameMode === 'campaign'
+        isCampaignMode
           ? getCampaignWorldByIndex(campaignWorldIndex ?? 0).stageEnemies.length
           : 0,
-      campaignWorldIdx: gameMode === 'campaign' ? campaignWorldIndex ?? 0 : undefined,
+      campaignWorldIdx: isCampaignMode ? campaignWorldIndex ?? 0 : undefined,
       campaignRetiredBotIds: [],
       nextEntityId: 20,
       keys: {},
@@ -3930,7 +3964,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       sounds.stopWorldAmbient();
       stateRef.current = null;
     };
-  }, [botFaction, playerFaction, maxRounds, worldId, campaignWorldIndex, createWorldHazards]);
+  }, [botFaction, p2Faction, playerFaction, maxRounds, worldId, campaignWorldIndex, createWorldHazards, isCampaignMode, isTwoPlayerLocal, resolvedP2Faction]);
 
   // Reiniciar ronda o revancha manteniendo el mundo elegido
   const restartRound = useCallback((isFullRematch: boolean = false) => {
@@ -3948,7 +3982,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     };
     const worldCfg = s.worldConfig;
     const effectiveP1Faction = playerFaction || BotFaction.Ninja;
-    const effectiveP2Faction = botFaction || BotFaction.Ninja;
+    const effectiveP2Faction = resolvedP2Faction;
     const arch = getBotArchetype(effectiveP2Faction);
     const pArch = getBotArchetype(effectiveP1Faction);
 
@@ -3987,8 +4021,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       metricsRef.current.resetRound();
     }
 
-    const p1Label = gameMode === 'local1v1' ? `${pArch.name.toUpperCase()} (J1)` : pArch.name.toUpperCase();
-    const p2Label = gameMode === 'local1v1' ? `${arch.name.toUpperCase()} (J2)` : arch.name.toUpperCase();
+    const p1Label = isTwoPlayerLocal ? `${pArch.name.toUpperCase()} (J1)` : pArch.name.toUpperCase();
+    const p2Label = isTwoPlayerLocal ? `${arch.name.toUpperCase()} (J2)` : arch.name.toUpperCase();
 
     s.p1 = createPlayerState(1, p1Label, false, spawnP1.x, spawnP1.y, effectiveP1Faction);
     s.p1.faction = effectiveP1Faction;
@@ -4058,7 +4092,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     }
 
     // Orientar siempre a P1 hacia el rival principal y recrear p1Controller con velocidad/rodada en cero
-    const firstBotX = s.bots[0]?.state.x ?? (spawnP1.x + 100);
+    const primaryEnemyBot = isCoopAlliesMode
+      ? s.bots.find((b) => b.id >= 3) || s.bots[0]
+      : s.bots[0];
+    const firstBotX = primaryEnemyBot?.state.x ?? (spawnP1.x + 100);
     const p1FacesRight = firstBotX >= spawnP1.x;
     s.p1.facingRight = p1FacesRight;
     s.p1.aimFacingRight = undefined;
@@ -4115,7 +4152,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     s.smokeClouds = [];
     s.flashbangFlash = 0;
     s.roundActive = true;
-    if (gameMode === 'campaign') {
+    if (isCampaignMode) {
       const worldDef = getCampaignWorldByIndex(campaignWorldIndex ?? 0);
       s.campaignStage = 'enemies';
       s.campaignDuelIntermissionTicks = 0;
@@ -4195,12 +4232,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       campaignStage: 'enemies',
       campaignEnemiesDefeated: 0,
       campaignEnemiesTotal:
-        gameMode === 'campaign'
+        isCampaignMode
           ? getCampaignWorldByIndex(campaignWorldIndex ?? 0).stageEnemies.length
           : 0,
       campaignCurrentDuel: 1,
       campaignTotalDuels:
-        gameMode === 'campaign'
+        isCampaignMode
           ? getCampaignWorldByIndex(campaignWorldIndex ?? 0).stageEnemies.length + 1
           : 0,
       campaignNextRivalName: '',
@@ -4210,7 +4247,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     }));
 
     sounds.playRoundGong(true);
-  }, [botFaction, playerFaction, createWorldHazards, botSlots, gameMode, campaignWorldIndex, createBotInstances]);
+  }, [botFaction, p2Faction, playerFaction, createWorldHazards, botSlots, gameMode, isCampaignMode, isCoopAlliesMode, isTwoPlayerLocal, resolvedP2Faction, campaignWorldIndex, createBotInstances]);
 
   const handleAdvanceNextRound = useCallback(() => {
     if (roundAdvanceTimerRef.current !== null) {
@@ -4591,7 +4628,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       }
 
       // Reintento rápido en Modo Campaña al caer derrotado (tecla R)
-      if (gameMode === 'campaign' && isMatchOverRef.current && (code === 'KeyR' || key === 'r')) {
+      if (isCampaignMode && isMatchOverRef.current && (code === 'KeyR' || key === 'r')) {
         e.preventDefault();
         restartRound(true);
         return;
@@ -4760,7 +4797,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           s.p1Controller.setPosition(target.x, target.y);
           s.p1Controller.vx = target.velocityX;
           s.p1Controller.vy = target.velocityY;
-        } else if (target.id === 2 && (gameMode === 'local1v1' || gameMode === 'coop')) {
+        } else if (target.id === 2 && isTwoPlayerLocal) {
           s.p2Controller.setPosition(target.x, target.y);
           s.p2Controller.vx = target.velocityX;
           s.p2Controller.vy = target.velocityY;
@@ -4906,7 +4943,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               s.p1Controller.setPosition(target.x, target.y);
               s.p1Controller.vx = target.velocityX;
               s.p1Controller.vy = target.velocityY;
-            } else if (target.id === 2 && (gameMode === 'local1v1' || gameMode === 'coop')) {
+            } else if (target.id === 2 && isTwoPlayerLocal) {
               s.p2Controller.setPosition(target.x, target.y);
               s.p2Controller.vx = target.velocityX;
               s.p2Controller.vy = target.velocityY;
@@ -4955,7 +4992,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               s.p1Controller.setPosition(target.x, target.y);
               s.p1Controller.vx = target.velocityX;
               s.p1Controller.vy = target.velocityY;
-            } else if (target.id === 2 && gameMode === 'local1v1') {
+            } else if (target.id === 2 && isTwoPlayerLocal) {
               s.p2Controller.setPosition(target.x, target.y);
               s.p2Controller.vx = target.velocityX;
               s.p2Controller.vy = target.velocityY;
@@ -5412,14 +5449,20 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             }
           }
         }
-      } else if (gameMode === 'campaign') {
+      } else if (isCampaignMode) {
         const worldDef = getCampaignWorldByIndex(s.campaignWorldIdx ?? campaignWorldIndex ?? 0);
         const totalDuels = worldDef.stageEnemies.length + 1;
+        const p2Inst = isCoopCampaign ? s.bots.find((b) => b.id === 2) : undefined;
+        const p1Alive = p1.isAlive;
+        const p2Alive = Boolean(p2Inst && p2Inst.state.isAlive);
 
-        if (!p1.isAlive && s.roundActive) {
+        if (isCampaignDefeated(p1Alive, p2Alive, isCoopCampaign) && s.roundActive) {
           s.roundActive = false;
           s.campaignStage = 'defeat';
-          s.announcement = '¡DERROTA EN MODO EXTREMO!';
+          const defeatHeadline = isCoopCampaign
+            ? '¡AMBOS JUGADORES HAN CAÍDO EN MODO EXTREMO!'
+            : '¡DERROTA EN MODO EXTREMO!';
+          s.announcement = defeatHeadline;
           s.announcementTicks = 9999;
           sounds.playRoundGong(false);
           recordCampaignDefeat();
@@ -5427,30 +5470,184 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             setHudState((prev) => ({
               ...prev,
               isMatchOver: true,
-              matchWinner: `¡CAÍSTE EN ${worldDef.name.toUpperCase()}!`,
+              matchWinner: isCoopCampaign
+                ? defeatHeadline
+                : `¡CAÍSTE EN ${worldDef.name.toUpperCase()}!`,
               campaignStage: 'defeat',
               campaignOutcome: 'defeat',
             }));
             if (onMatchComplete) onMatchComplete(false);
           }, 1150);
         } else if (s.roundActive) {
+          // Sistema de reanimación interactiva en combate para Modo Extremo Cooperativo (idéntico a Horda)
+          if (isCoopCampaign && p2Inst) {
+            if (!p1Alive && p2Alive) {
+              const dist = Math.hypot(p2Inst.state.x - p1.x, p2Inst.state.y - p1.y);
+              if (dist < 60) {
+                const p2ReviveKey =
+                  !!s.keysJustPressed['KeyN'] ||
+                  !!s.keysJustPressed['KeyE'] ||
+                  !!s.keysJustPressed['KeyM'];
+                if (p2ReviveKey) {
+                  p1.isAlive = true;
+                  p1.health = Math.round(p1.maxHealth * 0.45);
+                  p1.invulnerabilityTicks = Math.max(p1.invulnerabilityTicks || 0, 120);
+                  PlayerFSM.tryTransition(p1, PlayerFSMState.Idle);
+                  s.p1Controller.setPosition(p1.x, p1.y);
+                  s.p1Controller.isInvulnerable = true;
+                  s.p1Controller.invulnerableTicks = 120;
+                  sounds.playMedkit();
+                  addSparks(p1.x, p1.y, '#22c55e', 24);
+                  s.floatingTexts.push({
+                    id: s.nextEntityId++,
+                    text: '¡REANIMADO POR J2!',
+                    x: p1.x,
+                    y: p1.y - 40,
+                    color: '#22c55e',
+                    life: 60,
+                  });
+                }
+              }
+            }
+
+            if (p1Alive && !p2Alive) {
+              const dist = Math.hypot(p1.x - p2Inst.state.x, p1.y - p2Inst.state.y);
+              if (dist < 60) {
+                const p1ReviveKey =
+                  !!s.keysJustPressed['KeyE'] ||
+                  !!s.keysJustPressed['KeyF'] ||
+                  !!s.keysJustPressed['KeyN'] ||
+                  !!s.keysJustPressed['KeyM'];
+                if (p1ReviveKey) {
+                  p2Inst.state.isAlive = true;
+                  p2Inst.state.health = Math.round(p2Inst.state.maxHealth * 0.45);
+                  p2Inst.state.invulnerabilityTicks = Math.max(
+                    p2Inst.state.invulnerabilityTicks || 0,
+                    120
+                  );
+                  PlayerFSM.tryTransition(p2Inst.state, PlayerFSMState.Idle);
+                  const p2Ctrl = p2Inst.controller || s.p2Controller;
+                  p2Ctrl.setPosition(p2Inst.state.x, p2Inst.state.y);
+                  p2Ctrl.isInvulnerable = true;
+                  p2Ctrl.invulnerableTicks = 120;
+                  sounds.playMedkit();
+                  addSparks(p2Inst.state.x, p2Inst.state.y, '#38bdf8', 24);
+                  s.floatingTexts.push({
+                    id: s.nextEntityId++,
+                    text: '¡REANIMADO POR J1!',
+                    x: p2Inst.state.x,
+                    y: p2Inst.state.y - 40,
+                    color: '#38bdf8',
+                    life: 60,
+                  });
+                }
+              }
+            }
+          }
+
           const stage = s.campaignStage || 'enemies';
+
+          const healOrAutoReviveCampaignPlayers = (healPct: number, labelSuffix: string) => {
+            if (p1.isAlive) {
+              const healGain = Math.min(p1.maxHealth - p1.health, Math.round(p1.maxHealth * healPct));
+              if (healGain > 0) {
+                p1.health += healGain;
+                s.floatingTexts.push({
+                  id: s.nextEntityId++,
+                  text: `+${healGain} HP · ${labelSuffix}`,
+                  x: p1.x,
+                  y: p1.y - 42,
+                  color: '#22c55e',
+                  life: 65,
+                });
+              }
+            } else if (isCoopCampaign) {
+              const spawnP1 = s.worldConfig.spawns[0] || { x: 200, y: 460 };
+              p1.isAlive = true;
+              p1.health = Math.round(p1.maxHealth * 0.5);
+              p1.x = spawnP1.x;
+              p1.y = spawnP1.y;
+              p1.velocityX = 0;
+              p1.velocityY = 0;
+              p1.invulnerabilityTicks = Math.max(p1.invulnerabilityTicks || 0, 120);
+              PlayerFSM.tryTransition(p1, PlayerFSMState.Idle);
+              s.p1Controller.setPosition(p1.x, p1.y);
+              s.p1Controller.isInvulnerable = true;
+              s.p1Controller.invulnerableTicks = 120;
+              addSparks(p1.x, p1.y, '#22c55e', 24);
+              s.floatingTexts.push({
+                id: s.nextEntityId++,
+                text: '¡J1 REANIMADO (50% HP)!',
+                x: p1.x,
+                y: p1.y - 42,
+                color: '#22c55e',
+                life: 70,
+              });
+            }
+
+            if (isCoopCampaign && p2Inst) {
+              if (p2Inst.state.isAlive) {
+                const p2Heal = Math.min(
+                  p2Inst.state.maxHealth - p2Inst.state.health,
+                  Math.round(p2Inst.state.maxHealth * healPct)
+                );
+                if (p2Heal > 0) {
+                  p2Inst.state.health += p2Heal;
+                  s.floatingTexts.push({
+                    id: s.nextEntityId++,
+                    text: `+${p2Heal} HP · ${labelSuffix}`,
+                    x: p2Inst.state.x,
+                    y: p2Inst.state.y - 42,
+                    color: '#38bdf8',
+                    life: 65,
+                  });
+                }
+              } else {
+                const spawnP1 = s.worldConfig.spawns[0] || { x: 200, y: 460 };
+                p2Inst.state.isAlive = true;
+                p2Inst.state.health = Math.round(p2Inst.state.maxHealth * 0.5);
+                p2Inst.state.x = Math.min(ARENA_WIDTH - 160, spawnP1.x + 56);
+                p2Inst.state.y = spawnP1.y;
+                p2Inst.state.velocityX = 0;
+                p2Inst.state.velocityY = 0;
+                p2Inst.state.invulnerabilityTicks = Math.max(
+                  p2Inst.state.invulnerabilityTicks || 0,
+                  120
+                );
+                PlayerFSM.tryTransition(p2Inst.state, PlayerFSMState.Idle);
+                const p2Ctrl = p2Inst.controller || s.p2Controller;
+                p2Ctrl.setPosition(p2Inst.state.x, p2Inst.state.y);
+                p2Ctrl.isInvulnerable = true;
+                p2Ctrl.invulnerableTicks = 120;
+                addSparks(p2Inst.state.x, p2Inst.state.y, '#38bdf8', 24);
+                s.floatingTexts.push({
+                  id: s.nextEntityId++,
+                  text: '¡J2 REANIMADO (50% HP)!',
+                  x: p2Inst.state.x,
+                  y: p2Inst.state.y - 42,
+                  color: '#38bdf8',
+                  life: 70,
+                });
+              }
+            }
+          };
 
           if (stage === 'enemies') {
             if (!s.campaignRetiredBotIds) s.campaignRetiredBotIds = [];
-            for (const botInst of s.bots) {
+            const enemyBots = filterCampaignEnemyBots(s.bots, isCoopCampaign);
+            for (const botInst of enemyBots) {
               if (!botInst.state.isAlive && !s.campaignRetiredBotIds.includes(botInst.id)) {
                 s.campaignRetiredBotIds.push(botInst.id);
                 s.campaignEnemiesDefeated = (s.campaignEnemiesDefeated || 0) + 1;
               }
             }
 
-            const aliveEnemies = s.bots.filter((b) => b.state.isAlive);
+            const aliveEnemies = enemyBots.filter((b) => b.state.isAlive);
             const queue = s.campaignReinforcementQueue || [];
 
             if (aliveEnemies.length === 0) {
               if (queue.length > 0) {
-                // Escalera 1v1: transición dramática de 1.5s (90 ticks) + curación +25% HP antes del siguiente rival
+                // Escalera secuencial: transición dramática de 1.5s (90 ticks) + curación +25% HP / auto-revive 50%
                 const nextSpec = queue[0];
                 const nextArch = getBotArchetype(nextSpec.faction);
                 const nextRivalName = nextArch.name.toUpperCase();
@@ -5464,20 +5661,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 s.announcementTicks = 90;
                 sounds.playRoundGong(true);
 
-                const healGain = Math.min(p1.maxHealth - p1.health, Math.round(p1.maxHealth * 0.25));
-                if (healGain > 0) {
-                  p1.health += healGain;
-                  s.floatingTexts.push({
-                    id: s.nextEntityId++,
-                    text: `+${healGain} HP · SIGUIENTE RIVAL`,
-                    x: p1.x,
-                    y: p1.y - 42,
-                    color: '#22c55e',
-                    life: 65,
-                  });
-                }
+                healOrAutoReviveCampaignPlayers(0.25, 'SIGUIENTE RIVAL');
               } else {
-                // Cayó el último rival de la escalera -> ¡ALERTA DE JEFE! (2.2s = 132 ticks, +35% HP + suministro en plataforma)
+                // Cayó el último rival de la escalera -> ¡ALERTA DE JEFE! (2.2s = 132 ticks, +35% HP + suministros)
                 s.campaignStage = 'boss_alert';
                 s.campaignBossAlertTicks = 132; // 2.2 s a 60 Hz
                 s.campaignCurrentDuel = totalDuels;
@@ -5486,18 +5672,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 s.announcementTicks = 132;
                 sounds.playRoundGong(true);
 
-                const healGain = Math.min(p1.maxHealth - p1.health, Math.round(p1.maxHealth * 0.35));
-                if (healGain > 0) {
-                  p1.health += healGain;
-                  s.floatingTexts.push({
-                    id: s.nextEntityId++,
-                    text: `+${healGain} HP · ¡PREPÁRATE!`,
-                    x: p1.x,
-                    y: p1.y - 42,
-                    color: '#22c55e',
-                    life: 70,
-                  });
-                }
+                healOrAutoReviveCampaignPlayers(0.35, '¡PREPÁRATE!');
+
+                const supplyAnchorX = p1.isAlive
+                  ? p1.x
+                  : p2Inst?.state.x ?? 480;
+                const supplyAnchorY = p1.isAlive
+                  ? p1.y
+                  : p2Inst?.state.y ?? 420;
 
                 const supplyCandidates: Array<{ x: number; y: number }> =
                   s.weaponSlots && s.weaponSlots.length > 0
@@ -5507,7 +5689,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                     : [];
 
                 const sortedSupplyPoints = [...supplyCandidates].sort(
-                  (a, b) => Math.hypot(a.x - p1.x, a.y - p1.y) - Math.hypot(b.x - p1.x, b.y - p1.y)
+                  (a, b) =>
+                    Math.hypot(a.x - supplyAnchorX, a.y - supplyAnchorY) -
+                    Math.hypot(b.x - supplyAnchorX, b.y - supplyAnchorY)
                 );
 
                 const getNearestPlatformPoint = (offsetX: number): { x: number; y: number } => {
@@ -5515,15 +5699,21 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   const nearestPlat = [...platforms].sort((a, b) => {
                     const ax = a.x + a.w * 0.5;
                     const bx = b.x + b.w * 0.5;
-                    return Math.hypot(ax - p1.x, a.y - p1.y) - Math.hypot(bx - p1.x, b.y - p1.y);
+                    return (
+                      Math.hypot(ax - supplyAnchorX, a.y - supplyAnchorY) -
+                      Math.hypot(bx - supplyAnchorX, b.y - supplyAnchorY)
+                    );
                   })[0];
                   if (nearestPlat) {
                     const minX = nearestPlat.x + Math.min(28, nearestPlat.w * 0.25);
                     const maxX = nearestPlat.x + nearestPlat.w - Math.min(28, nearestPlat.w * 0.25);
-                    const clampedX = Math.max(minX, Math.min(maxX, p1.x + offsetX));
+                    const clampedX = Math.max(minX, Math.min(maxX, supplyAnchorX + offsetX));
                     return { x: clampedX, y: nearestPlat.y - 18 };
                   }
-                  return { x: Math.max(80, Math.min(880, p1.x + offsetX)), y: Math.min(440, p1.y - 12) };
+                  return {
+                    x: Math.max(80, Math.min(880, supplyAnchorX + offsetX)),
+                    y: Math.min(440, supplyAnchorY - 12),
+                  };
                 };
 
                 const medkitPos = sortedSupplyPoints[0] ?? getNearestPlatformPoint(-32);
@@ -5551,6 +5741,33 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   maxLifeTicks: 1200,
                   pickupCooldownTicks: 15,
                 });
+
+                // En Modo Extremo Co-op desplegar un segundo botiquín y una segunda arma para J2
+                if (isCoopCampaign) {
+                  const medkitPos2 = sortedSupplyPoints[2] ?? getNearestPlatformPoint(-72);
+                  const weaponPos2 = sortedSupplyPoints[3] ?? getNearestPlatformPoint(72);
+                  s.medkits.push({
+                    id: s.nextEntityId++,
+                    x: medkitPos2.x,
+                    y: medkitPos2.y,
+                    baseY: medkitPos2.y,
+                    bobTicks: 14,
+                  });
+                  const bonusWeapon2 =
+                    eligibleSupply[Math.floor(Math.random() * eligibleSupply.length)] ||
+                    WeaponType.Carbine;
+                  s.worldWeapons.push({
+                    id: s.nextEntityId++,
+                    weaponType: bonusWeapon2,
+                    x: weaponPos2.x,
+                    y: weaponPos2.y,
+                    baseY: weaponPos2.y,
+                    bobTicks: 22,
+                    ageTicks: 0,
+                    maxLifeTicks: 1200,
+                    pickupCooldownTicks: 15,
+                  });
+                }
               }
             }
           } else if (stage === 'duel_intermission') {
@@ -5559,17 +5776,18 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               const queue = s.campaignReinforcementQueue || [];
               const nextSpec = queue.shift();
               if (nextSpec) {
-                const nextId = s.campaignNextBotId ?? 10;
+                const nextId = Math.max(10, s.campaignNextBotId ?? 10);
                 s.campaignNextBotId = nextId + 1;
+                const avoidX = p1.isAlive ? p1.x : p2Inst?.state.x ?? 200;
                 const nextBot = createCampaignEnemyBot(
                   s.worldConfig,
                   nextSpec,
                   nextId,
                   0,
-                  p1.x
+                  avoidX
                 );
-                // Garantizar estrictamente 1 solo bot enemigo activo en la arena (1v1)
-                s.bots = [nextBot];
+                // Conservar a J2 en campaignCoop y garantizar 1 solo rival enemigo activo
+                s.bots = isCoopCampaign && p2Inst ? [p2Inst, nextBot] : [nextBot];
                 s.campaignStage = 'enemies';
                 addSparks(nextBot.state.x, nextBot.state.y, '#ef4444', 20);
                 sounds.playRoundGong(true);
@@ -5591,10 +5809,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             s.campaignBossAlertTicks = (s.campaignBossAlertTicks ?? 132) - 1;
             if (s.campaignBossAlertTicks <= 0) {
               s.campaignStage = 'boss';
-              const bossId = s.campaignNextBotId ?? 50;
+              const bossId = Math.max(50, s.campaignNextBotId ?? 50);
               s.campaignNextBotId = bossId + 1;
-              const bossBot = createCampaignBossBot(s.worldConfig, worldDef.boss, bossId, p1.x);
-              s.bots = [bossBot];
+              const avoidX = p1.isAlive ? p1.x : p2Inst?.state.x ?? 200;
+              const bossBot = createCampaignBossBot(s.worldConfig, worldDef.boss, bossId, avoidX);
+              s.bots = isCoopCampaign && p2Inst ? [p2Inst, bossBot] : [bossBot];
               s.screenShake = Math.max(s.screenShake, 10);
               sounds.playRoundGong(false);
               addSparks(bossBot.state.x, bossBot.state.y, '#dc2626', 28);
@@ -5610,17 +5829,29 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               });
             }
           } else if (stage === 'boss') {
-            const bossBot = s.bots.find((b) => b.isBoss) || s.bots[0];
+            const bossBot =
+              s.bots.find((b) => b.isBoss) ||
+              filterCampaignEnemyBots(s.bots, isCoopCampaign)[0];
             if (bossBot && !bossBot.state.isAlive) {
               s.roundActive = false;
               s.campaignStage = 'victory';
               const isFinalWorld = worldDef.index >= CAMPAIGN_WORLDS.length - 1;
-              const hpBonus = Math.round((Math.max(0, p1.health) / Math.max(1, p1.maxHealth)) * 350);
+              const p1HpRatio = Math.max(0, p1.health) / Math.max(1, p1.maxHealth);
+              const p2HpRatio =
+                isCoopCampaign && p2Inst
+                  ? Math.max(0, p2Inst.state.health) / Math.max(1, p2Inst.state.maxHealth)
+                  : p1HpRatio;
+              const combinedHpRatio = isCoopCampaign ? (p1HpRatio + p2HpRatio) * 0.5 : p1HpRatio;
+              const hpBonus = Math.round(combinedHpRatio * 350);
               const killBonus = (s.campaignEnemiesDefeated || worldDef.stageEnemies.length) * 150;
               const runScore = worldDef.baseClearScore + hpBonus + killBonus;
-              const updatedProg = recordCampaignWorldClear(worldDef.index, runScore);
+              const updatedProg = recordCampaignVictory(worldDef.index, runScore);
 
-              s.announcement = isFinalWorld ? '¡MODO EXTREMO COMPLETADO!' : '¡JEFE DERROTADO!';
+              s.announcement = isFinalWorld
+                ? isCoopCampaign
+                  ? '¡MODO EXTREMO 2P COMPLETADO!'
+                  : '¡MODO EXTREMO COMPLETADO!'
+                : '¡JEFE DERROTADO!';
               s.announcementTicks = 9999;
               sounds.playRoundGong(true);
 
@@ -5629,7 +5860,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   ...prev,
                   isMatchOver: true,
                   matchWinner: isFinalWorld
-                    ? '¡MODO EXTREMO COMPLETADO!'
+                    ? isCoopCampaign
+                      ? '¡MODO EXTREMO 2P COMPLETADO!'
+                      : '¡MODO EXTREMO COMPLETADO!'
                     : `¡MUNDO ${worldDef.worldNumber} SUPERADO!`,
                   campaignStage: 'victory',
                   campaignOutcome: isFinalWorld ? 'campaign_complete' : 'world_cleared',
@@ -5729,7 +5962,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       // 1. INPUT HUMANO (P1)
       // ─────────────────────────────────────────────────────────
       if (p1.isAlive && s.roundActive) {
-        const is1v1 = gameMode === 'local1v1' || gameMode === 'coop';
+        const is1v1 = isTwoPlayerLocal;
         const scheme = controlSchemeRef.current;
         s.p1Controller.setPlayerId(1);
         const p1RawInput = s.p1Controller.readInput(keys, s.keysJustPressed, is1v1, scheme);
@@ -6431,7 +6664,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               (b) =>
                 b.isAlive &&
                 !b.isGrabbed &&
-                (b.id === 2 && gameMode === 'local1v1' ? !s.p2Controller.isInvulnerable : b.fsm !== PlayerFSMState.Roll)
+                !isSameTeam(p1.id, b.id) &&
+                (b.id === 2 && isTwoPlayerLocal ? !s.p2Controller.isInvulnerable : b.fsm !== PlayerFSMState.Roll)
             );
           const nearRival = potentialGrappleTargets.find(
             (b) => Math.hypot(b.x - p1.x, b.y - p1.y) < 38 && Math.abs(b.y - p1.y) < 26
@@ -7413,7 +7647,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               const bot = bInst.state;
               if (!bot.isAlive || bot.isGrabbed || isSameTeam(p1.id, bot.id)) continue;
               const isInvuln =
-                bot.id === 2 && (gameMode === 'local1v1' || gameMode === 'coop')
+                bot.id === 2 && isTwoPlayerLocal
                   ? s.p2Controller.isInvulnerable
                   : bot.fsm === PlayerFSMState.Roll;
               if (isInvuln) continue;
@@ -7796,7 +8030,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
             // Solo orienta por movimiento si NO está en postura de apunte (donde las flechas mandan la mira)
             if (!p1.isAiming) {
-              const p1Controls = gameMode === 'local1v1' ? CONTROLS.LOCAL_1V1_P1 : CONTROLS.SOLO;
+              const p1Controls = isTwoPlayerLocal ? CONTROLS.LOCAL_1V1_P1 : CONTROLS.SOLO;
               const moveDir = isAnyPressed(keys, p1Controls.left)
                 ? -1
                 : isAnyPressed(keys, p1Controls.right)
@@ -7882,7 +8116,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
             // Orientación según la dirección hacia la que mira (flip_h):
             // Si pulsa izquierda/derecha actualiza la orientación; si no, mantiene la última dirección
-            const p1Controls = gameMode === 'local1v1' ? CONTROLS.LOCAL_1V1_P1 : CONTROLS.SOLO;
+            const p1Controls = isTwoPlayerLocal ? CONTROLS.LOCAL_1V1_P1 : CONTROLS.SOLO;
             const moveDir = isAnyPressed(keys, p1Controls.left)
               ? -1
               : isAnyPressed(keys, p1Controls.right)
@@ -8312,7 +8546,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 const bot = bInst.state;
                 if (!bot.isAlive || bot.isGrabbed || isSameTeam(p1.id, bot.id)) continue;
                 const isInvuln =
-                  bot.id === 2 && (gameMode === 'local1v1' || gameMode === 'coop')
+                  bot.id === 2 && isTwoPlayerLocal
                     ? s.p2Controller.isInvulnerable
                     : bot.fsm === PlayerFSMState.Roll;
                 if (isInvuln) continue;
@@ -9161,7 +9395,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   !p1.isGrabbed &&
                   !s.p1Controller.isInvulnerable
                 );
-              } else if (gameMode === 'coop') {
+              } else if (isCoopAlliesMode) {
                 return s.bots.some(
                   (b) =>
                     b.id >= 3 &&
@@ -9221,7 +9455,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             PlayerFSM.tryTransition(bot, PlayerFSMState.CrouchSlide);
             addSparks(bot.x, bot.y + 16, isBladeJ2 ? '#e0f2fe' : '#94a3b8', 14);
 
-            const p2SlideVictims = gameMode === 'coop'
+            const p2SlideVictims = isCoopAlliesMode
               ? s.bots.filter((b) => b.id >= 3 && b.state.isAlive).map((b) => b.state)
               : [p1];
 
@@ -11255,7 +11489,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           ) {
             const isTargetInvuln =
               target.invulnerabilityTicks > 0 ||
-              (target.id === s.p1.id && s.p1Controller.isInvulnerable);
+              (target.id === s.p1.id && s.p1Controller.isInvulnerable) ||
+              (target.id === 2 && isTwoPlayerLocal && s.p2Controller.isInvulnerable);
             const canGrapple = targetDist < 38 && target.isAlive && !target.isGrabbed && !isTargetInvuln && bot.onGround;
             const canSlide = targetDist > 35 && targetDist < 75 && Math.abs(bot.velocityX) > 90 && bot.onGround;
             const canHeavySmash = target.fsm === PlayerFSMState.KnockedDown || target.fsm === PlayerFSMState.Hitstun;
@@ -11802,7 +12037,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         const b = inst.state;
         const prevBotFsm = b.fsm;
 
-        if (inst.controller && gameMode === 'local1v1') {
+        if (inst.controller && isTwoPlayerLocal) {
           if (
             !b.isAlive ||
             b.fsm === PlayerFSMState.KnockedDown ||
@@ -11827,7 +12062,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         PlayerFSM.tick(b);
 
         if (b.fsm === PlayerFSMState.Idle && (prevBotFsm === PlayerFSMState.KnockedDown || prevBotFsm === PlayerFSMState.GetUp)) {
-          if (inst.controller && (gameMode === 'local1v1' || gameMode === 'coop')) {
+          if (inst.controller && isTwoPlayerLocal) {
             inst.controller.x = b.x;
             inst.controller.y = b.y;
             inst.controller.setVelocity(b.velocityX, b.velocityY);
@@ -11895,7 +12130,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   if (actionTarget && actionTarget.isAlive) {
                     const isTargetInvuln =
                       actionTarget.invulnerabilityTicks > 0 ||
-                      (actionTarget.id === s.p1.id && s.p1Controller.isInvulnerable);
+                      (actionTarget.id === s.p1.id && s.p1Controller.isInvulnerable) ||
+                      (actionTarget.id === 2 && isTwoPlayerLocal && s.p2Controller.isInvulnerable);
                     if (isTargetInvuln && pending.kind === 'melee_normal') {
                       s.floatingTexts.push({
                         id: s.nextEntityId++,
@@ -12175,7 +12411,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       separateOverlappingFighters([p1, ...s.bots.map((inst) => inst.state)], ARENA_WIDTH, 22);
       s.p1Controller.x = p1.x;
       for (const inst of s.bots) {
-        if (inst.controller && (gameMode === 'local1v1' || gameMode === 'coop')) {
+        if (inst.controller && isTwoPlayerLocal) {
           inst.controller.x = inst.state.x;
         }
       }
@@ -12369,7 +12605,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           if (isStandingOnConveyor(b)) {
             const nextX = Math.max(minArenaX, Math.min(maxArenaX, b.x + pushAmount));
             b.x = nextX;
-            if (inst.controller && (gameMode === 'local1v1' || gameMode === 'coop')) {
+            if (inst.controller && isTwoPlayerLocal) {
               inst.controller.x = nextX;
             }
           }
@@ -12722,7 +12958,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         w.y = w.baseY + Math.sin(w.bobTicks * 0.08) * 5;
       }
 
-      const p1Controls = gameMode === 'local1v1' ? CONTROLS.LOCAL_1V1_P1 : CONTROLS.SOLO;
+      const p1Controls = isTwoPlayerLocal ? CONTROLS.LOCAL_1V1_P1 : CONTROLS.SOLO;
       const p1WantsSwap =
         p1.fsm === PlayerFSMState.Crouch || isAnyPressed(keys, p1Controls.down);
       tryPickupNearestWorldWeapon(
@@ -12741,7 +12977,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         const botWantsSwap =
           bState.fsm === PlayerFSMState.Crouch ||
           inst.ai.currentState === BotAIState.Pickup ||
-          (gameMode === 'local1v1' && isAnyPressed(keys, CONTROLS.LOCAL_1V1_P2.down));
+          (isTwoPlayerLocal && inst.id === 2 && isAnyPressed(keys, CONTROLS.LOCAL_1V1_P2.down));
         tryPickupNearestWorldWeapon(
           s,
           bState,
@@ -13510,7 +13746,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             const isTargetRolling =
               target.id === p1.id
                 ? s.p1Controller.isInvulnerable
-                : target.id === 2 && (gameMode === 'local1v1' || gameMode === 'coop')
+                : target.id === 2 && isTwoPlayerLocal
                 ? s.p2Controller.isInvulnerable
                 : target.fsm === PlayerFSMState.Roll;
 
@@ -13601,7 +13837,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               s.p1Controller.isShootingPistol = false;
               s.p1Controller.isShootingRifle = false;
               s.p1Controller.isThrowing = false;
-            } else if (hitTarget.id === 2 && (gameMode === 'local1v1' || gameMode === 'coop')) {
+            } else if (hitTarget.id === 2 && isTwoPlayerLocal) {
               s.p2Controller.setPosition(hitTarget.x, hitTarget.y);
               s.p2Controller.vx = hitTarget.velocityX;
               s.p2Controller.vy = hitTarget.velocityY;
@@ -13824,7 +14060,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           ];
 
           const activeCampaignBoss =
-            gameMode === 'campaign' ? s.bots.find((b) => b.isBoss) : undefined;
+            isCampaignMode ? s.bots.find((b) => b.isBoss) : undefined;
           const bossHudSnapshot = activeCampaignBoss
             ? {
                 name: activeCampaignBoss.state.name,
@@ -14269,7 +14505,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         isDuplicateFaction: boolean = false
       ) => {
         const isP1 = playerId === 1;
-        const isP2Human = playerId === 2 && (gameMode === 'local1v1' || gameMode === 'coop');
+        const isP2Human = playerId === 2 && isTwoPlayerLocal;
         const is1v1 = gameMode === 'local1v1';
         // Dimensiones aumentadas para hacer a los personajes más grandes y visibles en pantalla
         const isBigFighter =
@@ -14278,7 +14514,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           p.name.includes('BERSERKER') ||
           p.name.includes('SANTA') ||
           (isP1 && (playerFaction || BotFaction.Ninja) === BotFaction.Santa) ||
-          (isP2Human && (botFaction || BotFaction.Ninja) === BotFaction.Santa);
+          (isP2Human && resolvedP2Faction === BotFaction.Santa);
         const charW = isBigFighter ? 60 : 52;
         const charH = isBigFighter ? 82 : 74;
         const drawX = -charW / 2;
@@ -14287,14 +14523,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         const isGymratFighter =
           p.name.toUpperCase().includes('GYMRAT') ||
           (isP1 && (playerFaction || BotFaction.Ninja) === BotFaction.Gymrat) ||
-          (isP2Human && (botFaction || BotFaction.Ninja) === BotFaction.Gymrat);
+          (isP2Human && resolvedP2Faction === BotFaction.Gymrat);
         const isSantaFighter =
           p.name.toUpperCase().includes('SANTA') ||
           (isP1 && (playerFaction || BotFaction.Ninja) === BotFaction.Santa) ||
-          (isP2Human && (botFaction || BotFaction.Ninja) === BotFaction.Santa);
+          (isP2Human && resolvedP2Faction === BotFaction.Santa);
         const isNinjaProtagonist =
           (isP1 && (playerFaction || BotFaction.Ninja) === BotFaction.Ninja) ||
-          (isP2Human && (botFaction || BotFaction.Ninja) === BotFaction.Ninja) ||
+          (isP2Human && resolvedP2Faction === BotFaction.Ninja) ||
           (!isP1 && !isP2Human && (p.faction === BotFaction.Ninja || p.name.toUpperCase().includes('NINJA')));
         const charId = isGymratFighter
           ? 'gymrat'
@@ -16057,10 +16293,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
           <div className="shrink-0 flex items-center gap-1 font-pixel">
             <span className="px-1 text-[7px] text-[#fbbf24] font-bold whitespace-nowrap tabular-nums">
-              {gameMode === 'campaign' && campaignWorld
+              {isCampaignMode && campaignWorld
                 ? hudState.campaignStage === 'boss' || hudState.campaignStage === 'boss_alert'
-                  ? `M${campaignWorld.worldNumber} · JEFE FINAL`
-                  : `M${campaignWorld.worldNumber} · DUELO ${hudState.campaignCurrentDuel}/${hudState.campaignTotalDuels}`
+                  ? `M${campaignWorld.worldNumber}${isCoopCampaign ? ' 2P' : ''} · JEFE FINAL`
+                  : `M${campaignWorld.worldNumber}${isCoopCampaign ? ' 2P' : ''} · DUELO ${hudState.campaignCurrentDuel}/${hudState.campaignTotalDuels}`
                 : hudState.maxRounds >= 999
                 ? gameMode === 'practice'
                   ? 'PRÁC'
@@ -16125,13 +16361,13 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           <div className="w-full max-w-[1240px] bg-[#161a20] border-2 border-[#2f3640] border-b-0 px-3.5 py-2 flex items-center justify-between text-[9px] font-pixel">
             <div className="flex items-center gap-2.5 text-[#d1d5db]">
               <span className="text-[#fbbf24] font-black uppercase tracking-wider">
-                {gameMode === 'campaign' && campaignWorld
+                {isCampaignMode && campaignWorld
                   ? `MUNDO ${campaignWorld.worldNumber} · ${campaignWorld.name}`
                   : hudState.worldName}
               </span>
               <span className="text-[#2f3640]">|</span>
               <span className="text-[#e5e7eb] tabular-nums">
-                {gameMode === 'campaign' && campaignWorld
+                {isCampaignMode && campaignWorld
                   ? hudState.campaignStage === 'boss' || hudState.campaignStage === 'boss_alert'
                     ? `MUNDO ${campaignWorld.worldNumber} · JEFE FINAL`
                     : `MUNDO ${campaignWorld.worldNumber} · DUELO ${hudState.campaignCurrentDuel}/${hudState.campaignTotalDuels}`
@@ -16145,9 +16381,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
             {/* Centro de Pantalla: J1 vs COM / J2 / BOTS / Práctica / Modo Extremo */}
             <div className="flex items-center gap-3 font-pixel text-[9px]">
-              {gameMode === 'campaign' && campaignWorld ? (
+              {isCampaignMode && campaignWorld ? (
                 <div className="flex items-center gap-2">
-                  <span className="text-[#dc2626] font-black">MODO EXTREMO</span>
+                  <span className="text-[#dc2626] font-black whitespace-nowrap">
+                    {isCoopCampaign ? 'MODO EXTREMO 2P' : 'MODO EXTREMO'}
+                  </span>
                   <span className="text-[#fbbf24]">{'★'.repeat(campaignWorld.intensity)}</span>
                   <span
                     className={`px-1.5 py-0.5 border text-[8px] font-black uppercase ${
@@ -16307,8 +16545,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               visible={!isPaused && !hudState.isMatchOver && gameMode !== 'practice'}
             />
 
-            {/* Banner Arcade: Transición entre Duelos 1v1 (Modo Extremo) */}
-            {gameMode === 'campaign' &&
+            {/* Banner Arcade: Transición entre Duelos (Modo Extremo) */}
+            {isCampaignMode &&
               campaignWorld &&
               hudState.campaignStage === 'duel_intermission' &&
               !hudState.isMatchOver &&
@@ -16322,14 +16560,16 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                       {hudState.campaignNextRivalName}
                     </div>
                     <div className="text-[#86efac] text-[7px] sm:text-[8px] uppercase mt-0.5">
-                      +25% HP RECUPERADO
+                      {isCoopCampaign
+                        ? '+25% HP Y REANIMACIÓN DE ALIADO'
+                        : '+25% HP RECUPERADO'}
                     </div>
                   </div>
                 </div>
               )}
 
             {/* Banner Arcade: ¡ALERTA DE JEFE! (no bloquea el movimiento) */}
-            {gameMode === 'campaign' &&
+            {isCampaignMode &&
               campaignWorld &&
               hudState.campaignStage === 'boss_alert' &&
               !hudState.isMatchOver &&
@@ -16345,14 +16585,17 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                       {campaignWorld.boss.name}
                     </div>
                     <div className="text-[#d1d5db] text-[7px] sm:text-[8px] uppercase mt-0.5">
-                      {campaignWorld.boss.title} · +35% HP Y SUMINISTRO LISTO
+                      {campaignWorld.boss.title} ·{' '}
+                      {isCoopCampaign
+                        ? '+35% HP Y DOBLE SUMINISTRO LISTO'
+                        : '+35% HP Y SUMINISTRO LISTO'}
                     </div>
                   </div>
                 </div>
               )}
 
             {/* Barra de Vida Destacada del Jefe Final (badge rojo BOSS) */}
-            {gameMode === 'campaign' &&
+            {isCampaignMode &&
               hudState.campaignStage === 'boss' &&
               hudState.campaignBoss &&
               !hudState.isMatchOver &&
@@ -16563,11 +16806,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   type="button"
                   onClick={() => {
                     setIsPaused(false);
-                    restartRound(gameMode === 'campaign');
+                    restartRound(isCampaignMode);
                   }}
                   className="w-full px-4 py-2.5 bg-[#0d0f12] hover:bg-[#e5e7eb] hover:text-[#0d0f12] text-[#e5e7eb] font-pixel text-[9px] border-2 border-[#2f3640] hover:border-[#e5e7eb] shadow-[3px_3px_0_#000] active:translate-y-[2px] transition-colors cursor-pointer text-center"
                 >
-                  {gameMode === 'campaign' ? 'REINTENTAR ETAPA' : 'REINICIAR RONDA'}
+                  {isCampaignMode ? 'REINTENTAR ETAPA' : 'REINICIAR RONDA'}
                 </button>
               )}
 
@@ -16808,7 +17051,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
         {/* Modal de Fin de Partida (Campaña / Marcador Acumulado / Revancha) */}
         {hudState.isMatchOver && (
-          gameMode === 'campaign' && campaignWorld ? (
+          isCampaignMode && campaignWorld ? (
             <div className="fixed inset-0 bg-black/90 flex flex-col items-center justify-center p-3 sm:p-6 z-50 font-pixel">
               <div
                 className={`border-2 bg-[#161a20] p-4 sm:p-6 flex flex-col items-center gap-3 max-w-md w-full max-h-[92dvh] overflow-y-auto shadow-[4px_4px_0_#000] text-center ${
@@ -16830,6 +17073,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                     }`}
                   >
                     MUNDO {campaignWorld.worldNumber}/{CAMPAIGN_WORLDS.length}
+                    {isCoopCampaign ? ' · 2P' : ''}
                   </span>
                   <span className="text-[#9ca3af]">{campaignWorld.name}</span>
                 </div>
@@ -16842,15 +17086,21 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   }`}
                 >
                   {hudState.campaignOutcome === 'campaign_complete'
-                    ? '★ ¡MODO EXTREMO COMPLETADO! ★'
+                    ? isCoopCampaign
+                      ? '★ ¡MODO EXTREMO 2P COMPLETADO! ★'
+                      : '★ ¡MODO EXTREMO COMPLETADO! ★'
                     : hudState.campaignOutcome === 'world_cleared'
                     ? `¡MUNDO ${campaignWorld.worldNumber} SUPERADO!`
+                    : isCoopCampaign
+                    ? '¡AMBOS JUGADORES HAN CAÍDO EN MODO EXTREMO!'
                     : '¡DERROTA EN MODO EXTREMO!'}
                 </h2>
 
                 {hudState.campaignOutcome === 'defeat' ? (
                   <p className="text-[8px] sm:text-[9px] text-[#d1d5db] leading-relaxed">
-                    Reintenta la escalera 1v1 para llegar y derrotar a{' '}
+                    {isCoopCampaign
+                      ? 'Reintentad juntos la escalera cooperativa para llegar y derrotar a '
+                      : 'Reintenta la escalera 1v1 para llegar y derrotar a '}
                     <span className="text-[#fca5a5] font-bold">{campaignWorld.boss.name}</span>.
                   </p>
                 ) : (

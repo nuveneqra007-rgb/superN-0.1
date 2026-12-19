@@ -24,7 +24,13 @@ import { CONTROLS_TEXT } from '../game/Controls';
 import { useMobileDevice } from '../hooks/useMobileDevice';
 import { CAMPAIGN_WORLDS, loadCampaignProgress } from '../game/CampaignData';
 
-export type GameMode = 'vsBot' | 'local1v1' | 'practice' | 'coop' | 'campaign';
+export type GameMode =
+  | 'vsBot'
+  | 'local1v1'
+  | 'practice'
+  | 'coop'
+  | 'campaign'
+  | 'campaignCoop';
 
 interface ModeSelectScreenProps {
   selectedMode: GameMode;
@@ -101,6 +107,19 @@ export const ModeSelectScreen: React.FC<ModeSelectScreenProps> = ({
   const localCards = useMemo<ModeCardItem[]>(
     () => [
       {
+        mode: 'campaignCoop',
+        section: 'local',
+        title: 'MODO EXTREMO (CO-OP)',
+        subtitle: '7 MUNDOS · CAMPAÑA 2P + JEFES',
+        badge: `${completedWorldsCount}/${CAMPAIGN_WORLDS.length} MUNDOS`,
+        cta:
+          completedWorldsCount > 0
+            ? `CONTINUAR M${nextWorldNumber} (2P)`
+            : 'INICIAR CAMPAÑA 2P',
+        featured: true,
+        icon: 'flame',
+      },
+      {
         mode: 'local1v1',
         section: 'local',
         title: 'DUELO 1 VS 1',
@@ -119,7 +138,7 @@ export const ModeSelectScreen: React.FC<ModeSelectScreenProps> = ({
         icon: 'coop',
       },
     ],
-    []
+    [completedWorldsCount, nextWorldNumber]
   );
 
   const visibleCards = useMemo<ModeCardItem[]>(
@@ -188,7 +207,7 @@ export const ModeSelectScreen: React.FC<ModeSelectScreenProps> = ({
           e.preventDefault();
           sounds.playPickup();
           setFocusedIdx((prev) => {
-            if (prev < 3) return prev === 0 ? 3 : 4;
+            if (prev < 3) return Math.min(visibleCards.length - 1, prev + 3);
             return prev - 3;
           });
         }
@@ -198,7 +217,7 @@ export const ModeSelectScreen: React.FC<ModeSelectScreenProps> = ({
           sounds.playPickup();
           setFocusedIdx((prev) => {
             if (prev >= 3) return prev - 3;
-            return prev === 0 ? 3 : 4;
+            return Math.min(visibleCards.length - 1, prev + 3);
           });
         }
       } else if (key === 'Enter' || key === ' ') {
@@ -450,8 +469,8 @@ export const ModeSelectScreen: React.FC<ModeSelectScreenProps> = ({
 
       {/* Cuerpo principal organizado por secciones claras (1 JUGADOR / 2 JUGADORES LOCAL) */}
       <main
-        className={`relative z-20 flex-1 min-h-0 flex flex-col w-full max-w-5xl mx-auto ${
-          isMobile ? 'justify-center px-3 py-2 overflow-hidden' : 'sm:justify-center px-4 sm:px-6 py-4 overflow-y-auto'
+        className={`relative z-20 flex-1 min-h-0 flex flex-col justify-center w-full max-w-5xl mx-auto ${
+          isMobile ? 'px-3 py-2 overflow-hidden' : 'px-6 py-4 overflow-y-auto'
         }`}
       >
         <div className={`w-full flex flex-col ${isMobile ? 'gap-2' : 'gap-5'}`}>
@@ -482,8 +501,8 @@ export const ModeSelectScreen: React.FC<ModeSelectScreenProps> = ({
             </div>
 
             <div
-              className={`grid ${
-                isMobile ? 'grid-cols-3 gap-2.5 items-stretch' : 'grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4'
+              className={`grid grid-cols-3 ${
+                isMobile ? 'gap-2.5 items-stretch' : 'gap-4'
               }`}
             >
               {soloCards.map((card, idx) => renderModeCard(card, idx))}
@@ -505,7 +524,7 @@ export const ModeSelectScreen: React.FC<ModeSelectScreenProps> = ({
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 {localCards.map((card, idx) =>
                   renderModeCard(card, soloCards.length + idx)
                 )}

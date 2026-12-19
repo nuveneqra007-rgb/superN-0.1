@@ -2,6 +2,9 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  CAMPAIGN_COOP_BOSS_HP_MULT,
+  CAMPAIGN_COOP_ENEMY_HP_MULT,
+  CAMPAIGN_COOP_ENEMY_MIN_ID,
   CAMPAIGN_MAX_SIMULTANEOUS_BOTS,
   CAMPAIGN_STORAGE_KEY,
   CAMPAIGN_WORLDS,
@@ -9,13 +12,19 @@ import {
   computeCampaignBossPower,
   computeCampaignEnemyPower,
   createDefaultCampaignProgress,
+  filterCampaignEnemyBots,
+  getCampaignBossMaxHealth,
+  getCampaignEnemyMaxHealth,
   getCampaignWorldById,
   getCampaignWorldByIndex,
   isCampaignCompleted,
+  isCampaignDefeated,
+  isCampaignEnemyBotId,
   isWorldCompleted,
   isWorldUnlocked,
   loadCampaignProgress,
   recordCampaignDefeat,
+  recordCampaignVictory,
   recordCampaignWorldClear,
   resetCampaignProgress,
 } from './CampaignData';
@@ -191,5 +200,65 @@ describe('CampaignData — Persistencia y Desbloqueo en localStorage', () => {
     storage.setItem(CAMPAIGN_STORAGE_KEY, '{corrupto!!!');
     const loaded = loadCampaignProgress(storage);
     assert.deepEqual(loaded, createDefaultCampaignProgress());
+  });
+});
+
+describe('CampaignData — Modo Extremo Cooperativo (2P)', () => {
+  it('escala vida de rivales de escalera en 1.35x y jefes en 1.55x en campaignCoop sin alterar solo', () => {
+    assert.equal(CAMPAIGN_COOP_ENEMY_HP_MULT, 1.35);
+    assert.equal(CAMPAIGN_COOP_BOSS_HP_MULT, 1.55);
+
+    // Mundo 1 rival 1: Thug base 80 HP * 1.0 -> 80 solo, 108 coop
+    assert.equal(getCampaignEnemyMaxHealth(80, 1.0, false), 80);
+    assert.equal(getCampaignEnemyMaxHealth(80, 1.0, true), 108);
+
+    // Mundo 1 jefe: 100 HP * 1.35 -> 135 solo, 209 coop (round(100 * 1.35 * 1.55) = 209)
+    assert.equal(getCampaignBossMaxHealth(100, 1.35, false), 135);
+    assert.equal(getCampaignBossMaxHealth(100, 1.35, true), 209);
+
+    // Mundo 7 jefe: Titán Blindado base 200 HP * 2.3 -> 460 solo, 713 coop
+    assert.equal(getCampaignBossMaxHealth(200, 2.3, false), 460);
+    assert.equal(getCampaignBossMaxHealth(200, 2.3, true), 713);
+  });
+
+  it('filtra enemigos estrictamente con id >= 3 en campaignCoop para no contar a J2 (id === 2)', () => {
+    assert.equal(CAMPAIGN_COOP_ENEMY_MIN_ID, 3);
+    assert.equal(isCampaignEnemyBotId(2, true), false);
+    assert.equal(isCampaignEnemyBotId(3, true), true);
+    assert.equal(isCampaignEnemyBotId(10, true), true);
+    assert.equal(isCampaignEnemyBotId(2, false), true);
+
+    const mixedBots = [
+      { id: 2, label: 'P2' },
+      { id: 3, label: 'Enemy1' },
+      { id: 10, label: 'Boss' },
+    ];
+    assert.deepEqual(
+      filterCampaignEnemyBots(mixedBots, true).map((b) => b.id),
+      [3, 10]
+    );
+    assert.deepEqual(
+      filterCampaignEnemyBots(mixedBots, false).map((b) => b.id),
+      [2, 3, 10]
+    );
+  });
+
+  it('declara derrota en campaignCoop únicamente cuando caen ambos jugadores (J1 y J2)', () => {
+    assert.equal(isCampaignDefeated(true, true, true), false);
+    assert.equal(isCampaignDefeated(false, true, true), false);
+    assert.equal(isCampaignDefeated(true, false, true), false);
+    assert.equal(isCampaignDefeated(false, false, true), true);
+
+    // En modo solo basta con que caiga J1
+    assert.equal(isCampaignDefeated(false, true, false), true);
+    assert.equal(isCampaignDefeated(true, false, false), false);
+  });
+
+  it('guarda progreso y desbloquea el siguiente mundo con recordCampaignVictory', () => {
+    const storage = createMemoryStorage();
+    const afterWin = recordCampaignVictory(0, 950, storage);
+    assert.equal(afterWin.unlockedWorldIndex, 1);
+    assert.equal(isWorldCompleted(afterWin, 'classic'), true);
+    assert.equal(afterWin.worldBestScores.classic, 950);
   });
 });

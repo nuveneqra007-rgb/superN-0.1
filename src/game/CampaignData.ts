@@ -58,6 +58,46 @@ export interface StorageLike {
 
 export const CAMPAIGN_STORAGE_KEY = 'supern_campaign_progress_v1';
 export const CAMPAIGN_MAX_SIMULTANEOUS_BOTS = 1;
+export const CAMPAIGN_COOP_ENEMY_HP_MULT = 1.35;
+export const CAMPAIGN_COOP_BOSS_HP_MULT = 1.55;
+export const CAMPAIGN_COOP_ENEMY_MIN_ID = 3;
+
+export function getCampaignEnemyMaxHealth(
+  baseMaxHealth: number,
+  specHpMultiplier: number = 1,
+  isCoopCampaign: boolean = false
+): number {
+  const coopMult = isCoopCampaign ? CAMPAIGN_COOP_ENEMY_HP_MULT : 1;
+  return Math.round(baseMaxHealth * specHpMultiplier * coopMult);
+}
+
+export function getCampaignBossMaxHealth(
+  baseMaxHealth: number,
+  bossHpMultiplier: number,
+  isCoopCampaign: boolean = false
+): number {
+  const coopMult = isCoopCampaign ? CAMPAIGN_COOP_BOSS_HP_MULT : 1;
+  return Math.round(baseMaxHealth * bossHpMultiplier * coopMult);
+}
+
+export function isCampaignEnemyBotId(botId: number, isCoopCampaign: boolean): boolean {
+  return isCoopCampaign ? botId >= CAMPAIGN_COOP_ENEMY_MIN_ID : botId >= 2;
+}
+
+export function filterCampaignEnemyBots<T extends { id: number }>(
+  bots: readonly T[],
+  isCoopCampaign: boolean
+): T[] {
+  return bots.filter((b) => isCampaignEnemyBotId(b.id, isCoopCampaign));
+}
+
+export function isCampaignDefeated(
+  p1Alive: boolean,
+  p2Alive: boolean,
+  isCoopCampaign: boolean
+): boolean {
+  return isCoopCampaign ? !p1Alive && !p2Alive : !p1Alive;
+}
 
 const DIFFICULTY_POWER_WEIGHT: Record<CampaignDifficulty, number> = {
   easy: 0.85,
@@ -441,6 +481,8 @@ export function recordCampaignWorldClear(
     storage
   );
 }
+
+export const recordCampaignVictory = recordCampaignWorldClear;
 
 export function recordCampaignDefeat(storage?: StorageLike | null): CampaignProgress {
   const current = loadCampaignProgress(storage);

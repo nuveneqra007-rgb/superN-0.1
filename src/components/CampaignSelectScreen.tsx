@@ -22,9 +22,14 @@ import { getWeapon } from '../game/WeaponData';
 import { sounds } from '../game/SoundEffects';
 import { useMobileDevice } from '../hooks/useMobileDevice';
 
+import { CAMPAIGN_COOP_BOSS_HP_MULT } from '../game/CampaignData';
+
 interface CampaignSelectScreenProps {
+  gameMode?: 'campaign' | 'campaignCoop';
   playerFaction: BotFaction;
   onChangePlayerFaction: (faction: BotFaction) => void;
+  p2Faction?: BotFaction;
+  onChangeP2Faction?: (faction: BotFaction) => void;
   initialWorldIndex?: number;
   onStartWorld: (worldIndex: number) => void;
   onBack: () => void;
@@ -64,12 +69,16 @@ const DIFFICULTY_LABELS: Record<string, string> = {
 };
 
 export const CampaignSelectScreen: React.FC<CampaignSelectScreenProps> = ({
+  gameMode = 'campaign',
   playerFaction,
   onChangePlayerFaction,
+  p2Faction = BotFaction.Gymrat,
+  onChangeP2Faction,
   initialWorldIndex,
   onStartWorld,
   onBack,
 }) => {
+  const isCoopCampaign = gameMode === 'campaignCoop';
   const { isMobile } = useMobileDevice();
   const [progress, setProgress] = useState<CampaignProgress>(() => loadCampaignProgress());
   const [selectedIndex, setSelectedIndex] = useState<number>(() => {
@@ -193,11 +202,13 @@ export const CampaignSelectScreen: React.FC<CampaignSelectScreenProps> = ({
                 isMobile ? 'px-1.5 py-0.5 text-[7px]' : 'px-2.5 py-1 text-[8px]'
               }`}
             >
-              MODO EXTREMO
+              {isCoopCampaign ? 'MODO EXTREMO (CO-OP)' : 'MODO EXTREMO'}
             </span>
             {!isMobile && (
               <span className="hidden lg:inline-block text-[7px] text-[#9ca3af] tracking-widest uppercase whitespace-nowrap">
-                7 MUNDOS · DUELOS 1v1 + JEFES
+                {isCoopCampaign
+                  ? 'CAMPAÑA COOPERATIVA · 2 JUGADORES (LOCAL)'
+                  : '7 MUNDOS · DUELOS 1v1 + JEFES'}
               </span>
             )}
           </div>
@@ -257,48 +268,142 @@ export const CampaignSelectScreen: React.FC<CampaignSelectScreenProps> = ({
           isMobile ? 'px-2.5 py-1' : 'px-5 py-2'
         }`}
       >
-        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-          <span
-            className={`text-[#9ca3af] uppercase tracking-wider shrink-0 ${
-              isMobile ? 'text-[7px]' : 'text-[8px]'
-            }`}
-          >
-            LUCHADOR:
-          </span>
-          <div className="flex items-center gap-1.5">
-            {PLAYABLE_PROTAGONISTS.map((hero) => {
-              const active = playerFaction === hero.faction;
-              return (
-                <button
-                  key={hero.faction}
-                  type="button"
-                  onClick={() => {
-                    sounds.playPickup();
-                    onChangePlayerFaction(hero.faction);
-                  }}
-                  className={`flex items-center gap-1.5 border-2 transition-colors cursor-pointer active:translate-y-[1px] ${
-                    isMobile ? 'px-2 py-0.5' : 'px-2.5 py-1'
-                  } ${
-                    active
-                      ? 'bg-[#161a20] border-[#f59e0b] text-[#fbbf24] shadow-[2px_2px_0_#000]'
-                      : 'bg-[#0d0f12] border-[#2f3640] text-[#9ca3af] hover:border-[#e5e7eb] hover:text-[#e5e7eb]'
-                  }`}
-                >
-                  <img
-                    src={hero.sprite}
-                    alt={hero.label}
-                    className={isMobile ? 'w-4 h-4 object-contain' : 'w-5 h-5 object-contain'}
-                    style={{ imageRendering: 'pixelated' }}
-                  />
-                  <span className={isMobile ? 'text-[7px]' : 'text-[8px]'}>{hero.label}</span>
-                  {!isMobile && (
-                    <span className="text-[7px] text-[#6b7280]">{hero.tag}</span>
-                  )}
-                </button>
-              );
-            })}
+        {isCoopCampaign ? (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
+            {/* Selector J1 */}
+            <div className="flex items-center gap-1.5 min-w-0">
+              <div className="flex flex-col leading-tight shrink-0">
+                <span className={`text-[#fbbf24] font-black uppercase ${isMobile ? 'text-[7px]' : 'text-[8px]'}`}>
+                  J1:
+                </span>
+                {!isMobile && (
+                  <span className="text-[6px] text-[#6b7280] uppercase whitespace-nowrap">
+                    WASD · F/G/H
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-1">
+                {PLAYABLE_PROTAGONISTS.map((hero) => {
+                  const active = playerFaction === hero.faction;
+                  return (
+                    <button
+                      key={`p1-${hero.faction}`}
+                      type="button"
+                      onClick={() => {
+                        sounds.playPickup();
+                        onChangePlayerFaction(hero.faction);
+                      }}
+                      className={`flex items-center gap-1 border-2 transition-colors cursor-pointer active:translate-y-[1px] ${
+                        isMobile ? 'px-1.5 py-0.5' : 'px-2 py-1'
+                      } ${
+                        active
+                          ? 'bg-[#161a20] border-[#f59e0b] text-[#fbbf24] shadow-[2px_2px_0_#000]'
+                          : 'bg-[#0d0f12] border-[#2f3640] text-[#9ca3af] hover:border-[#e5e7eb] hover:text-[#e5e7eb]'
+                      }`}
+                    >
+                      <img
+                        src={hero.sprite}
+                        alt={`J1 ${hero.label}`}
+                        className={isMobile ? 'w-3.5 h-3.5 object-contain' : 'w-4 h-4 object-contain'}
+                        style={{ imageRendering: 'pixelated' }}
+                      />
+                      <span className={isMobile ? 'text-[6px]' : 'text-[7px]'}>{hero.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <span className="hidden sm:inline-block text-[#2f3640] text-[10px] select-none">|</span>
+
+            {/* Selector J2 */}
+            <div className="flex items-center gap-1.5 min-w-0">
+              <div className="flex flex-col leading-tight shrink-0">
+                <span className={`text-[#38bdf8] font-black uppercase ${isMobile ? 'text-[7px]' : 'text-[8px]'}`}>
+                  J2:
+                </span>
+                {!isMobile && (
+                  <span className="text-[6px] text-[#6b7280] uppercase whitespace-nowrap">
+                    FLECHAS · N/M/,
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-1">
+                {PLAYABLE_PROTAGONISTS.map((hero) => {
+                  const active = p2Faction === hero.faction;
+                  return (
+                    <button
+                      key={`p2-${hero.faction}`}
+                      type="button"
+                      onClick={() => {
+                        sounds.playPickup();
+                        onChangeP2Faction?.(hero.faction);
+                      }}
+                      className={`flex items-center gap-1 border-2 transition-colors cursor-pointer active:translate-y-[1px] ${
+                        isMobile ? 'px-1.5 py-0.5' : 'px-2 py-1'
+                      } ${
+                        active
+                          ? 'bg-[#161a20] border-[#38bdf8] text-[#7dd3fc] shadow-[2px_2px_0_#000]'
+                          : 'bg-[#0d0f12] border-[#2f3640] text-[#9ca3af] hover:border-[#e5e7eb] hover:text-[#e5e7eb]'
+                      }`}
+                    >
+                      <img
+                        src={hero.sprite}
+                        alt={`J2 ${hero.label}`}
+                        className={isMobile ? 'w-3.5 h-3.5 object-contain' : 'w-4 h-4 object-contain'}
+                        style={{ imageRendering: 'pixelated' }}
+                      />
+                      <span className={isMobile ? 'text-[6px]' : 'text-[7px]'}>{hero.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+            <span
+              className={`text-[#9ca3af] uppercase tracking-wider shrink-0 ${
+                isMobile ? 'text-[7px]' : 'text-[8px]'
+              }`}
+            >
+              LUCHADOR:
+            </span>
+            <div className="flex items-center gap-1.5">
+              {PLAYABLE_PROTAGONISTS.map((hero) => {
+                const active = playerFaction === hero.faction;
+                return (
+                  <button
+                    key={hero.faction}
+                    type="button"
+                    onClick={() => {
+                      sounds.playPickup();
+                      onChangePlayerFaction(hero.faction);
+                    }}
+                    className={`flex items-center gap-1.5 border-2 transition-colors cursor-pointer active:translate-y-[1px] ${
+                      isMobile ? 'px-2 py-0.5' : 'px-2.5 py-1'
+                    } ${
+                      active
+                        ? 'bg-[#161a20] border-[#f59e0b] text-[#fbbf24] shadow-[2px_2px_0_#000]'
+                        : 'bg-[#0d0f12] border-[#2f3640] text-[#9ca3af] hover:border-[#e5e7eb] hover:text-[#e5e7eb]'
+                    }`}
+                  >
+                    <img
+                      src={hero.sprite}
+                      alt={hero.label}
+                      className={isMobile ? 'w-4 h-4 object-contain' : 'w-5 h-5 object-contain'}
+                      style={{ imageRendering: 'pixelated' }}
+                    />
+                    <span className={isMobile ? 'text-[7px]' : 'text-[8px]'}>{hero.label}</span>
+                    {!isMobile && (
+                      <span className="text-[7px] text-[#6b7280]">{hero.tag}</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Barra compacta de avance */}
         <div className="flex items-center gap-2 shrink-0">
@@ -420,7 +525,14 @@ export const CampaignSelectScreen: React.FC<CampaignSelectScreenProps> = ({
                       </span>
                       <span className="text-[#9ca3af] truncate">
                         {world.stageEnemies.length}{' '}
-                        {world.stageEnemies.length === 1 ? 'DUELO 1v1' : 'DUELOS 1v1'} + JEFE
+                        {world.stageEnemies.length === 1
+                          ? isCoopCampaign
+                            ? 'DUELO 2v1'
+                            : 'DUELO 1v1'
+                          : isCoopCampaign
+                          ? 'DUELOS 2v1'
+                          : 'DUELOS 1v1'}{' '}
+                        + JEFE
                       </span>
                     </div>
                   </div>
@@ -507,9 +619,13 @@ export const CampaignSelectScreen: React.FC<CampaignSelectScreenProps> = ({
             <div className="border-2 border-[#2f3640] bg-[#0d0f12] p-2">
               <div className="flex items-center justify-between text-[7px] text-[#9ca3af] uppercase mb-1.5">
                 <span>
-                  ESCALERA 1v1 ({selectedWorld.stageEnemies.length} + JEFE)
+                  {isCoopCampaign
+                    ? `ESCALERA CO-OP (${selectedWorld.stageEnemies.length} + JEFE)`
+                    : `ESCALERA 1v1 (${selectedWorld.stageEnemies.length} + JEFE)`}
                 </span>
-                <span className="text-[#fbbf24]">1 VS 1 SECUENCIAL</span>
+                <span className="text-[#fbbf24]">
+                  {isCoopCampaign ? '2 JUGADORES VS RIVAL' : '1 VS 1 SECUENCIAL'}
+                </span>
               </div>
               <div className="flex flex-wrap items-center gap-1">
                 {selectedWorld.stageEnemies.map((enemy, i) => {
@@ -566,7 +682,12 @@ export const CampaignSelectScreen: React.FC<CampaignSelectScreenProps> = ({
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5 mt-1 text-[6px] sm:text-[7px]">
                     <span className="px-1 py-0.5 bg-[#0d0f12] border border-[#dc2626] text-[#fca5a5] tabular-nums">
-                      HP {selectedWorld.boss.hpMultiplier.toFixed(2)}x
+                      HP{' '}
+                      {(
+                        selectedWorld.boss.hpMultiplier *
+                        (isCoopCampaign ? CAMPAIGN_COOP_BOSS_HP_MULT : 1)
+                      ).toFixed(2)}
+                      x
                     </span>
                     <span className="px-1 py-0.5 bg-[#0d0f12] border border-[#2f3640] text-[#fbbf24]">
                       IA {DIFFICULTY_LABELS[selectedWorld.boss.difficulty] ?? 'ALTA'}
@@ -608,8 +729,8 @@ export const CampaignSelectScreen: React.FC<CampaignSelectScreenProps> = ({
                   <Play className="w-3.5 h-3.5 fill-current" />
                   <span>
                     {completed
-                      ? `REJUGAR MUNDO ${selectedWorld.worldNumber}`
-                      : `INICIAR MUNDO ${selectedWorld.worldNumber}`}
+                      ? `REJUGAR MUNDO ${selectedWorld.worldNumber}${isCoopCampaign ? ' (2P)' : ''}`
+                      : `INICIAR MUNDO ${selectedWorld.worldNumber}${isCoopCampaign ? ' (2P)' : ''}`}
                   </span>
                 </>
               ) : (

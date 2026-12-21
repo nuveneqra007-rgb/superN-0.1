@@ -1,7 +1,7 @@
 <div align="center">
 
 <a href="https://supern.devs.surf/" target="_blank">
-  <img src="docs/supern-tactical-hero.png" width="100%" alt="SuperN — Lucha y disparos 2D táctico a 60 Hz" />
+  <img src="docs/supern-tactical-hero-v2.png" width="100%" alt="SUPER N — Lucha y disparos 2D táctico a 60 Hz" />
 </a>
 
 <br/>

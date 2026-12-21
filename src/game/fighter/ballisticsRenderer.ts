@@ -65,6 +65,7 @@ export interface MuzzleFlashEffect {
 }
 
 export const MAX_MUZZLE_FLASHES = 24;
+export const READABILITY_OUTLINE_COLOR = '#09090b';
 
 const LIGHT_TRACER_STYLE: BallisticVisualStyle = {
   visualClass: 'light_tracer',
@@ -368,7 +369,9 @@ export function renderMuzzleFlashes(
     ctx.rotate(worldAngle);
 
     if (style.visualClass === 'silenced_tracer') {
-      // Fogonazo mínimo y discreto para silenciadas
+      // Respaldo seco 1px #09090b + fogonazo mínimo y discreto para silenciadas
+      ctx.fillStyle = READABILITY_OUTLINE_COLOR;
+      ctx.fillRect(-1, -2.5, 8, 5);
       ctx.fillStyle = 'rgba(203, 213, 225, 0.55)';
       ctx.fillRect(1, -1.5, 5, 3);
       ctx.fillStyle = '#f8fafc';
@@ -378,9 +381,23 @@ export function renderMuzzleFlashes(
     }
 
     if (isFrame1) {
-      // Frame 1: Picos cálidos naranja-ámbar + núcleo blanco incandescente
+      // Frame 1: Picos cálidos naranja-ámbar + núcleo blanco incandescente con respaldo seco 1px #09090b
       const mainLen = Math.round(11 * sc);
       const wingLen = Math.round(5.5 * sc);
+      const coreW = Math.max(3, Math.round(5 * sc));
+      const coreH = Math.max(2, Math.round(3 * sc));
+      const coreY = Math.round(-1.5 * sc);
+
+      // Respaldo seco de alto contraste 1px #09090b detrás del núcleo y silueta del fogonazo
+      ctx.fillStyle = READABILITY_OUTLINE_COLOR;
+      ctx.fillRect(-1, coreY - 1, coreW + 2, coreH + 2);
+      ctx.beginPath();
+      ctx.moveTo(-1, -4.5 * sc);
+      ctx.lineTo(mainLen + 1.5, jitterY);
+      ctx.lineTo(-1, 4.5 * sc);
+      ctx.lineTo(1, 0);
+      ctx.closePath();
+      ctx.fill();
 
       // Halo exterior seco (naranja quemado, sin blur)
       ctx.fillStyle = style.muzzleOuterColor;
@@ -407,7 +424,7 @@ export function renderMuzzleFlashes(
 
       // Núcleo blanco-caliente
       ctx.fillStyle = style.muzzleCoreColor;
-      ctx.fillRect(0, Math.round(-1.5 * sc), Math.max(3, Math.round(5 * sc)), Math.max(2, Math.round(3 * sc)));
+      ctx.fillRect(0, coreY, coreW, coreH);
 
       // Bocanada gris breve en el cañón
       if (style.smokePuff) {
@@ -415,9 +432,12 @@ export function renderMuzzleFlashes(
         ctx.fillRect(Math.round(3 * sc), Math.round(-4.5 * sc), Math.round(4 * sc), Math.round(3 * sc));
       }
     } else {
-      // Frame 2: Brasa remanente compacta + humo gris disipándose
+      // Frame 2: Respaldo 1px #09090b + brasa remanente compacta + humo gris disipándose
+      const emberW = Math.max(3, Math.round(5 * sc));
+      ctx.fillStyle = READABILITY_OUTLINE_COLOR;
+      ctx.fillRect(0, -2.5, emberW + 2, 5);
       ctx.fillStyle = style.muzzleOuterColor;
-      ctx.fillRect(1, -1.5, Math.max(3, Math.round(5 * sc)), 3);
+      ctx.fillRect(1, -1.5, emberW, 3);
       ctx.fillStyle = style.muzzleSpikeColor;
       ctx.fillRect(1, -1, Math.max(2, Math.round(3 * sc)), 2);
 
@@ -456,6 +476,11 @@ export function renderBallisticProjectile(
     ctx.fillStyle = 'rgba(203, 213, 225, 0.22)';
     ctx.fillRect(-19, -1.5, 5, 3);
 
+    // Contorno seco 1px alto contraste (#09090b) detrás del casquillo y la ojiva
+    ctx.fillStyle = READABILITY_OUTLINE_COLOR;
+    ctx.fillRect(-7, -4, 9, 8);
+    ctx.fillRect(1, -3.5, 5, 7);
+
     // Casquillo metálico oscuro + ojiva latón
     ctx.fillStyle = '#374151';
     ctx.fillRect(-6, -3, 7, 6);
@@ -487,6 +512,13 @@ export function renderBallisticProjectile(
     ctx.fillRect(-9 - flameLen, -2.5, flameLen, 5);
     ctx.fillStyle = '#fde047';
     ctx.fillRect(-9 - Math.max(2, flameLen - 3), -1.5, Math.max(2, flameLen - 3), 3);
+
+    // Contorno seco 1px alto contraste (#09090b) detrás de aletas, cuerpo y ojiva
+    ctx.fillStyle = READABILITY_OUTLINE_COLOR;
+    ctx.fillRect(-11, -5.5, 6, 11);
+    ctx.fillRect(-9, -4, 15, 8);
+    ctx.fillRect(5, -3, 5, 6);
+    ctx.fillRect(9, -2, 4, 4);
 
     // Aletas de acero oscuro
     ctx.fillStyle = '#1e293b';
@@ -580,6 +612,12 @@ export function renderBallisticProjectile(
     ctx.save();
     ctx.translate(pr.x, pr.y);
     ctx.rotate(angle);
+    // Contorno seco 1px alto contraste (#09090b) detrás de plumas, asta y punta
+    ctx.fillStyle = READABILITY_OUTLINE_COLOR;
+    ctx.fillRect(-12, -3.5, 6, 7);
+    ctx.fillRect(-10, -2, 18, 4);
+    ctx.fillRect(6, -3.2, 4, 6.4);
+    ctx.fillRect(9, -2, 4, 4);
     // Asta de madera
     ctx.fillStyle = '#92400e';
     ctx.fillRect(-9, -1, 16, 2);
@@ -609,6 +647,9 @@ export function renderBallisticProjectile(
     ctx.fillRect(-13, -2, 7, 4);
     ctx.fillStyle = 'rgba(239, 68, 68, 0.45)';
     ctx.fillRect(-8, -2, 6, 4);
+    // Contorno seco 1px alto contraste (#09090b)
+    ctx.fillStyle = READABILITY_OUTLINE_COLOR;
+    ctx.fillRect(-4, -4, 8, 8);
     // Cuerpo incandescente
     ctx.fillStyle = '#ef4444';
     ctx.fillRect(-3, -3, 6, 6);
@@ -626,6 +667,9 @@ export function renderBallisticProjectile(
     // Cola corta de pólvora cálida
     ctx.fillStyle = style.trailColor;
     ctx.fillRect(-9, -0.8, 6, 1.6);
+    // Contorno seco 1px alto contraste (#09090b) detrás del cuerpo y punta
+    ctx.fillStyle = READABILITY_OUTLINE_COLOR;
+    ctx.fillRect(-4, -2, 8.2, 4);
     // Cuerpo naranja caliente
     ctx.fillStyle = style.bodyColor;
     ctx.fillRect(-3, -1, 4, 2);
@@ -648,8 +692,12 @@ export function renderBallisticProjectile(
     ctx.fillStyle = style.trailColor;
     ctx.fillRect(-style.trailLength - 6, -0.8, style.trailLength, 1.6);
 
-    // Cuerpo plateado .50
+    // Contorno seco 1px alto contraste (#09090b) detrás del cuerpo y punta .50
     ctx.globalAlpha = 1;
+    ctx.fillStyle = READABILITY_OUTLINE_COLOR;
+    ctx.fillRect(-7, -2.2, 17, 4.4);
+
+    // Cuerpo plateado .50
     ctx.fillStyle = style.bodyColor;
     ctx.fillRect(-6, -1.2, 10, 2.4);
 
@@ -673,6 +721,10 @@ export function renderBallisticProjectile(
   // Estela fina corta translúcida
   ctx.fillStyle = style.trailColor;
   ctx.fillRect(-bodyLen - style.trailLength, -halfThick * 0.75, style.trailLength, style.thickness * 0.75);
+
+  // Contorno seco 1px alto contraste (#09090b) detrás del cuerpo y la punta
+  ctx.fillStyle = READABILITY_OUTLINE_COLOR;
+  ctx.fillRect(-bodyLen - 1, -halfThick - 1, bodyLen + tipLen + 2, style.thickness + 2);
 
   // Cuerpo latón/ámbar/acero
   ctx.fillStyle = style.bodyColor;

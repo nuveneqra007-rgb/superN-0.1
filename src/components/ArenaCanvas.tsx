@@ -14567,21 +14567,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         const activeTwoHandSheet = isP1 ? s.p1TwoHandSheet : (isP2Human ? s.botTwoHandSheet : null);
         const activeOneHandSheet = isP1 ? s.p1OneHandSheet : (isP2Human ? s.botOneHandSheet : null);
         const activeMeleeSheet = isP1 ? s.p1MeleeSheet : isP2Human ? s.botMeleeSheet : null;
-        // Sombra suave proyectada bajo los pies del Ninja y los bots (solo visual, sin colisión)
-        if (p.isAlive) {
+        // Sombra de contacto elíptica para personajes caídos (vivos proyectan su sombra limpia en renderGroundedShadow)
+        if (!p.isAlive) {
           ctx.save();
-          const feetY = p.y + charH / 2 - 2;
-          const inAirDist = p.onGround ? 0 : Math.min(80, Math.max(0, p.velocityY < 0 ? 22 : 14));
-          const shadowScale = Math.max(0.45, 1 - inAirDist / 95);
-          const shadowAlpha = Math.max(0.18, 0.45 * (1 - inAirDist / 120));
-          ctx.fillStyle = `rgba(0, 0, 0, ${shadowAlpha})`;
-          ctx.beginPath();
-          ctx.ellipse(p.x, feetY, (charW * 0.4) * shadowScale, 5 * shadowScale, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-        } else {
-          ctx.save();
-          ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+          ctx.fillStyle = 'rgba(6, 8, 12, 0.52)';
           ctx.beginPath();
           ctx.ellipse(p.x, p.y + 16, charW * 0.45, 5, 0, 0, Math.PI * 2);
           ctx.fill();
@@ -16006,9 +15995,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         const isBigFighter =
           p.name.includes('TANQUE') ||
           p.name.includes('MUTANTE') ||
-          p.name.includes('BERSERKER');
+          p.name.includes('BERSERKER') ||
+          p.name.includes('SANTA') ||
+          p.faction === BotFaction.Santa;
         const charHalfH = isBigFighter ? 41 : 37;
-        const baseW = isBigFighter ? 24 : 18;
+        const baseW = isBigFighter ? 24 : 19;
         const baseH = 5;
 
         // Encontrar plataforma más cercana debajo de los pies
@@ -16024,8 +16015,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
         if (dist < 220) {
           const shadowScale = Math.max(0.35, 1 - dist / 220);
+          const shadowAlpha = p.onGround ? 0.52 : Number((0.52 * shadowScale).toFixed(3));
           ctx.save();
-          ctx.fillStyle = `rgba(0, 0, 0, ${0.48 * shadowScale})`;
+          ctx.fillStyle = `rgba(6, 8, 12, ${shadowAlpha})`;
           ctx.beginPath();
           const targetY = p.onGround ? feetY - 2 : groundY - 1;
           ctx.ellipse(p.x, targetY, baseW * shadowScale, baseH * shadowScale, 0, 0, Math.PI * 2);
@@ -16070,34 +16062,77 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           }
 
           if (wImg && wImg.complete && wImg.naturalWidth > 0) {
+            // Respaldo y contorno oscuro seco 1px (#09090b) para legibilidad sobre fondos Pixel-Art HD
+            ctx.fillStyle = '#09090b';
+            ctx.beginPath();
+            ctx.arc(0, 0, 7.5, 0, Math.PI * 2);
+            ctx.fill();
             // Renderizado físico preciso con la imagen/modelo de la granada o arrojadizo equipado
             ctx.drawImage(wImg, -11, -11, 22, 22);
+            ctx.strokeStyle = '#09090b';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.arc(0, 0, 8, 0, Math.PI * 2);
+            ctx.stroke();
           } else {
+            // Contorno oscuro seco 1px (#09090b) + cuerpo de granada
+            ctx.fillStyle = '#09090b';
+            ctx.beginPath();
+            ctx.arc(0, 0, 7, 0, Math.PI * 2);
+            ctx.fill();
             ctx.fillStyle = '#475569';
             ctx.beginPath();
             ctx.arc(0, 0, 6, 0, Math.PI * 2);
             ctx.fill();
+            ctx.fillStyle = '#09090b';
+            ctx.fillRect(-3, -9, 6, 5);
             ctx.strokeStyle = '#f8fafc';
             ctx.lineWidth = 1.5;
             ctx.strokeRect(-2, -8, 4, 3);
           }
 
-          // Indicador luminoso de C4 y Minas cuando están adheridos
+          // Indicador luminoso de C4 y Minas cuando están adheridos (con respaldo 1px #09090b)
           if (pr.isStuck) {
             if (pr.weaponType === WeaponType.C4 && Math.floor(pr.lifeTicks / 10) % 2 === 0) {
+              ctx.fillStyle = '#09090b';
+              ctx.fillRect(-3.5, -6.5, 7, 7);
               ctx.fillStyle = '#ef4444';
-              ctx.beginPath();
-              ctx.arc(0, -3, 2.5, 0, Math.PI * 2);
-              ctx.fill();
+              ctx.fillRect(-2.5, -5.5, 5, 5);
             } else if (pr.weaponType === WeaponType.Mine && Math.floor(pr.lifeTicks / 15) % 2 === 0) {
+              ctx.fillStyle = '#09090b';
+              ctx.fillRect(-3.5, -5.5, 7, 7);
               ctx.fillStyle = '#f59e0b';
-              ctx.beginPath();
-              ctx.arc(0, -2, 2.5, 0, Math.PI * 2);
-              ctx.fill();
+              ctx.fillRect(-2.5, -4.5, 5, 5);
             }
           }
 
           ctx.restore();
+
+          // Punto indicador parpadeante de alto contraste para granadas volando/rebotando antes de detonar
+          if (!pr.isStuck && pr.weaponType !== WeaponType.Baseball) {
+            const maxFuse = pr.maxLifeTicks || 85;
+            const remainingTicks = Math.max(0, maxFuse - pr.lifeTicks);
+            const isImminent = remainingTicks <= 36;
+            const blinkPeriod = isImminent ? 4 : 9;
+            if (Math.floor(pr.lifeTicks / blinkPeriod) % 2 === 0) {
+              const dotX = Math.round(pr.x);
+              const dotY = Math.round(pr.y - 11);
+              ctx.fillStyle = '#09090b';
+              ctx.fillRect(dotX - 3, dotY - 3, 6, 6);
+              ctx.fillStyle = isImminent
+                ? '#fef08a'
+                : gType === GrenadeType.Molotov
+                ? '#fb923c'
+                : gType === GrenadeType.Smoke
+                ? '#e2e8f0'
+                : '#ef4444';
+              ctx.fillRect(dotX - 2, dotY - 2, 4, 4);
+              if (isImminent) {
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(dotX - 1, dotY - 1, 2, 2);
+              }
+            }
+          }
         } else {
           renderBallisticProjectile(ctx, pr);
         }

@@ -15,6 +15,7 @@ import { fireWeaponProjectiles } from '../WeaponFireSystem';
 import {
   getBallisticVisualStyle,
   MuzzleFlashEffect,
+  READABILITY_OUTLINE_COLOR,
   renderBallisticProjectile,
   renderMuzzleFlashes,
   spawnMuzzleFlash,
@@ -290,5 +291,145 @@ describe('Paleta Balística Realista y Fogonazos sin shadowBlur', () => {
     // Avance de otro tick: se apaga el rifle
     stepMuzzleFlashes(flashes);
     assert.equal(flashes.length, 0);
+  });
+
+  it('Fase 0 Readability-First: dibuja respaldo 1px #09090b antes del núcleo brillante en balas, perdigones, sniper, especiales y fogonazos sin shadowBlur ni filter', () => {
+    interface DrawOp {
+      kind: 'fillRect' | 'fill';
+      fillStyle: string;
+    }
+
+    const createRecordingCtx = () => {
+      const ops: DrawOp[] = [];
+      let currentFill = '#000';
+      let usedShadowBlur = false;
+      let usedFilter = false;
+
+      const ctx = {
+        get fillStyle() {
+          return currentFill;
+        },
+        set fillStyle(val: string) {
+          currentFill = val;
+        },
+        globalAlpha: 1,
+        set shadowBlur(_v: number) {
+          usedShadowBlur = true;
+        },
+        set filter(_v: string) {
+          usedFilter = true;
+        },
+        save() {},
+        restore() {},
+        translate() {},
+        rotate() {},
+        beginPath() {},
+        moveTo() {},
+        lineTo() {},
+        closePath() {},
+        fill() {
+          ops.push({ kind: 'fill', fillStyle: currentFill });
+        },
+        fillRect() {
+          ops.push({ kind: 'fillRect', fillStyle: currentFill });
+        },
+      } as unknown as CanvasRenderingContext2D;
+
+      return {
+        ctx,
+        ops,
+        get usedShadowBlur() {
+          return usedShadowBlur;
+        },
+        get usedFilter() {
+          return usedFilter;
+        },
+      };
+    };
+
+    const outlinedWeapons: Array<{ weapon: WeaponType; expectedCoreHex: string }> = [
+      // Balas balísticas estándar
+      { weapon: WeaponType.Pistol, expectedCoreHex: getBallisticVisualStyle(WeaponType.Pistol).tipColor },
+      { weapon: WeaponType.SMG, expectedCoreHex: getBallisticVisualStyle(WeaponType.SMG).tipColor },
+      { weapon: WeaponType.Assault, expectedCoreHex: getBallisticVisualStyle(WeaponType.Assault).tipColor },
+      { weapon: WeaponType.M60, expectedCoreHex: getBallisticVisualStyle(WeaponType.M60).tipColor },
+      { weapon: WeaponType.Revolver, expectedCoreHex: getBallisticVisualStyle(WeaponType.Revolver).tipColor },
+      { weapon: WeaponType.Magnum, expectedCoreHex: getBallisticVisualStyle(WeaponType.Magnum).tipColor },
+      { weapon: WeaponType.SilencedPistol, expectedCoreHex: getBallisticVisualStyle(WeaponType.SilencedPistol).tipColor },
+      // Perdigones de escopeta
+      { weapon: WeaponType.Shotgun, expectedCoreHex: getBallisticVisualStyle(WeaponType.Shotgun).tipColor },
+      { weapon: WeaponType.SawedOff, expectedCoreHex: getBallisticVisualStyle(WeaponType.SawedOff).tipColor },
+      { weapon: WeaponType.DarkShotgun, expectedCoreHex: getBallisticVisualStyle(WeaponType.DarkShotgun).tipColor },
+      // Sniper supersónico
+      { weapon: WeaponType.Sniper, expectedCoreHex: getBallisticVisualStyle(WeaponType.Sniper).tipColor },
+      // Especiales con contorno 1px
+      { weapon: WeaponType.FlareGun, expectedCoreHex: '#fff1f2' },
+      { weapon: WeaponType.GLauncher, expectedCoreHex: '#fbbf24' },
+      { weapon: WeaponType.Bazooka, expectedCoreHex: '#cbd5e1' },
+      { weapon: WeaponType.Bow, expectedCoreHex: '#e2e8f0' },
+    ];
+
+    assert.equal(READABILITY_OUTLINE_COLOR, '#09090b');
+
+    for (const { weapon, expectedCoreHex } of outlinedWeapons) {
+      const rec = createRecordingCtx();
+      renderBallisticProjectile(rec.ctx, {
+        x: 240,
+        y: 180,
+        vx: 950,
+        vy: 0,
+        weaponType: weapon,
+        lifeTicks: 2,
+        maxLifeTicks: 40,
+      });
+
+      assert.equal(rec.usedShadowBlur, false, `${weapon} no debe usar shadowBlur`);
+      assert.equal(rec.usedFilter, false, `${weapon} no debe usar ctx.filter`);
+
+      const outlineIdx = rec.ops.findIndex(
+        (op) => op.kind === 'fillRect' && op.fillStyle.toLowerCase() === '#09090b'
+      );
+      const coreIdx = rec.ops.findIndex(
+        (op) => op.fillStyle.toLowerCase() === expectedCoreHex.toLowerCase()
+      );
+
+      assert.ok(outlineIdx >= 0, `${weapon} debe dibujar contorno seco #09090b con fillRect`);
+      assert.ok(coreIdx >= 0, `${weapon} debe dibujar núcleo/punta brillante (${expectedCoreHex})`);
+      assert.ok(
+        outlineIdx < coreIdx,
+        `${weapon}: el respaldo #09090b (op #${outlineIdx}) debe dibujarse antes del núcleo brillante (op #${coreIdx})`
+      );
+    }
+
+    // Verificar respaldo #09090b en fogonazos (frame 1, frame 2 y silenciadas)
+    for (const flashWeapon of [WeaponType.Pistol, WeaponType.Shotgun, WeaponType.SilencedPistol]) {
+      const flashes: MuzzleFlashEffect[] = [];
+      spawnMuzzleFlash(flashes, {
+        x: 150,
+        y: 120,
+        angle: 0,
+        facingRight: true,
+        weaponType: flashWeapon,
+      });
+
+      const rec = createRecordingCtx();
+      renderMuzzleFlashes(rec.ctx, flashes);
+
+      assert.equal(rec.usedShadowBlur, false, `fogonazo ${flashWeapon} no debe usar shadowBlur`);
+      assert.equal(rec.usedFilter, false, `fogonazo ${flashWeapon} no debe usar ctx.filter`);
+
+      const outlineIdx = rec.ops.findIndex(
+        (op) => op.kind === 'fillRect' && op.fillStyle.toLowerCase() === '#09090b'
+      );
+      const coreColor = getBallisticVisualStyle(flashWeapon).muzzleCoreColor.toLowerCase();
+      const coreIdx = rec.ops.findIndex((op) => op.fillStyle.toLowerCase() === coreColor);
+
+      assert.ok(outlineIdx >= 0, `fogonazo ${flashWeapon} debe dibujar respaldo #09090b con fillRect`);
+      assert.ok(coreIdx >= 0, `fogonazo ${flashWeapon} debe dibujar núcleo ${coreColor}`);
+      assert.ok(
+        outlineIdx < coreIdx,
+        `fogonazo ${flashWeapon}: respaldo #09090b (#${outlineIdx}) debe preceder al núcleo (#${coreIdx})`
+      );
+    }
   });
 });

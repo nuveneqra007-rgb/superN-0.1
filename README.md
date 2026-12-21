@@ -84,7 +84,6 @@
   <img src="https://img.shields.io/badge/Vite_6-0D0F12?style=for-the-badge&logo=vite&logoColor=F59E0B" alt="Vite 6" />
   <img src="https://img.shields.io/badge/Tailwind_CSS_4-0D0F12?style=for-the-badge&logo=tailwindcss&logoColor=38BDF8" alt="Tailwind CSS 4" />
   <img src="https://img.shields.io/badge/HTML5_Canvas_60Hz-0D0F12?style=for-the-badge&logo=html5&logoColor=E34F26" alt="Canvas 60Hz" />
-  <img src="https://img.shields.io/badge/Three.js-0D0F12?style=for-the-badge&logo=threedotjs&logoColor=E5E7EB" alt="Three.js" />
   <img src="https://img.shields.io/badge/Python_Rigby2D-0D0F12?style=for-the-badge&logo=python&logoColor=3776AB" alt="Python Rigby2D" />
   <img src="https://img.shields.io/badge/Vercel-0D0F12?style=for-the-badge&logo=vercel&logoColor=FFFFFF" alt="Vercel" />
 </div>

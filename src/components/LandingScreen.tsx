@@ -1,19 +1,15 @@
 // ==============================================================================
 // LandingScreen.tsx — Portada Principal "SUPER N" (Estilo Superfighters Minimal)
-// - Fondo: Almacén Clandestino 3D PBR (Three.js) con niebla, luces, lluvia y charcos
-// - Parallax: Cámara 3D suavizada + micro-parallax del título con el ratón
+// - Fondo: Almacén Clandestino ligero estático (0 WebGL / 0 Three.js en todos los dispositivos)
+// - Parallax: Micro-parallax sutil del título con el ratón en escritorio
 // - Título: "SUPER N" pixel art desgastado con doble barra horizontal (ref. SF)
 // - Botón: "PLAY" amarillo pequeño, nítido y discreto debajo del título
 // - Transición: Fundido a negro de 500 ms al pulsar PLAY / Enter / Espacio
 // ==============================================================================
 
-import React, { useState, useEffect, useCallback, useRef, Suspense } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { sounds } from '../game/SoundEffects';
 import { useMobileDevice } from '../hooks/useMobileDevice';
-
-const Warehouse3DCanvas = React.lazy(() =>
-  import('./Warehouse3DCanvas').then((mod) => ({ default: mod.Warehouse3DCanvas }))
-);
 
 interface LandingScreenProps {
   onEnter: () => void;
@@ -23,7 +19,6 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({ onEnter }) => {
   const { isMobile } = useMobileDevice();
   const [isHovered, setIsHovered] = useState<boolean>(false);
   const [isFadingOut, setIsFadingOut] = useState<boolean>(false);
-  const [webglUnavailable, setWebglUnavailable] = useState<boolean>(false);
 
   const titleLayerRef = useRef<HTMLDivElement | null>(null);
   const pointerRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -100,36 +95,16 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({ onEnter }) => {
       onMouseLeave={handleMouseLeave}
       className="relative w-full h-dvh bg-[#060a12] flex items-center justify-center font-pixel select-none overflow-hidden"
     >
-      {/* Capa de Fondo: En escritorio carga 3D PBR diferido (chunk separado); en móvil usa imagen estática sin descargar Three.js */}
+      {/* Capa de Fondo: Portada ultraligera universal (sin WebGL ni Three.js) para arranque instantáneo en PC y móvil */}
       <div className="absolute inset-0 z-0 pointer-events-none">
-        {!isMobile && !webglUnavailable ? (
-          <Suspense
-            fallback={
-              <img
-                src="/assets/backgrounds/warehouse.jpg"
-                alt="Almacén Clandestino"
-                referrerPolicy="no-referrer"
-                loading="eager"
-                decoding="async"
-                className="w-full h-full object-cover select-none"
-              />
-            }
-          >
-            <Warehouse3DCanvas
-              pointerRef={pointerRef}
-              onUnavailable={() => setWebglUnavailable(true)}
-            />
-          </Suspense>
-        ) : (
-          <img
-            src="/assets/backgrounds/warehouse.jpg"
-            alt="Almacén Clandestino"
-            referrerPolicy="no-referrer"
-            loading="eager"
-            decoding="async"
-            className="w-full h-full object-cover select-none"
-          />
-        )}
+        <img
+          src="/assets/backgrounds/warehouse.jpg"
+          alt="Almacén Clandestino"
+          referrerPolicy="no-referrer"
+          loading="eager"
+          decoding="async"
+          className="w-full h-full object-cover select-none"
+        />
       </div>
 
       {/* Oscurecimiento sutil y viñeta inferior para que el título y PLAY destaquen sobre la escena 3D */}

@@ -657,10 +657,14 @@ function drawDetailedPlatform(
   const { x, y, w, h, isOneWay } = plat;
   const isWall = h > 160 && w <= 32;
 
-  // Hard pixel contact shadow cast below horizontal platforms
-  if (!isWall && y < 495) {
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
-    ctx.fillRect(x + 2, y + h, w, isOneWay ? 5 : 7);
+  // Hard pixel contact shadow & crisp 1px #09090b readability border around horizontal platforms
+  if (!isWall) {
+    if (y < 495) {
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.44)';
+      ctx.fillRect(x + 2, y + h, w, isOneWay ? 5 : 7);
+    }
+    ctx.fillStyle = '#09090b';
+    ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
   }
 
   // Side walls (uniform armored framing with bolted plates)
@@ -919,6 +923,163 @@ function drawDetailedPlatform(
   ctx.fillRect(x, y + h - 1, w, 1);
 }
 
+/**
+ * Calibración de veladura atmosférica (scrim) sobre los 8 fondos Pixel-Art HD (.webp)
+ * para garantizar legibilidad instantánea de personajes, balas y granadas sin opacar el arte.
+ */
+export function getMapHdScrimColor(worldId: string): string {
+  switch (worldId) {
+    case 'classic':
+      return 'rgba(8, 10, 14, 0.24)';
+    case 'puerto':
+      return 'rgba(6, 10, 18, 0.22)';
+    case 'fundicion':
+      return 'rgba(14, 5, 5, 0.24)';
+    case 'cyberpunk':
+      return 'rgba(5, 10, 16, 0.22)';
+    case 'toxico':
+      return 'rgba(6, 15, 10, 0.34)';
+    case 'foso':
+      return 'rgba(6, 7, 10, 0.22)';
+    case 'azotea':
+      return 'rgba(10, 6, 12, 0.26)';
+    case 'training':
+      return 'rgba(8, 12, 18, 0.24)';
+    default:
+      return 'rgba(10, 13, 18, 0.26)';
+  }
+}
+
+/**
+ * Acentos estructurales ligeros y no obstructivos dibujados sobre el fondo Pixel-Art HD
+ * para anclar plataformas, luces y micro-detalles ambientales sin tapar el arte .webp.
+ */
+function renderMapHdAccents(
+  ctx: CanvasRenderingContext2D,
+  worldId: string,
+  _width: number,
+  _height: number
+): void {
+  if (worldId === 'classic') {
+    drawIndustrialLamp(ctx, 220, 0, 40, 'rgba(251, 191, 36, 0.04)');
+    drawIndustrialLamp(ctx, 480, 0, 40, 'rgba(251, 191, 36, 0.045)');
+    drawIndustrialLamp(ctx, 740, 0, 40, 'rgba(251, 191, 36, 0.04)');
+    return;
+  }
+
+  if (worldId === 'puerto') {
+    // Pilotes del muelle central sobre la brecha de agua
+    const pilings = [416, 454, 492];
+    for (let i = 0; i < pilings.length; i++) {
+      const px = pilings[i];
+      ctx.fillStyle = '#09090b';
+      ctx.fillRect(px - 1, 420, 14, 120);
+      ctx.fillStyle = '#3b2517';
+      ctx.fillRect(px, 420, 12, 120);
+      ctx.fillStyle = '#573824';
+      ctx.fillRect(px + 2, 420, 3, 120);
+    }
+    // Poste baliza en la popa del carguero
+    ctx.fillStyle = '#09090b';
+    ctx.fillRect(373, 343, 6, 57);
+    ctx.fillStyle = '#1f2937';
+    ctx.fillRect(374, 344, 4, 56);
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(371, 340, 10, 6);
+    return;
+  }
+
+  if (worldId === 'fundicion') {
+    // Soportes metálicos esbeltos bajo la cinta transportadora central
+    const supports = [110, 315, 480, 645, 840];
+    for (let i = 0; i < supports.length; i++) {
+      drawBgGirderColumn(ctx, supports[i] - 7, 383, 14, 122, '#231717', '#442c2c', '#09090b');
+    }
+    return;
+  }
+
+  if (worldId === 'cyberpunk') {
+    // Cajas de empalme superiores para anclar las chispas eléctricas
+    const boxes = [265, 695];
+    for (let i = 0; i < boxes.length; i++) {
+      const bx = boxes[i];
+      ctx.fillStyle = '#09090b';
+      ctx.fillRect(bx - 10, 64, 20, 16);
+      ctx.fillStyle = '#2c3d4f';
+      ctx.fillRect(bx - 8, 66, 16, 12);
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(bx - 4, 70, 8, 4);
+    }
+    return;
+  }
+
+  if (worldId === 'toxico') {
+    // Rejillas de ventilación inferiores discretas para anclar el vapor tóxico
+    const vents = [320, 612];
+    for (let i = 0; i < vents.length; i++) {
+      const vx = vents[i];
+      ctx.fillStyle = '#09090b';
+      ctx.fillRect(vx - 1, 481, 38, 22);
+      ctx.fillStyle = '#0b120e';
+      ctx.fillRect(vx, 482, 36, 20);
+      ctx.fillStyle = '#26382d';
+      for (let vy = 485; vy < 500; vy += 4) {
+        ctx.fillRect(vx + 3, vy, 30, 2);
+      }
+    }
+    return;
+  }
+
+  if (worldId === 'foso') {
+    // Esténcil icónico "БОЙ!" centrado bajo el altar + focos suaves de techo
+    drawPixelGlyphText(ctx, 'БОЙ!', 406, 214, 6, '#b91c1c', '#09090b');
+    drawIndustrialLamp(ctx, 230, 0, 34, 'rgba(229, 231, 235, 0.032)', '#f3f4f6');
+    drawIndustrialLamp(ctx, 480, 0, 34, 'rgba(251, 191, 36, 0.038)', '#fef08a');
+    drawIndustrialLamp(ctx, 730, 0, 34, 'rgba(229, 231, 235, 0.032)', '#f3f4f6');
+    return;
+  }
+
+  if (worldId === 'azotea') {
+    // Columnas esbeltas bajo el puente metálico + mástil discreto de antena aérea
+    drawBgGirderColumn(ctx, 250, 373, 14, 137, '#1d1a1f', '#3c3642', '#09090b');
+    drawBgGirderColumn(ctx, 692, 373, 14, 137, '#1d1a1f', '#3c3642', '#09090b');
+    ctx.fillStyle = '#09090b';
+    ctx.fillRect(855, 89, 6, 182);
+    ctx.fillStyle = '#181c22';
+    ctx.fillRect(856, 90, 4, 180);
+    ctx.fillStyle = '#374151';
+    ctx.fillRect(844, 130, 28, 3);
+    ctx.fillRect(848, 168, 20, 3);
+    return;
+  }
+
+  if (worldId === 'training') {
+    // Colchonetas azules de combate al ras del suelo + retícula sutil de calibración de puntería
+    const mats: Array<[number, number]> = [
+      [210, 190],
+      [410, 140],
+      [560, 190],
+    ];
+    for (let i = 0; i < mats.length; i++) {
+      const [mx, mw] = mats[i];
+      ctx.fillStyle = '#09090b';
+      ctx.fillRect(mx - 1, 493, mw + 2, 8);
+      ctx.fillStyle = '#1d4ed8';
+      ctx.fillRect(mx, 494, mw, 7);
+      ctx.fillStyle = '#60a5fa';
+      ctx.fillRect(mx, 494, mw, 2);
+      ctx.fillStyle = '#1e3a8a';
+      for (let sx = mx + 32; sx < mx + mw - 12; sx += 32) {
+        ctx.fillRect(sx, 495, 2, 6);
+      }
+    }
+    // Luces limpias de techo del gimnasio
+    drawIndustrialLamp(ctx, 240, 22, 24, 'rgba(226, 232, 240, 0.035)', '#f8fafc');
+    drawIndustrialLamp(ctx, 480, 22, 24, 'rgba(226, 232, 240, 0.04)', '#f8fafc');
+    drawIndustrialLamp(ctx, 720, 22, 24, 'rgba(226, 232, 240, 0.035)', '#f8fafc');
+  }
+}
+
 // ── 1. PUBLIC API: Static Cache Pre-Renderer ──────────────────
 export function renderMapStaticToCache(
   ctx: CanvasRenderingContext2D,
@@ -931,27 +1092,20 @@ export function renderMapStaticToCache(
   ctx.clearRect(0, 0, width, height);
   ctx.imageSmoothingEnabled = false;
 
-  // Base background image or pixel stepped backdrop
+  // Base Pixel-Art HD background image (.webp) or procedural pixel fallback while loading
   const imgReady = Boolean(bgImage && bgImage.complete && bgImage.naturalWidth > 0);
-  if (imgReady && bgImage && worldCfg.id !== 'training') {
+  if (imgReady && bgImage) {
     ctx.drawImage(bgImage, 0, 0, width, height);
-    // Measured dark industrial scrim so foreground sprites/bullets pop cleanly
-    const scrimAlpha =
-      worldCfg.id === 'azotea'
-        ? 'rgba(8, 6, 12, 0.34)'
-        : worldCfg.id === 'fundicion'
-        ? 'rgba(18, 4, 4, 0.36)'
-        : worldCfg.id === 'puerto'
-        ? 'rgba(5, 10, 18, 0.34)'
-        : 'rgba(10, 13, 18, 0.42)';
-    ctx.fillStyle = scrimAlpha;
+    // Calibrated dark atmospheric scrim so foreground sprites, projectiles & platforms pop cleanly
+    ctx.fillStyle = getMapHdScrimColor(worldCfg.id);
     ctx.fillRect(0, 0, width, height);
+    // Lightweight non-obstructive structural accents aligned with the HD artwork
+    renderMapHdAccents(ctx, worldCfg.id, width, height);
   } else {
     drawSteppedBackdrop(ctx, worldCfg.sky, width, height);
+    // Full procedural architectural scenery fallback when HD background is not yet ready
+    renderMapArchitecture(ctx, worldCfg.id, width, height);
   }
-
-  // Per-map fixed architectural scenery
-  renderMapArchitecture(ctx, worldCfg.id, width, height);
 
   // Decorative non-colliding props from WorldConfig (backwards compatible)
   for (let pi = 0; pi < worldCfg.props.length; pi++) {
@@ -1056,11 +1210,11 @@ export function renderMapAmbientLayer(
   }
 
   if (id === 'puerto') {
-    // Animated dark harbor water surface in the gap between ship & dock + lower strip
+    // Animated dark harbor water shimmer in the gap between ship & dock (semi-transparent over HD harbor)
     const waveShift = Math.floor((tick * 0.6) % 24);
-    ctx.fillStyle = '#0a1f36';
+    ctx.fillStyle = 'rgba(10, 31, 54, 0.56)';
     ctx.fillRect(385, 458, 125, 82);
-    ctx.fillStyle = '#123456';
+    ctx.fillStyle = 'rgba(18, 52, 86, 0.72)';
     ctx.fillRect(385, 458, 125, 6);
 
     // Pixel foam crests & shimmer ripples
@@ -1178,29 +1332,7 @@ export function renderMapAmbientLayer(
   }
 
   if (id === 'azotea') {
-    // Spinning pixel-art AC fan blades in the two rooftop AC units (x=148 & x=772, y=472)
-    const bladePhase = Math.floor(tick / 3) % 2;
-    const acUnits = [148, 772];
-    for (let i = 0; i < acUnits.length; i++) {
-      const cx = acUnits[i] + 17;
-      const cy = 472 + 19;
-      ctx.fillStyle = '#64748b';
-      if (bladePhase === 0) {
-        // Vertical + Horizontal blades
-        ctx.fillRect(cx - 8, cy - 1, 16, 2);
-        ctx.fillRect(cx - 1, cy - 8, 2, 16);
-      } else {
-        // Diagonal pixel blades
-        ctx.fillRect(cx - 6, cy - 6, 4, 4);
-        ctx.fillRect(cx + 2, cy + 2, 4, 4);
-        ctx.fillRect(cx + 2, cy - 6, 4, 4);
-        ctx.fillRect(cx - 6, cy + 2, 4, 4);
-      }
-      ctx.fillStyle = '#cbd5e1';
-      ctx.fillRect(cx - 1, cy - 1, 2, 2);
-    }
-
-    // Blinking red aircraft-warning LED on antenna mast (x=858, y=86)
+    // Blinking red aircraft-warning LED on right antenna mast (x=856, y=86)
     const ledOn = Math.floor(tick / 28) % 2 === 0;
     ctx.fillStyle = ledOn ? '#ef4444' : '#450a0a';
     ctx.fillRect(856, 86, 4, 4);
@@ -1209,9 +1341,14 @@ export function renderMapAmbientLayer(
       ctx.fillRect(852, 82, 12, 12);
     }
 
-    // High-altitude night wind specks
-    const windCount = isMobile ? 3 : 6;
-    ctx.fillStyle = 'rgba(254, 215, 170, 0.22)';
+    // Distant skyscraper spire aircraft beacon (aligned with azotea.webp skyline tower)
+    const spireOn = Math.floor((tick + 14) / 34) % 2 === 0;
+    ctx.fillStyle = spireOn ? '#fbbf24' : '#451a03';
+    ctx.fillRect(602, 48, 3, 3);
+
+    // High-altitude twilight wind specks
+    const windCount = isMobile ? 3 : 7;
+    ctx.fillStyle = 'rgba(254, 215, 170, 0.24)';
     for (let i = 0; i < windCount; i++) {
       const wx = Math.floor(((tick * 2.4 + i * 163) % 940) + 10);
       const wy = 90 + ((i * 67) % 210);

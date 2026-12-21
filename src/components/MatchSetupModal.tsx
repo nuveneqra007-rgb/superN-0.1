@@ -25,13 +25,13 @@ export interface MapOption {
 
 const MAP_OPTIONS: MapOption[] = [
   { id: 'RANDOM', name: 'RANDOM' },
-  { id: 'classic', name: 'ARENA CLASICA', previewUrl: '/assets/backgrounds/warehouse.jpg' },
-  { id: 'puerto', name: 'PUERTO MALDITO', previewUrl: '/assets/aistudio/image_26e47cf6.png' },
-  { id: 'fundicion', name: 'FUNDICION ROJA', previewUrl: '/assets/aistudio/image_57664f22.png' },
-  { id: 'cyberpunk', name: 'METRO NEON', previewUrl: '/assets/aistudio/image_43c2b272.png' },
-  { id: 'toxico', name: 'LAB TOXICO', previewUrl: '/assets/aistudio/image_6f961c12.png' },
-  { id: 'foso', name: 'FOSO БОЙ', previewUrl: '/assets/aistudio/image_3d8d2fc4.png' },
-  { id: 'azotea', name: 'AZOTEA HOTEL', previewUrl: '/assets/aistudio/image_e12875f3.png' },
+  { id: 'classic', name: 'ARENA CLASICA', previewUrl: '/assets/backgrounds/classic.webp' },
+  { id: 'puerto', name: 'PUERTO MALDITO', previewUrl: '/assets/backgrounds/puerto.webp' },
+  { id: 'fundicion', name: 'FUNDICION ROJA', previewUrl: '/assets/backgrounds/fundicion.webp' },
+  { id: 'cyberpunk', name: 'METRO NEON', previewUrl: '/assets/backgrounds/cyberpunk.webp' },
+  { id: 'toxico', name: 'LAB TOXICO', previewUrl: '/assets/backgrounds/toxico.webp' },
+  { id: 'foso', name: 'FOSO БОЙ', previewUrl: '/assets/backgrounds/foso.webp' },
+  { id: 'azotea', name: 'AZOTEA HOTEL', previewUrl: '/assets/backgrounds/azotea.webp' },
 ];
 
 const GAME_MODE_OPTIONS: GameModeOption[] = [

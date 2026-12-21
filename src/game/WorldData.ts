@@ -102,14 +102,14 @@ const classicWorld: WorldConfig = {
   description: 'La arena original de combate sin peligros ambientales. Plataformas equilibradas para duelos directos.',
   mechanicLabel: 'Sin mecánicas extra',
   mechanicsDescription: 'Diseño clásico con vigas industriales y 4 plataformas elevadas simétricas.',
-  preview: '/assets/backgrounds/warehouse.jpg',
+  preview: '/assets/backgrounds/classic.webp',
   sky: ['#111827', '#1f2937', '#0f172a'],
   parallaxLayers: [
     {
       id: 'bg_image',
       speed: 0.1,
       type: 'image',
-      imageUrl: '/assets/backgrounds/warehouse.jpg',
+      imageUrl: '/assets/backgrounds/classic.webp',
     },
   ],
   platforms: [
@@ -190,10 +190,10 @@ const puertoWorld: WorldConfig = {
   description: 'Barco de carga anclado en aguas oscuras con grúas operativas, muelles de madera y almacenes portuarios.',
   mechanicLabel: 'Doble nivel naval y cajas portuarias',
   mechanicsDescription: 'Combate sobre la cubierta del carguero y los muelles. Cajas destructibles con provisiones navales.',
-  preview: '/assets/aistudio/image_26e47cf6.png',
+  preview: '/assets/backgrounds/puerto.webp',
   sky: ['#050814', '#0d1629', '#1a2744'],
   parallaxLayers: [
-    { id: 'bg_image', speed: 0.1, type: 'image', imageUrl: '/assets/aistudio/image_26e47cf6.png' },
+    { id: 'bg_image', speed: 0.1, type: 'image', imageUrl: '/assets/backgrounds/puerto.webp' },
   ],
   platforms: [
     // Suelo muelle y almacén derecho
@@ -273,10 +273,10 @@ const fundicionWorld: WorldConfig = {
   description: 'Complejo metalúrgico a altas temperaturas con una cinta transportadora masiva y turbinas de ventilación.',
   mechanicLabel: 'Cinta transportadora continua y barriles',
   mechanicsDescription: 'Cinta transportadora horizontal que desplaza a los combatientes en el centro del escenario.',
-  preview: '/assets/aistudio/image_57664f22.png',
+  preview: '/assets/backgrounds/fundicion.webp',
   sky: ['#2b0505', '#1a0303', '#0a0000'],
   parallaxLayers: [
-    { id: 'bg_image', speed: 0.1, type: 'image', imageUrl: '/assets/aistudio/image_57664f22.png' },
+    { id: 'bg_image', speed: 0.1, type: 'image', imageUrl: '/assets/backgrounds/fundicion.webp' },
   ],
   platforms: [
     // Cinta transportadora central (plataforma activa)
@@ -346,10 +346,10 @@ const cyberpunkWorld: WorldConfig = {
   description: 'Andén futurista en penumbra con estructuras geométricas fluorescentes, escaleras colgantes y cables de tensión.',
   mechanicLabel: 'Duelos verticales en plataformas flotantes',
   mechanicsDescription: 'Múltiples bloques suspendidos en el vacío para maniobras aéreas, saltos y caídas tácticas.',
-  preview: '/assets/aistudio/image_43c2b272.png',
+  preview: '/assets/backgrounds/cyberpunk.webp',
   sky: ['#02080d', '#05131a', '#020b12'],
   parallaxLayers: [
-    { id: 'bg_image', speed: 0.1, type: 'image', imageUrl: '/assets/aistudio/image_43c2b272.png' },
+    { id: 'bg_image', speed: 0.1, type: 'image', imageUrl: '/assets/backgrounds/cyberpunk.webp' },
   ],
   platforms: [
     // Suelo inferior neón
@@ -416,10 +416,10 @@ const toxicoWorld: WorldConfig = {
   description: 'Instalación científica abandonada con suelos bioluminiscentes verdes, púas de contención y suministros médicos.',
   mechanicLabel: 'Plataformas elevadas y botiquines',
   mechanicsDescription: 'Cajas destructibles con alta probabilidad de botiquines de primeros auxilios y armas pesadas.',
-  preview: '/assets/aistudio/image_6f961c12.png',
+  preview: '/assets/backgrounds/toxico.webp',
   sky: ['#041a05', '#092e0b', '#031405'],
   parallaxLayers: [
-    { id: 'bg_image', speed: 0.1, type: 'image', imageUrl: '/assets/aistudio/image_6f961c12.png' },
+    { id: 'bg_image', speed: 0.1, type: 'image', imageUrl: '/assets/backgrounds/toxico.webp' },
   ],
   platforms: [
     // Suelo inferior verde
@@ -519,10 +519,10 @@ const fosoWorld: WorldConfig = {
   description: 'Coliseo de lucha clandestina bajo tierra, con columnas de acero, púas mortales y un altar central de armamento.',
   mechanicLabel: 'Altar superior con munición y cajas pesadas',
   mechanicsDescription: 'El altar central superior alberga múltiples cajas con armas de gran potencia y granadas.',
-  preview: '/assets/aistudio/image_3d8d2fc4.png',
+  preview: '/assets/backgrounds/foso.webp',
   sky: ['#000000', '#0a0a0a', '#141414'],
   parallaxLayers: [
-    { id: 'bg_image', speed: 0.1, type: 'image', imageUrl: '/assets/aistudio/image_3d8d2fc4.png' },
+    { id: 'bg_image', speed: 0.1, type: 'image', imageUrl: '/assets/backgrounds/foso.webp' },
   ],
   platforms: [
     // Suelo inferior
@@ -613,10 +613,10 @@ const azoteaWorld: WorldConfig = {
   description: 'Estructura metálica suspendida sobre el letrero de neón luminoso de un hotel con vistas a la metrópolis.',
   mechanicLabel: 'Duelos en suspensión y plataformas elevadas',
   mechanicsDescription: 'Puente central con elevadores de mantenimiento laterales y drop de suministros aéreos.',
-  preview: '/assets/aistudio/image_e12875f3.png',
+  preview: '/assets/backgrounds/azotea.webp',
   sky: ['#5a2503', '#3d1602', '#1b0900'],
   parallaxLayers: [
-    { id: 'bg_image', speed: 0.1, type: 'image', imageUrl: '/assets/aistudio/image_e12875f3.png' },
+    { id: 'bg_image', speed: 0.1, type: 'image', imageUrl: '/assets/backgrounds/azotea.webp' },
   ],
   platforms: [
     // Puente central metálico sobre el letrero HOTEL
@@ -682,14 +682,14 @@ const trainingWorld: WorldConfig = {
   description: 'Entorno de entrenamiento táctico cerrado con el Dummy. Practica combos, saltos y prueba el arsenal libremente sin peligros.',
   mechanicLabel: 'Sala de Práctica & Armero',
   mechanicsDescription: 'Práctica libre contra el Dummy con estante interactivo de armas (tecla E).',
-  preview: '/assets/backgrounds/warehouse.jpg',
+  preview: '/assets/backgrounds/training.webp',
   sky: ['#1e293b', '#0f172a', '#020617'],
   parallaxLayers: [
     {
       id: 'bg_image',
       speed: 0.05,
       type: 'image',
-      imageUrl: '/assets/backgrounds/warehouse.jpg',
+      imageUrl: '/assets/backgrounds/training.webp',
     },
   ],
   platforms: [

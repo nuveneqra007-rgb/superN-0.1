@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { WORLDS } from './WorldData';
 import {
+  getMapHdScrimColor,
   renderMapStaticToCache,
   renderMapAmbientLayer,
   renderPixelCrate,
@@ -10,6 +13,7 @@ import {
 
 function createMockCtx() {
   let fillRectCalls = 0;
+  let drawImageCalls = 0;
   let forbiddenCalls: string[] = [];
   let shadowBlurTouched = false;
   let filterTouched = false;
@@ -35,7 +39,9 @@ function createMockCtx() {
     },
     setTransform() {},
     clearRect() {},
-    drawImage() {},
+    drawImage() {
+      drawImageCalls++;
+    },
     fillText() {},
     fillRect() {
       fillRectCalls++;
@@ -59,12 +65,14 @@ function createMockCtx() {
   return {
     ctx: ctx as unknown as CanvasRenderingContext2D,
     getFillRectCalls: () => fillRectCalls,
+    getDrawImageCalls: () => drawImageCalls,
     getForbiddenCalls: () => forbiddenCalls,
     wasShadowBlurTouched: () => shadowBlurTouched,
     wasFilterTouched: () => filterTouched,
     getImageSmoothing: () => _imageSmoothingEnabled,
     reset() {
       fillRectCalls = 0;
+      drawImageCalls = 0;
       forbiddenCalls = [];
       shadowBlurTouched = false;
       filterTouched = false;
@@ -122,12 +130,45 @@ test('Los 8 mapas tienen geometría válida y coberturas tácticas sin bloquear 
   }
 });
 
-test('renderMapStaticToCache renderiza los 8 mapas en pixel-art sin shadowBlur ni filter', () => {
-  const mock = createMockCtx();
+test('Los 8 mapas enlazan a sus fondos Pixel-Art HD (.webp) existentes en disco', () => {
   for (const world of WORLDS) {
+    const expectedUrl = `/assets/backgrounds/${world.id}.webp`;
+    assert.equal(world.preview, expectedUrl, `${world.id}.preview debe apuntar a ${expectedUrl}`);
+    const bgLayer = world.parallaxLayers.find((l) => l.type === 'image');
+    assert.ok(bgLayer, `${world.id} debe definir capa de imagen de fondo`);
+    assert.equal(bgLayer.imageUrl, expectedUrl, `${world.id} parallaxLayer debe apuntar a ${expectedUrl}`);
+
+    const diskPath = path.resolve(process.cwd(), 'public', 'assets', 'backgrounds', `${world.id}.webp`);
+    assert.ok(fs.existsSync(diskPath), `Debe existir el archivo en disco: ${diskPath}`);
+    assert.ok(fs.statSync(diskPath).size > 1000, `${world.id}.webp debe ser una imagen válida no vacía`);
+    assert.ok(getMapHdScrimColor(world.id).startsWith('rgba('), `${world.id} debe definir scrim atmosférico`);
+  }
+});
+
+test('renderMapStaticToCache renderiza los 8 mapas en modo HD (.webp) y fallback procedural sin shadowBlur ni filter', () => {
+  const mock = createMockCtx();
+  const fakeLoadedBg = {
+    complete: true,
+    naturalWidth: 960,
+    naturalHeight: 540,
+  } as unknown as HTMLImageElement;
+
+  for (const world of WORLDS) {
+    // 1. Modo Pixel-Art HD (.webp cargado)
+    mock.reset();
+    renderMapStaticToCache(mock.ctx, world, 960, 540, fakeLoadedBg);
+    assert.equal(mock.getImageSmoothing(), false, `${world.id} (HD) debe desactivar imageSmoothingEnabled`);
+    assert.equal(mock.getDrawImageCalls(), 1, `${world.id} (HD) debe dibujar su fondo .webp una sola vez en caché`);
+    assert.ok(mock.getFillRectCalls() > 10, `${world.id} (HD) debe dibujar scrim y plataformas detalladas`);
+    assert.equal(mock.wasShadowBlurTouched(), false, `${world.id} (HD) no debe usar shadowBlur`);
+    assert.equal(mock.wasFilterTouched(), false, `${world.id} (HD) no debe usar filter`);
+    assert.deepEqual(mock.getForbiddenCalls(), [], `${world.id} (HD) no debe llamar APIs prohibidas`);
+
+    // 2. Modo fallback procedural (bgImage = null)
     mock.reset();
     renderMapStaticToCache(mock.ctx, world, 960, 540, null);
     assert.equal(mock.getImageSmoothing(), false, `${world.id} debe desactivar imageSmoothingEnabled`);
+    assert.equal(mock.getDrawImageCalls(), 0, `${world.id} (fallback) no debe invocar drawImage sin imagen`);
     assert.ok(mock.getFillRectCalls() > 30, `${world.id} debe renderizar detalles arquitectónicos`);
     assert.equal(mock.wasShadowBlurTouched(), false, `${world.id} no debe usar shadowBlur`);
     assert.equal(mock.wasFilterTouched(), false, `${world.id} no debe usar filter`);

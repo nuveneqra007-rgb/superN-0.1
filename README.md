@@ -1,161 +1,108 @@
-# superN — Juego Web Táctico de Lucha y Disparos 2D
+<div align="center">
 
-🎮 **Juega ahora directamente desde tu navegador (sin descargar nada ni clonar el repositorio):**  
-👉 **[https://supern01.vercel.app/](https://supern01.vercel.app/)**
+<a href="https://supern.devs.surf/" target="_blank">
+  <img src="docs/supern-tactical-hero.png" width="100%" alt="SuperN — Lucha y disparos 2D táctico a 60 Hz" />
+</a>
 
-<p align="left">
-  <img src="https://img.shields.io/badge/React_19-20232A?style=for-the-badge&logo=react&logoColor=61DAFB" alt="React 19" />
-  <img src="https://img.shields.io/badge/TypeScript_5-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript 5" />
-  <img src="https://img.shields.io/badge/Tailwind_CSS_v4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white" alt="Tailwind CSS v4" />
-  <img src="https://img.shields.io/badge/HTML5_Canvas_2D-E34F26?style=for-the-badge&logo=html5&logoColor=white" alt="HTML5 Canvas 2D" />
-  <img src="https://img.shields.io/badge/Three.js-000000?style=for-the-badge&logo=threedotjs&logoColor=white" alt="Three.js" />
-  <img src="https://img.shields.io/badge/Vite_6-646CFF?style=for-the-badge&logo=vite&logoColor=white" alt="Vite 6" />
-  <img src="https://img.shields.io/badge/Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white" alt="Vercel" />
+<br/>
+
+<p align="center">
+  <a href="https://supern.devs.surf/" target="_blank">
+    <img src="https://img.shields.io/badge/JUGAR_EN_VIVO-supern.devs.surf-F59E0B?style=for-the-badge&labelColor=0D0F12" alt="Jugar SuperN en vivo"/>
+  </a>
+  &nbsp;
+  <img src="https://img.shields.io/badge/ARSENAL-53_ARMAS-161A20?style=for-the-badge&labelColor=0D0F12" alt="53 Armas"/>
+  &nbsp;
+  <img src="https://img.shields.io/badge/TESTS-100/100_PASS-161A20?style=for-the-badge&labelColor=0D0F12&logo=typescript&logoColor=34D399" alt="100/100 Tests"/>
+  &nbsp;
+  <img src="https://img.shields.io/badge/SEGURIDAD-CSP_+_HSTS_PRELOAD-161A20?style=for-the-badge&labelColor=0D0F12" alt="Seguridad Grade A+"/>
 </p>
 
-**superN** es un juego web de acción, plataformas y combate táctico 2D inspirado en *Superfighters Deluxe*. Funciona directamente en navegadores de escritorio y teléfonos móviles (con controles táctiles estilo PSP), ejecutando una simulación determinista a **60 Hz** con física arcade, arsenal variado, inventario de 3 ranuras activas y combates contra bots de IA o en modo práctica.
+<p align="center">
+  <strong>Juego web táctico de lucha y disparos 2D a 60 Hz inspirado en <em>Superfighters Deluxe</em>: 8 arenas Pixel-Art HD, 15 bots Rigby2D con IA táctica, 53 armas, Campaña 1P/2P, Modo Horda y controles táctiles en móvil.</strong>
+</p>
+
+</div>
 
 ---
 
-## 🌐 Jugar en línea (Sin descargas)
+## 8 Arenas Pixel-Art HD (Readability-First)
 
-No necesitas instalar programas ni descargar código fuente para jugar:
-1. Abre **[https://supern01.vercel.app/](https://supern01.vercel.app/)** desde cualquier navegador moderno (Chrome, Safari, Firefox, Edge).
-2. En **PC**, navega con teclado o ratón.
-3. En **teléfono móvil**, gira la pantalla en **horizontal** para activar el modo pantalla completa y los controles táctiles PSP.
+<div align="center">
+  <img src="docs/supern-8arenas-strip.png" width="100%" alt="Las 8 arenas Pixel-Art HD de SuperN" />
+</div>
 
----
+<br/>
 
-## 🛠️ Tecnologías Utilizadas (Formulación del Juego y Despliegue)
-
-| Área | Icono | Tecnología / Herramienta | Función en el proyecto |
-|---|---|---|---|
-| **Interfaz & Estado** | <img src="https://cdn.simpleicons.org/react/61DAFB" width="20" height="20" alt="React" /> <img src="https://cdn.simpleicons.org/typescript/3178C6" width="20" height="20" alt="TypeScript" /> | **React 19** + **TypeScript 5** | Arquitectura modular de pantallas, HUD reactivo (`FighterBar`), armería interactiva y tipado estricto. |
-| **Estilos & Iconos** | <img src="https://cdn.simpleicons.org/tailwindcss/06B6D4" width="20" height="20" alt="Tailwind CSS" /> <img src="https://cdn.simpleicons.org/lucide/F56565" width="20" height="20" alt="Lucide" /> | **Tailwind CSS v4** + **Lucide React** | Diseño retro arcade responsivo, modales apaisados y controles táctiles adaptados a móviles. |
-| **Motor 2D (60 Hz)** | <img src="https://cdn.simpleicons.org/html5/E34F26" width="20" height="20" alt="HTML5 Canvas" /> | **HTML5 Canvas 2D** | Simulación física de paso fijo (`1000 / 60 ms`), partículas, fuego multicapa, hit-stop, screen-shake y pixel-art nítido (`imageSmoothingEnabled = false`). |
-| **Escena 3D (Escritorio)** | <img src="https://cdn.simpleicons.org/threedotjs/ffffff" width="20" height="20" alt="Three.js" /> | **Three.js** (`WebGLRenderer` + `RoomEnvironment`) | Portada 3D PBR atmosférica con niebla, luces dinámicas, lluvia y reflejos en navegadores de escritorio. |
-| **Audio Procedural** | 🔊 | **Web Audio API** (`SoundEffects.ts`) | Síntesis de disparos, explosiones, motosierra, látigo, golpes y gong en tiempo real sin descarga de audios pesados. |
-| **Empaquetado** | <img src="https://cdn.simpleicons.org/vite/646CFF" width="20" height="20" alt="Vite" /> | **Vite 6** + **tsc** | Compilación rápida, tree-shaking y verificación de tipos (`npm run lint` / `npm run build`). |
-| **Despliegue / Hosting** | <img src="https://cdn.simpleicons.org/vercel/ffffff" width="20" height="20" alt="Vercel" /> | **Vercel** | Despliegue web continuo accesible al instante desde **[https://supern01.vercel.app/](https://supern01.vercel.app/)**. |
+- **Contrato de 4 capas de contraste:** todos los fondos `.webp` (`960×540`, `13–46 KB` cada uno) están calibrados al `18%–21%` de luminancia y cacheados en offscreen (`bgCache`), mientras plataformas (`filo 2px`), personajes (`rim-light`) y proyectiles (`contorno seco 1px #09090b`) garantizan **100% de legibilidad de disparos a 60 FPS** sin `shadowBlur` ni `ctx.filter`.
+- **Peligros interactivos reales:** cajas destructibles con drops, barriles explosivos con daño radial, cintas transportadoras en *Fundición Roja* y prensas hidráulicas sincronizadas al tick.
 
 ---
 
-## 📱 Adaptación Total a Móvil (Modo Horizontal + Controles PSP)
+## Roster de 15 Bots HD (Rigby2D + IA Táctica)
 
-**superN** cuenta con una adaptación nativa para jugar cómodamente desde teléfonos móviles sin recortes ni caídas de rendimiento:
+<div align="center">
+  <img src="docs/supern-15bots-roster.png" width="100%" alt="Los 15 bots canónicos HD de SuperN" />
+</div>
 
-1. **Guardia de Orientación Horizontal y Pantalla Completa (`useMobileDevice.ts`, `MobileOrientationGuard.tsx`)**
-   - Detecta automáticamente dispositivos táctiles/móviles y monitorea el área visible real (`window.visualViewport`).
-   - Si el usuario abre el juego en vertical (*Portrait*), muestra un aviso bloqueante solicitando girar el teléfono en horizontal (*Landscape*).
-   - Al rotar a horizontal, solicita entrar en **pantalla completa** (`requestFullscreen` + bloqueo `landscape`) e incluye un botón flotante discreto `FullScreen` por si el navegador móvil requiere confirmación táctil directa.
+<br/>
 
-2. **Portada Optimizada a 60 FPS en Teléfonos (`LandingScreen.tsx`)**
-   - En dispositivos móviles se omite automáticamente la escena 3D WebGL de Three.js (`Warehouse3DCanvas`) y los bucles de parallax por ratón, cargando en su lugar un fondo 2D ligero que evita congelamientos y sobrecalentamiento al abrir la web.
-
-3. **Experiencia Exclusiva de 1 Jugador en Móvil (`ModeSelectScreen.tsx`)**
-   - En pantallas móviles se filtra el modo `2 JUGADORES` (teclado compartido), dejando listos y optimizados los modos pensados para juego táctil individual:
-     - **Duelo vs Bot (IA)** (1 a 5 bots configurables).
-     - **Modo Práctica (El Gimnasio)** con armería infinita y tutorial paso a paso.
-
-4. **Resolución Adaptativa Exacta por Dispositivo y Cámara Dinámica (`ArenaCanvas.tsx`, `MainMenu.tsx`, `MatchSetupModal.tsx`, `WorldSelectScreen.tsx`, `FighterBar.tsx`)**
-   - **Arena sin franjas negras**: En combate móvil, el `<canvas>` adopta las dimensiones exactas del área útil de la pantalla del teléfono multiplicadas por su `devicePixelRatio` (hasta 2×) y aplica una cámara 2D suavizada enfocada en Player 1 y el rival más cercano para apreciar personajes, armas y proyectiles con total claridad. Desde el menú de **Pausa**, puede alternarse entre `EXACTA (ZOOM+)` y `CLÁSICA 16:9`.
-   - **UI y Modales Apaisados**: La barra de luchadores (`FighterBar` en modo compacto), el selector `1 vs Bot` (`MainMenu`), el modal rápido de mapa/rondas (`MatchSetupModal`), la selección de mundo y el menú de pausa se reorganizan horizontalmente con escalado dinámico y scroll seguro para adaptarse a cualquier altura de pantalla móvil (~320–430 px).
-
-5. **Controles Táctiles Multi-Touch Estilo PSP (`MobilePSPControls.tsx`)**
-   - **Joystick Analógico Izquierdo**: Captura independiente por puntero (`setPointerCapture`) que permite caminar, **correr automáticamente** al llevar el stick al borde exterior, saltar/agacharse/rodar y graduar el ángulo de mira al disparar.
-   - **Botonera PSP Derecha**:
-     - `□` **Melee**: Golpes cuerpo a cuerpo, combos de espada, motosierra continua, látigo, silla, etc.
-     - `○` **Fuego**: Disparar o mantener presionado para apuntar (y flujo continuo de llamas con el Lanzallamas Napalm).
-     - `△` **Bomba**: Lanzar granadas, cócteles molotov, C4, minas o pelotas de béisbol.
-     - `✕` **Salto**: Salto rápido independiente del joystick.
-   - **Barra Superior Táctil Integrada**: Acceso directo sin solapamientos a `PAUSA`, `ARMAS` (Armería interactiva en Práctica) y `GUÍA`.
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>✦ Rigby2D HD v2 (85 frames · 12 animaciones)</strong><br/><br/>
+      Cada uno de los 15 bots usa un atlas propio <code>1480×1413</code> con 4× mayor densidad pixel-art, retratos HUD sincronizados 1:1, <em>rim-light</em> direccional y <code>weapon_socket</code> exacto para las <strong>53 armas</strong> sin alterar a los 3 protagonistas (<code>Ninja</code>, <code>Gymrat</code> y <code>Santaclo</code>).
+    </td>
+    <td width="50%" valign="top">
+      <strong>⚡ Cerebro Táctico &amp; Telegrafiado (60 Hz)</strong><br/><br/>
+      · <strong>Conciencia de hazards:</strong> esquivan barriles dañados y prensas hidráulicas; los tiradores tácticos disparan a barriles junto al rival.<br/>
+      · <strong>Flanqueo en escuadrón:</strong> sesgo anti-apilamiento en Horda y Campaña 2P.<br/>
+      · <strong>Telegraphs claros:</strong> línea láser roja en <code>Sniper</code>/<code>Bazooka</code>/<code>Lazer</code> y aviso táctico <code>!</code> antes de ataques pesados o granadas.
+    </td>
+  </tr>
+</table>
 
 ---
 
-## ⚔️ Mecánicas Principales del Juego
+## Modos de Juego &amp; Arsenal
 
-* **Inventario Rápido de 3 Ranuras Activas**:
-  * **Ranura 1 (`N` / `□`)**: Arma cuerpo a cuerpo o puños (`Fists`, Katana, Motosierra encendida, Cadena, Látigo, Silla, Asta de Bandera, Almohada Cósmica, etc.).
-  * **Ranura 2 (`M` / `○`)**: Arma de fuego equipada (pistola, subfusil, escopeta, francotirador, bazuca, lanzagranadas, **Lanzallamas Napalm** con chorro continuo de fuego vivo, láser, arco o bengalas). Al agotarse la munición en combate, el arma se suelta automáticamente.
-  * **Ranura 3 (`,` / `△`)**: Explosivos y arrojadizas (Granada Frag, Humo, Cegadora, Cóctel Molotov, C4, Mina de proximidad y Pelota de Béisbol).
-* **Ciclo Vivo de Armas en el Mapa**: Aparición y sustitución periódica en puntos designados (incluyendo 3 spawns rotativos en *El Gimnasio*), parpadeo visual previo antes de desaparecer, recogida determinista del objeto más cercano sin bucles y recarga de balas al recoger la misma arma con cargador incompleto.
-* **Personajes Jugables**: **Ninja** (combo de 3 tajos con espada), **Gymrat** (combos pesados) y **Santa Claus** (golpes devastadores y retroceso de armas calibrado).
-
----
-
-## 🕹️ Controles en Escritorio (`src/game/Controls.ts`)
-
-### Modo 1 Jugador (Solitario / Práctica vs Bot)
-* **Moverse:** `A` / `D` o **Flechas** (`←` `→`)
-* **Salto:** `W`, `↑` o `Espacio`
-* **Agacharse / Recoger o Intercambiar Arma:** `S` o `↓`
-* **Rodar (Invulnerabilidad breve):** `S` + Movimiento (o `↓` + Movimiento)
-* **Correr (Sprint):** Mantener `Q`, `Shift Izquierdo` o `.` (Punto)
-* **Ataque Cuerpo a Cuerpo (Melee):** `N` (mantener con Motosierra para corte continuo)
-* **Disparar / Apuntar Arma de Fuego:** `M` (toque rápido dispara; mantener apunta con dirección o dispara chorro continuo con Lanzallamas)
-* **Lanzar Granada / Arrojadizo:** `,` (Coma)
-* **Cambio Rápido de Ranuras:** Teclas `1`, `2`, `3`, `4`
-* **Armería en Modo Práctica:** `E` (cerca del estante) | **Guía Tutorial:** `H`
-* **Pausa:** `ESC`
-
-### Modo 1v1 Local (Dos Jugadores en el Mismo Teclado — Solo Escritorio)
-
-| Acción | Jugador 1 (WASD) | Jugador 2 (Flechas) |
-|---|---|---|
-| **Moverse** | `A` / `D` | `←` / `→` |
-| **Salto** | `W` o `Espacio` | `↑` |
-| **Agacharse** | `S` | `↓` |
-| **Rodar** | `S` + Movimiento | `↓` + Movimiento |
-| **Correr** | `Shift Izquierdo` o `Q` | `.` (Punto) o `/` |
-| **Melee** | `F` | `N` |
-| **Disparo** | `G` | `M` |
-| **Granada / Bomba** | `H` (o `L` / `,`) | `,` (o `L`) |
-| **Ranuras (1–4)** | `1`, `2`, `3`, `4` | `7`, `8`, `9`, `0` |
+| Modo / Sistema | Detalle implementado |
+| :--- | :--- |
+| **Campaña (7 Mundos · 1P y 2P Extremo)** | Escalera progresiva cubriendo los 15 arquetipos, 7 jefes únicos hasta el Titán Blindado (`Boss_Tank`), escalado cooperativo (`1.35×` / `1.55×` HP) y persistencia en `localStorage`. |
+| **Modo Horda Cooperativo** | Oleadas infinitas con dificultad dinámica (`normal` → `hard` → `expert`), despliegue escalonado, flanqueo multi-bot y mejoras acumulables entre rondas. |
+| **Batalla Rápida (1 vs Bot / 2P Local)** | Selección libre entre las 7 arenas + `RANDOM`, 3 protagonistas por capas y los 15 bots HD. |
+| **53 Armas &amp; Balística Realista** | 21 armas cuerpo a cuerpo, 25 armas de fuego y especiales (con casquillos que rebotan, hitstop por calibre y retroceso de cámara), 5 arrojadizas y 2 potenciadores. |
+| **Móvil Horizontal (Twin-Thumb PSP)** | Controles táctiles personalizables (`MobileHudEditor`), stick de apuntado 360° con auto-fuego y reducción automática de partículas ambientales. |
 
 ---
 
-## 💻 Desarrollo Local (Opcional para Colaboradores)
+## Stack Tecnológico
 
-Si deseas modificar el código fuente o contribuir al proyecto localmente:
+<div align="center">
+  <img src="https://img.shields.io/badge/React_19-0D0F12?style=for-the-badge&logo=react&logoColor=61DAFB" alt="React 19" />
+  <img src="https://img.shields.io/badge/TypeScript_5-0D0F12?style=for-the-badge&logo=typescript&logoColor=3178C6" alt="TypeScript 5" />
+  <img src="https://img.shields.io/badge/Vite_6-0D0F12?style=for-the-badge&logo=vite&logoColor=F59E0B" alt="Vite 6" />
+  <img src="https://img.shields.io/badge/Tailwind_CSS_4-0D0F12?style=for-the-badge&logo=tailwindcss&logoColor=38BDF8" alt="Tailwind CSS 4" />
+  <img src="https://img.shields.io/badge/HTML5_Canvas_60Hz-0D0F12?style=for-the-badge&logo=html5&logoColor=E34F26" alt="Canvas 60Hz" />
+  <img src="https://img.shields.io/badge/Three.js-0D0F12?style=for-the-badge&logo=threedotjs&logoColor=E5E7EB" alt="Three.js" />
+  <img src="https://img.shields.io/badge/Python_Rigby2D-0D0F12?style=for-the-badge&logo=python&logoColor=3776AB" alt="Python Rigby2D" />
+  <img src="https://img.shields.io/badge/Vercel-0D0F12?style=for-the-badge&logo=vercel&logoColor=FFFFFF" alt="Vercel" />
+</div>
+
+---
+
+## Seguridad &amp; Calidad Verificada
+
+- **Hardening en producción ([`vercel.json`](vercel.json)):** `Content-Security-Policy` estricto, `Strict-Transport-Security` (`preload`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `COOP/CORP` y `Permissions-Policy`.
+- **Suite determinista (`100 / 100` tests PASS):** cobertura completa sobre las 53 armas, cinemática 2-bone IK, aislamiento `Rigby2D`, balística Readability-First, los 8 mapas `.webp`, Campaña 1P/2P, Horda y la nueva IA táctica (`evaluateHazardThreat`, `findExplosiveBarrelOpportunity`, `computeSquadFlankBias`).
 
 ```bash
-# 1. Instalar dependencias
 npm install
-
-# 2. Iniciar servidor de desarrollo (puerto 3000)
-npm run dev
-
-# 3. Verificar tipos y generar build de producción
-npm run lint && npm run build
+npm run dev      # Desarrollo local en http://localhost:5173
+npm test         # 100/100 tests deterministas (física, armas, mapas, Rigby2D e IA)
+npm run build    # Verificación TypeScript + bundle de producción
 ```
 
-### Estructura Principal
-
-```text
-superN-0.1/
-├── docs/                       # Planes maestros y documentación técnica
-├── public/assets/              # Spritesheets, frameMeta.json, armas y fondos
-├── src/
-│   ├── hooks/
-│   │   └── useMobileDevice.ts  # Detección táctil, orientación, viewport y fullscreen
-│   ├── components/
-│   │   ├── ArenaCanvas.tsx     # Motor 60Hz, física, cámara móvil adaptativa y render 2D
-│   │   ├── MobileOrientationGuard.tsx
-│   │   ├── MobilePSPControls.tsx
-│   │   ├── LandingScreen.tsx
-│   │   ├── Warehouse3DCanvas.tsx
-│   │   ├── ModeSelectScreen.tsx
-│   │   ├── MainMenu.tsx
-│   │   ├── MatchSetupModal.tsx
-│   │   ├── WorldSelectScreen.tsx
-│   │   ├── ArsenalView.tsx
-│   │   └── FighterBar.tsx
-│   └── game/                   # Controls, CharacterData, WeaponData, WeaponFireSystem,
-│                               # WeaponRenderer, WorldData, GrenadeSystem, BotFSM, PhysicsStep
-├── index.html
-├── package.json
-└── vite.config.ts
-```
-
-> ⚠️ **Nota de Desarrollo:**  
-> Al modificar animaciones o fotogramas en `src/game/CharacterData.ts`, coordina siempre los cambios con `public/assets/sprites/player/frameMeta.json` y los metadatos de escala uniforme.
+<div align="center">
+  <sub>Diseñado y desarrollado por <strong>Alexander López</strong> · Santo Domingo, República Dominicana · <a href="https://alexanderlopez.devs.surf">alexanderlopez.devs.surf</a></sub>
+</div>

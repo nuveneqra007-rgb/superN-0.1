@@ -118,7 +118,7 @@ import {
 } from '../game/GrenadeSystem';
 import { CONTROLS, isAnyPressed, CONTROLS_TEXT } from '../game/Controls';
 import { ArsenalView } from './ArsenalView';
-import { isProjectileThreatening } from '../game/BotTactics';
+import { isProjectileThreatening, isTelegraphedSightlineWeapon } from '../game/BotTactics';
 import {
   CombatMetricsTracker,
   KillfeedEntry,
@@ -11150,12 +11150,26 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             }
           }
 
+          // Aliados vivos del mismo equipo persiguiendo al mismo objetivo (para flanqueo / anti-apilamiento)
+          const allyBots = s.bots
+            .filter(
+              (other) =>
+                other.id !== inst.id &&
+                other.state.isAlive &&
+                isSameTeam(inst.id, other.id) &&
+                (!other.currentTargetId || !target || other.currentTargetId === target.id)
+            )
+            .map((other) => other.state);
+
           const isScriptedPractice = gameMode === 'practice' && practiceBotModeRef.current !== 'aggressive';
           const aiState = isScriptedPractice
             ? BotAIState.Idle
             : BotAI.evaluate(bot, inst.ai, target, projIncoming, nearestWpnDist, {
                 platforms: s.platforms,
                 nearestWeaponType: nearestWpnType,
+                hazards: s.worldConfig.hazards,
+                activeHazards: { barrels: s.barrels, presses: s.presses },
+                allyBots,
               });
           const aiParalyzed = (bot.paralysisTicks || 0) > 0;
           let botInput = aiParalyzed || inst.quiet || isScriptedPractice
@@ -11401,7 +11415,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               botInput.melee ||
               botInput.throwGrenade)
           ) {
-            const dx = target.x - bot.x;
+            const aimTargetX = inst.ai.barrelTarget ? inst.ai.barrelTarget.x : target.x;
+            const dx = aimTargetX - bot.x;
             if (Math.abs(dx) >= 12) {
               bot.aimFacingRight = dx >= 0;
               bot.facingRight = bot.aimFacingRight;
@@ -11604,6 +11619,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 }
               }
             } else if (canHeavySmash && Math.random() < 0.5) {
+              inst.ai.telegraphAlertTicks = 12;
               const isBladeBot = isBladeWeapon(bot.equippedWeapon);
               const chargeRatio = 0.85;
               if (isBladeBot) {
@@ -11690,6 +11706,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               }
             } else {
               const isBladeBot = isBladeWeapon(bot.equippedWeapon);
+              if (
+                bot.faction === BotFaction.Boss_Berserker ||
+                bot.faction === BotFaction.Boss_Tank
+              ) {
+                inst.ai.telegraphAlertTicks = 12;
+              }
               bot.comboStep = (bot.comboStep + 1) % 3;
               if (bot.comboStep === 2) {
                 inst.ai.currentComboPause = inst.ai.comboPauseTicks;
@@ -11855,7 +11877,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               }
               PlayerFSM.tryTransition(bot, PlayerFSMState.RangedFire);
 
-              const dxToTarget = target.x - bot.x;
+              const aimTargetX = inst.ai.barrelTarget ? inst.ai.barrelTarget.x : target.x;
+              const dxToTarget = aimTargetX - bot.x;
               if (Math.abs(dxToTarget) >= 2) {
                 bot.aimFacingRight = dxToTarget >= 0;
                 bot.facingRight = bot.aimFacingRight;
@@ -11869,6 +11892,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               if (fireBotRigbySlug) {
                 // Rigby2D: arranca desde frame 0 y dispara exactamente en el frame 'fire'/'impact'
                 bot.rigbyActionAnim = resolveBotRigbyAttackAnim(wpn.type);
+                if (
+                  bot.rigbyActionAnim === 'heavy_hold' ||
+                  bot.faction === BotFaction.Boss_Tank
+                ) {
+                  inst.ai.telegraphAlertTicks = 12;
+                }
                 bot.rigbyActionElapsed = 0;
                 bot.rigbyPendingAction = {
                   kind: 'fire',
@@ -11910,6 +11939,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           ) {
             const thrownType = consumeGrenade(inst.grenades);
             if (thrownType) {
+              inst.ai.telegraphAlertTicks = 12;
               bot.attackCooldown = 55;
               if (isCoopHordeEnemy) {
                 s.coopGlobalShotStaggerTicks = Math.max(
@@ -15954,10 +15984,28 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           ctx.fillRect(barX, barY, Math.max(2, barW * heatRatio), 3);
         }
 
+        // FASE 2B: Telegrafiado táctico seco a 60 FPS (cero shadowBlur, cero ctx.filter)
+        const botInstForUi = !isP1 && p.isBot ? s.bots.find((b) => b.id === playerId) : undefined;
+        if (p.isAlive && botInstForUi) {
+          const showAlertMark =
+            (botInstForUi.ai.telegraphAlertTicks ?? 0) > 0 ||
+            (p.rigbyActionAnim === 'heavy_hold' && (p.rigbyActionElapsed ?? 0) < 0.22);
+          if (showAlertMark) {
+            const alertX = Math.round(p.x);
+            const alertY = Math.round(tagY - 22);
+            ctx.fillStyle = '#09090b';
+            ctx.fillRect(alertX - 2, alertY, 4, 9);
+            ctx.fillRect(alertX - 2, alertY + 10, 4, 4);
+            ctx.fillStyle = '#fde047';
+            ctx.fillRect(alertX - 1, alertY + 1, 2, 7);
+            ctx.fillRect(alertX - 1, alertY + 11, 2, 2);
+          }
+        }
+
         // Lote 10 - Parte 2: Overlay de depuración bajo ?debug=1 (sin ?debug=1 no dibuja nada)
         const isDebug = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('debug') === '1';
         if (isDebug && !isP1) {
-          const inst = s.bots.find((b) => b.id === playerId);
+          const inst = botInstForUi || s.bots.find((b) => b.id === playerId);
           if (inst) {
             ctx.save();
             ctx.font = 'bold 8px monospace';
@@ -16035,6 +16083,64 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       for (const inst of s.bots) {
         const isDuplicateFaction = gameMode !== 'local1v1' && s.bots.filter((b) => b.faction === inst.faction).length > 1;
         renderFighter(inst.state, inst.sprite || s.botSprite, inst.color, inst.id, isDuplicateFaction);
+      }
+
+      // 10.7. FASE 2B: Línea guía pixel-art 1px punteada para bots con Sniper / Bazooka / Lazer en ventana de adquisición
+      for (const inst of s.bots) {
+        const b = inst.state;
+        if (
+          !b.isAlive ||
+          !b.isBot ||
+          b.ammo <= 0 ||
+          !isTelegraphedSightlineWeapon(b.equippedWeapon) ||
+          inst.ai.aimSettleTicks <= 0 ||
+          !inst.ai.hasLineOfSight
+        ) {
+          continue;
+        }
+        const isAcquiringShot =
+          inst.ai.currentState === BotAIState.Strafe ||
+          inst.ai.currentState === BotAIState.Cover ||
+          Boolean(b.isAiming);
+        if (!isAcquiringShot) continue;
+
+        let targetX: number | null = null;
+        let targetY: number | null = null;
+        if (inst.ai.barrelTarget) {
+          targetX = inst.ai.barrelTarget.x;
+          targetY = inst.ai.barrelTarget.y;
+        } else {
+          const targetFighter =
+            inst.currentTargetId !== undefined
+              ? inst.currentTargetId === s.p1.id
+                ? s.p1
+                : s.bots.find((other) => other.id === inst.currentTargetId)?.state
+              : s.p1;
+          if (targetFighter && targetFighter.isAlive) {
+            targetX = targetFighter.x;
+            targetY = targetFighter.y - 4;
+          }
+        }
+        if (targetX === null || targetY === null) continue;
+
+        const dir = (b.aimFacingRight ?? b.facingRight) ? 1 : -1;
+        const muzzleX = Math.round(b.x + dir * 22) + 0.5;
+        const muzzleY = Math.round(b.y - 6) + 0.5;
+        const endX = Math.round(targetX) + 0.5;
+        const endY = Math.round(targetY) + 0.5;
+
+        ctx.save();
+        ctx.strokeStyle = 'rgba(248, 113, 113, 0.55)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(muzzleX, muzzleY);
+        ctx.lineTo(endX, endY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(248, 113, 113, 0.75)';
+        ctx.fillRect(Math.round(targetX) - 1, Math.round(targetY) - 1, 2, 2);
+        ctx.restore();
       }
 
       // 10.8. FOGONAZOS DEL CAÑÓN REALISTAS (1–2 frames cálidos, sin shadowBlur)

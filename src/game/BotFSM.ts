@@ -7,14 +7,22 @@
 
 import { BotAIType, BotFaction } from './BotData';
 import {
+  ActiveWorldHazardsInput,
   BotTacticalProfile,
+  ExplosiveBarrelOpportunity,
+  HazardStaticLike,
+  SquadFlankBias,
   computeBotAim,
   computeBotCombatTuning,
+  computeSquadFlankBias,
+  evaluateHazardThreat,
+  findExplosiveBarrelOpportunity,
   findPlatformStepToward,
   getBotTacticalProfile,
   getWeaponEffectiveRange,
   hasLineOfSight,
   isCqcFirearm,
+  isTelegraphedSightlineWeapon,
   stepSmoothedAimAngle,
 } from './BotTactics';
 import { GameConstants } from './GameConstants';
@@ -87,6 +95,13 @@ export interface BotFSMData {
   stepBackTicks?: number;
   cqcStallTicks?: number;
   dodgeDirX?: number;
+
+  // FASE 2B / 3: Conciencia de hazards, barriles explosivos, flanqueo y telegrafiado táctico
+  hazardThreatActive?: boolean;
+  hazardAvoidDirX?: -1 | 1 | 0;
+  barrelTarget?: ExplosiveBarrelOpportunity | null;
+  squadFlankBias?: SquadFlankBias | null;
+  telegraphAlertTicks?: number;
 }
 
 export function createBotFSMData(
@@ -146,6 +161,11 @@ export function createBotFSMData(
     stepBackTicks: 0,
     cqcStallTicks: 0,
     dodgeDirX: 1,
+    hazardThreatActive: false,
+    hazardAvoidDirX: 0,
+    barrelTarget: null,
+    squadFlankBias: null,
+    telegraphAlertTicks: 0,
   };
 }
 
@@ -163,6 +183,9 @@ export interface BotInput {
 export interface BotEvaluateOptions {
   platforms?: PhysicsRect[];
   nearestWeaponType?: WeaponType | null;
+  hazards?: ReadonlyArray<HazardStaticLike>;
+  activeHazards?: ActiveWorldHazardsInput;
+  allyBots?: ReadonlyArray<Pick<PlayerState, 'id' | 'x' | 'y' | 'isAlive'>>;
 }
 
 export const BotAI = {
@@ -178,11 +201,17 @@ export const BotAI = {
     if (ai.dodgeCooldown > 0) ai.dodgeCooldown--;
     if (ai.pickupCooldown > 0) ai.pickupCooldown--;
     if (ai.currentComboPause > 0) ai.currentComboPause--;
-    if (ai.burstCooldownTicks > 0) ai.burstCooldownTicks--;
+    if (ai.burstCooldownTicks > 0) {
+      ai.burstCooldownTicks--;
+      if (ai.burstCooldownTicks === 0 && isTelegraphedSightlineWeapon(bot.equippedWeapon)) {
+        ai.aimSettleTicks = Math.max(ai.aimSettleTicks, Math.min(ai.aimAcquireTicks, 12));
+      }
+    }
     if (ai.aimSettleTicks > 0) ai.aimSettleTicks--;
     if (ai.turnConfirmTicks > 0) ai.turnConfirmTicks--;
     if (ai.coverTicks > 0) ai.coverTicks--;
     if (ai.grenadeCooldown > 0) ai.grenadeCooldown--;
+    if ((ai.telegraphAlertTicks ?? 0) > 0) ai.telegraphAlertTicks!--;
     if (ai.aimBurstBloom > 0) {
       ai.aimBurstBloom = Math.max(0, ai.aimBurstBloom - 0.008);
     }
@@ -201,11 +230,33 @@ export const BotAI = {
       }
     }
 
+    // 0. Conciencia de peligros ambientales (barril dañado < 50% HP o prensa hidráulica descendiendo)
+    const hazardThreat = evaluateHazardThreat(bot, options?.hazards, options?.activeHazards);
+    ai.hazardThreatActive = hazardThreat.isThreatened;
+    ai.hazardAvoidDirX = hazardThreat.avoidDirX;
+    if (hazardThreat.isThreatened) {
+      ai.barrelTarget = null;
+      ai.squadFlankBias = null;
+      ai.pendingState = null;
+      ai.pendingTimer = 0;
+      if (hazardThreat.shouldDodge && ai.dodgeCooldown <= 0) {
+        ai.dodgeCooldown = 34;
+        ai.dodgeDirX =
+          hazardThreat.avoidDirX !== 0 ? hazardThreat.avoidDirX : bot.facingRight ? -1 : 1;
+        ai.currentState = BotAIState.Dodge;
+        return BotAIState.Dodge;
+      }
+      ai.currentState = BotAIState.Flee;
+      return BotAIState.Flee;
+    }
+
     if (!target || !target.isAlive) {
       ai.currentState = BotAIState.Idle;
       ai.hasLineOfSight = false;
       ai.inEngageZone = false;
       ai.cqcStallTicks = 0;
+      ai.barrelTarget = null;
+      ai.squadFlankBias = null;
       return BotAIState.Idle;
     }
 
@@ -256,6 +307,18 @@ export const BotAI = {
       isCqcFirearm(bot.equippedWeapon) &&
       wpnRange.minSafeDist <= 25;
 
+    // Oportunidad táctica de barril explosivo cerca del objetivo (<= 78px con LOS libre)
+    const barrelSources = options?.activeHazards?.barrels ?? options?.hazards;
+    const barrelOpportunity =
+      hasUsableFirearm && barrelSources && barrelSources.length > 0
+        ? findExplosiveBarrelOpportunity(bot, target, barrelSources, platforms ?? [])
+        : null;
+    ai.barrelTarget = barrelOpportunity;
+
+    // Flanqueo y anti-apilamiento en Horda / Campaña 2P
+    const squadFlank = computeSquadFlankBias(bot, options?.allyBots, target);
+    ai.squadFlankBias = squadFlank;
+
     // Contador anti-estancamiento frente a frente (< 72 px al mismo nivel)
     if (dist < 72 && absDy < 48) {
       const isActivelyResolvingCqc =
@@ -298,6 +361,22 @@ export const BotAI = {
       }
       ai.currentState = BotAIState.Attack;
       return BotAIState.Attack;
+    }
+
+    // 1C. Flanqueo anti-apilamiento en CQC: bot secundario rueda cruzando al rival para hacer pinza
+    if (
+      squadFlank.isSecondary &&
+      squadFlank.shouldCrossTarget &&
+      inCqcRange &&
+      ai.dodgeCooldown <= 0 &&
+      bot.onGround
+    ) {
+      ai.dodgeDirX = squadFlank.flankDirX !== 0 ? squadFlank.flankDirX : dx >= 0 ? 1 : -1;
+      ai.dodgeCooldown = 50;
+      ai.currentState = BotAIState.Dodge;
+      ai.pendingState = null;
+      ai.pendingTimer = 0;
+      return BotAIState.Dodge;
     }
 
     // 2. Compromiso real en corta distancia (CQC < 85 px y mismo nivel):
@@ -360,13 +439,15 @@ export const BotAI = {
         desiredState = BotAIState.Pickup;
       }
     }
-    // 6. Combate a distancia (Strafe): SOLO si ya entró en rango cercano-medio y tiene LOS
+    // 6. Combate a distancia (Strafe): en rango cercano-medio con LOS, o apuntando a barril explosivo junto al enemigo
     else if (
       hasUsableFirearm &&
-      ai.inEngageZone &&
-      dist <= effectiveEngageDist &&
-      ai.hasLineOfSight &&
-      dist <= wpnRange.maxFireDist + 20
+      ((ai.inEngageZone &&
+        dist <= effectiveEngageDist &&
+        ai.hasLineOfSight &&
+        dist <= wpnRange.maxFireDist + 20) ||
+        (barrelOpportunity !== null &&
+          barrelOpportunity.botDist <= Math.min(ai.engageDist + 45, wpnRange.maxFireDist)))
     ) {
       desiredState = BotAIState.Strafe;
     }
@@ -486,8 +567,15 @@ export const BotAI = {
     const targetYDiff = target ? target.y - bot.y : 0;
 
     // Puntería con inercia angular humana + dispersión y bloom de retroceso (adiós aimbot)
-    const idealAim = target
-      ? computeBotAim(bot, target, 0, ai.leadFactor, bot.equippedWeapon, false)
+    // Si hay oportunidad de barril explosivo en Strafe/Cover, apuntar directo al barril
+    const useBarrelAim =
+      Boolean(ai.barrelTarget) &&
+      (aiState === BotAIState.Strafe || aiState === BotAIState.Cover);
+    const effectiveAimTarget = useBarrelAim && ai.barrelTarget
+      ? { x: ai.barrelTarget.x, y: ai.barrelTarget.y + 4, velocityX: 0, velocityY: 0 }
+      : target;
+    const idealAim = effectiveAimTarget
+      ? computeBotAim(bot, effectiveAimTarget, 0, useBarrelAim ? 0 : ai.leadFactor, bot.equippedWeapon, false)
       : {
           aimFacingRight: bot.facingRight,
           aimAngle: 0,
@@ -534,17 +622,47 @@ export const BotAI = {
         if (ai.currentComboPause > 0 && target) {
           moveX = target.x > bot.x ? -0.65 : 0.65;
         } else if (target) {
-          const stepNav =
-            platforms && platforms.length > 0 && targetClearlyAbove
-              ? findPlatformStepToward(bot.x, bot.y, target.x, target.y, platforms)
-              : {
-                  moveTargetX: target.x,
-                  shouldJump:
-                    !platforms && targetClearlyAbove && !forbidCloseSameLevelJump && absDx < 140,
-                };
+          const flank = ai.squadFlankBias;
+          let goalX = target.x;
+          let flankJumpStep: { moveTargetX: number; shouldJump: boolean } | null = null;
+
+          if (flank?.isSecondary) {
+            goalX = flank.preferredTargetX;
+            if (
+              flank.preferPlatformJump &&
+              platforms &&
+              platforms.length > 0 &&
+              bot.onGround &&
+              ai.jumpCooldown <= 0
+            ) {
+              const flankOffset = Math.sign(flank.preferredTargetX - bot.x) * Math.min(60, Math.abs(flank.preferredTargetX - bot.x));
+              const platCandidate = findPlatformStepToward(
+                bot.x,
+                bot.y,
+                bot.x + flankOffset,
+                bot.y - 110,
+                platforms
+              );
+              if (platCandidate.shouldJump) {
+                flankJumpStep = platCandidate;
+              }
+            }
+          }
+
+          const stepNav = flankJumpStep
+            ? flankJumpStep
+            : platforms && platforms.length > 0 && targetClearlyAbove
+            ? findPlatformStepToward(bot.x, bot.y, goalX, target.y, platforms)
+            : {
+                moveTargetX: goalX,
+                shouldJump:
+                  !platforms && targetClearlyAbove && !forbidCloseSameLevelJump && absDx < 140,
+              };
 
           const navDx = stepNav.moveTargetX - bot.x;
-          if (ai.movementPattern === 'circle' && absDx < 160 && absDx >= 85 && !stepNav.shouldJump) {
+          if (flank?.isSecondary && !flankJumpStep && !targetClearlyAbove) {
+            moveX = flank.flankDirX !== 0 ? flank.flankDirX * 0.92 : navDx >= 0 ? 1 : -1;
+          } else if (ai.movementPattern === 'circle' && absDx < 160 && absDx >= 85 && !stepNav.shouldJump) {
             moveX = ai.strafeDirX * 0.82;
           } else if (Math.abs(navDx) > 8) {
             moveX = navDx > 0 ? 1 : -1;
@@ -556,7 +674,7 @@ export const BotAI = {
           if (
             bot.onGround &&
             ai.jumpCooldown <= 0 &&
-            !forbidCloseSameLevelJump &&
+            (Boolean(flankJumpStep) || !forbidCloseSameLevelJump) &&
             stepNav.shouldJump
           ) {
             jump = true;
@@ -652,14 +770,16 @@ export const BotAI = {
 
         // Control estricto de disparo: solo dispara en rango cercano-medio, con LOS, encare listo y ráfaga controlada
         const effectiveEngageDist = Math.min(ai.engageDist, wpnRange.maxFireDist + 20);
+        const shotDist = useBarrelAim && ai.barrelTarget ? ai.barrelTarget.botDist : targetDist;
+        const shotHasLos = useBarrelAim ? true : ai.hasLineOfSight;
         const inSafeRange =
-          targetDist >= wpnRange.minSafeDist &&
-          targetDist <= wpnRange.maxFireDist &&
-          targetDist <= effectiveEngageDist;
+          shotDist >= wpnRange.minSafeDist &&
+          shotDist <= wpnRange.maxFireDist &&
+          shotDist <= (useBarrelAim ? Math.min(ai.engageDist + 45, wpnRange.maxFireDist) : effectiveEngageDist);
         const canFireBurst =
           hasUsableFirearm &&
           bot.attackCooldown <= 0 &&
-          ai.hasLineOfSight &&
+          shotHasLos &&
           inSafeRange &&
           ai.burstCooldownTicks <= 0 &&
           ai.aimSettleTicks <= 0 &&
@@ -712,10 +832,13 @@ export const BotAI = {
         break;
 
       case BotAIState.Flee:
-        if (target) {
+        if (ai.hazardThreatActive && ai.hazardAvoidDirX) {
+          moveX = ai.hazardAvoidDirX;
+        } else if (target) {
           moveX = target.x > bot.x ? -1 : 1;
         }
         if (
+          !ai.hazardThreatActive &&
           bot.onGround &&
           ai.jumpCooldown <= 0 &&
           !forbidCloseSameLevelJump &&

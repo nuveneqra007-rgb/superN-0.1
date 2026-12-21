@@ -836,3 +836,380 @@ export function isProjectileThreatening(
 
   return perpDist < 42;
 }
+
+// =============================================================
+// FASE 3: Conciencia de Peligros, Oportunidades de Barril y Flanqueo
+// =============================================================
+
+export interface HazardStaticLike {
+  id?: string;
+  type: 'destructible_crate' | 'conveyor_belt' | 'explosive_barrel' | 'hydraulic_press';
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  health?: number;
+  maxHealth?: number;
+  explosionRadius?: number;
+  maxDropY?: number;
+}
+
+export interface ActiveExplosiveBarrelLike {
+  id?: string;
+  type?: 'explosive_barrel';
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  health: number;
+  maxHealth: number;
+  explosionRadius?: number;
+}
+
+export interface ActiveHydraulicPressLike {
+  id?: string;
+  type?: 'hydraulic_press';
+  x: number;
+  baseY: number;
+  currentY: number;
+  w: number;
+  h: number;
+  tick: number;
+  cycle: number;
+  maxDrop: number;
+  hasSlammedThisCycle?: boolean;
+}
+
+export interface ActiveWorldHazardsInput {
+  barrels?: ActiveExplosiveBarrelLike[];
+  presses?: ActiveHydraulicPressLike[];
+}
+
+export interface HazardThreatResult {
+  isThreatened: boolean;
+  avoidDirX: -1 | 1 | 0;
+  shouldDodge: boolean;
+  reason: 'none' | 'explosive_barrel' | 'hydraulic_press';
+}
+
+const ARENA_LEFT_SAFE_MARGIN = 72;
+const ARENA_RIGHT_SAFE_MARGIN = 888;
+
+function resolveSafeAvoidDirX(botX: number, threatCenterX: number, facingRight: boolean): -1 | 1 {
+  const dx = botX - threatCenterX;
+  let dir: -1 | 1;
+  if (Math.abs(dx) >= 2) {
+    dir = dx >= 0 ? 1 : -1;
+  } else {
+    dir = facingRight ? -1 : 1;
+  }
+  // Evitar acorralar al bot contra el muro lateral si hay margen del otro lado
+  if (dir === -1 && botX <= ARENA_LEFT_SAFE_MARGIN && threatCenterX > ARENA_LEFT_SAFE_MARGIN) {
+    return 1;
+  }
+  if (dir === 1 && botX >= ARENA_RIGHT_SAFE_MARGIN && threatCenterX < ARENA_RIGHT_SAFE_MARGIN) {
+    return -1;
+  }
+  return dir;
+}
+
+/**
+ * Evalúa si el bot corre peligro inminente por un barril explosivo dañado (< 50% HP)
+ * o por una prensa hidráulica en fase de descenso.
+ */
+export function evaluateHazardThreat(
+  bot: Pick<PlayerState, 'x' | 'y' | 'facingRight'>,
+  hazards?: ReadonlyArray<HazardStaticLike> | null,
+  activeHazards?: ActiveWorldHazardsInput | null
+): HazardThreatResult {
+  const cfgById = new Map<string, HazardStaticLike>();
+  if (hazards) {
+    for (let i = 0; i < hazards.length; i++) {
+      const h = hazards[i];
+      if (h.id) cfgById.set(h.id, h);
+    }
+  }
+
+  // 1. Prensa hidráulica en fase de descenso (prioridad máxima: aplastamiento vertical)
+  const presses = activeHazards?.presses ?? [];
+  for (let i = 0; i < presses.length; i++) {
+    const press = presses[i];
+    const isDescending =
+      !press.hasSlammedThisCycle &&
+      ((press.tick >= 105 && press.tick <= 125) ||
+        (press.currentY > press.baseY + 1 && press.tick <= 128));
+    if (!isDescending) continue;
+
+    const pressCenterX = press.x + press.w / 2;
+    const horizDanger = press.w / 2 + 22;
+    const underPressX = Math.abs(bot.x - pressCenterX) <= horizDanger;
+    const underPressY =
+      bot.y >= press.baseY - 12 && bot.y <= press.baseY + press.maxDrop + press.h + 45;
+
+    if (underPressX && underPressY) {
+      return {
+        isThreatened: true,
+        avoidDirX: resolveSafeAvoidDirX(bot.x, pressCenterX, bot.facingRight),
+        shouldDodge: true,
+        reason: 'hydraulic_press',
+      };
+    }
+  }
+
+  // 2. Barril explosivo dañado (< 50% HP) dentro del radio de explosión
+  const liveBarrels: ReadonlyArray<ActiveExplosiveBarrelLike> =
+    activeHazards?.barrels ??
+    (hazards
+      ? hazards
+          .filter(
+            (h): h is HazardStaticLike & { health: number; maxHealth: number } =>
+              h.type === 'explosive_barrel' &&
+              typeof h.health === 'number' &&
+              typeof h.maxHealth === 'number'
+          )
+          .map((h) => ({
+            id: h.id,
+            x: h.x,
+            y: h.y,
+            w: h.w,
+            h: h.h,
+            health: h.health,
+            maxHealth: h.maxHealth,
+            explosionRadius: h.explosionRadius,
+          }))
+      : []);
+
+  let closestBarrelThreat: { dist: number; centerX: number; dangerRadius: number } | null = null;
+
+  for (let i = 0; i < liveBarrels.length; i++) {
+    const barrel = liveBarrels[i];
+    if (barrel.health <= 0 || barrel.maxHealth <= 0) continue;
+    if (barrel.health >= barrel.maxHealth * 0.5) continue;
+
+    const cfg = barrel.id ? cfgById.get(barrel.id) : undefined;
+    const baseRadius = barrel.explosionRadius ?? cfg?.explosionRadius ?? 90;
+    const dangerRadius = baseRadius + 16;
+
+    const bx = barrel.x + barrel.w / 2;
+    const by = barrel.y + barrel.h / 2;
+    const dist = Math.hypot(bot.x - bx, bot.y - by);
+
+    if (dist <= dangerRadius) {
+      if (!closestBarrelThreat || dist < closestBarrelThreat.dist) {
+        closestBarrelThreat = { dist, centerX: bx, dangerRadius };
+      }
+    }
+  }
+
+  if (closestBarrelThreat) {
+    return {
+      isThreatened: true,
+      avoidDirX: resolveSafeAvoidDirX(bot.x, closestBarrelThreat.centerX, bot.facingRight),
+      shouldDodge: closestBarrelThreat.dist <= closestBarrelThreat.dangerRadius * 0.92,
+      reason: 'explosive_barrel',
+    };
+  }
+
+  return {
+    isThreatened: false,
+    avoidDirX: 0,
+    shouldDodge: false,
+    reason: 'none',
+  };
+}
+
+export const TACTICAL_BARREL_SHOOTER_FACTIONS: ReadonlySet<BotFaction> = new Set([
+  BotFaction.Soldier,
+  BotFaction.Agent,
+  BotFaction.Sniper,
+  BotFaction.Cowboy,
+  BotFaction.Gangster,
+  BotFaction.Boss_Tank,
+]);
+
+export interface ExplosiveBarrelOpportunity {
+  barrelId?: string;
+  x: number;
+  y: number;
+  enemyDist: number;
+  botDist: number;
+}
+
+/**
+ * Busca una oportunidad táctica para disparar a un barril explosivo cuando
+ * el objetivo enemigo está a <= 78px del barril, existe LOS libre hacia el barril
+ * y el bot es un arquetipo táctico con arma de fuego a distancia segura.
+ */
+export function findExplosiveBarrelOpportunity(
+  bot: Pick<PlayerState, 'x' | 'y' | 'faction' | 'equippedWeapon' | 'ammo'>,
+  target: Pick<PlayerState, 'x' | 'y' | 'isAlive'> | null,
+  hazards: ReadonlyArray<ActiveExplosiveBarrelLike | HazardStaticLike> | null | undefined,
+  platforms: PhysicsRect[]
+): ExplosiveBarrelOpportunity | null {
+  if (!target || !target.isAlive || !hazards || hazards.length === 0) return null;
+  if (!bot.faction || !TACTICAL_BARREL_SHOOTER_FACTIONS.has(bot.faction)) return null;
+
+  const wpnData = WeaponDatabase[bot.equippedWeapon];
+  if (
+    bot.equippedWeapon === WeaponType.Fists ||
+    !wpnData ||
+    wpnData.category !== 'Firearm' ||
+    bot.ammo <= 0
+  ) {
+    return null;
+  }
+
+  const wpnRange = getWeaponEffectiveRange(bot.equippedWeapon);
+  if (wpnRange.isFlame) return null;
+
+  let best: ExplosiveBarrelOpportunity | null = null;
+
+  for (let i = 0; i < hazards.length; i++) {
+    const h = hazards[i];
+    if ('type' in h && h.type !== undefined && h.type !== 'explosive_barrel') continue;
+    const hp = h.health ?? 30;
+    if (hp <= 0) continue;
+
+    const bx = h.x + h.w / 2;
+    const by = h.y + h.h / 2;
+
+    const enemyDist = Math.hypot(target.x - bx, target.y - by);
+    if (enemyDist > 78) continue;
+
+    const blastRadius = h.explosionRadius ?? 90;
+    const botDist = Math.hypot(bot.x - bx, bot.y - by);
+    const minBotSafeDist = Math.max(blastRadius + 14, wpnRange.minSafeDist);
+    if (botDist < minBotSafeDist || botDist > wpnRange.maxFireDist) continue;
+
+    if (!hasLineOfSight(bot.x, bot.y - 6, bx, by, platforms)) continue;
+
+    if (!best || enemyDist < best.enemyDist) {
+      best = {
+        barrelId: h.id,
+        x: bx,
+        y: by,
+        enemyDist,
+        botDist,
+      };
+    }
+  }
+
+  return best;
+}
+
+export interface SquadFlankBias {
+  isCrowded: boolean;
+  isSecondary: boolean;
+  flankDirX: -1 | 1 | 0;
+  preferPlatformJump: boolean;
+  shouldCrossTarget: boolean;
+  preferredTargetX: number;
+}
+
+/**
+ * Evita apilamiento en Horda / Campaña 2P: cuando 2 o más bots aliados están a < 44px en X
+ * al mismo nivel persiguiendo al mismo objetivo, el bot secundario aplica un sesgo táctico
+ * de flanqueo (cruzar al lado opuesto o saltar a plataforma si flankJumpTendency >= 0.4).
+ */
+export function computeSquadFlankBias(
+  bot: Pick<PlayerState, 'id' | 'x' | 'y' | 'faction' | 'isAlive'>,
+  allyBots: ReadonlyArray<Pick<PlayerState, 'id' | 'x' | 'y' | 'isAlive'>> | null | undefined,
+  target: Pick<PlayerState, 'id' | 'x' | 'y'> | null
+): SquadFlankBias {
+  if (!target || !allyBots || allyBots.length === 0) {
+    return {
+      isCrowded: false,
+      isSecondary: false,
+      flankDirX: 0,
+      preferPlatformJump: false,
+      shouldCrossTarget: false,
+      preferredTargetX: target ? target.x : bot.x,
+    };
+  }
+
+  const nearbyAllies: Array<Pick<PlayerState, 'id' | 'x' | 'y' | 'isAlive'>> = [];
+  for (let i = 0; i < allyBots.length; i++) {
+    const ally = allyBots[i];
+    if (!ally.isAlive || ally.id === bot.id) continue;
+    if (Math.abs(ally.x - bot.x) < 44 && Math.abs(ally.y - bot.y) < 48) {
+      nearbyAllies.push(ally);
+    }
+  }
+
+  if (nearbyAllies.length === 0) {
+    return {
+      isCrowded: false,
+      isSecondary: false,
+      flankDirX: 0,
+      preferPlatformJump: false,
+      shouldCrossTarget: false,
+      preferredTargetX: target.x,
+    };
+  }
+
+  const botDistToTarget = Math.abs(bot.x - target.x);
+  let isSecondary = false;
+  let avgAllyX = 0;
+  for (let i = 0; i < nearbyAllies.length; i++) {
+    const ally = nearbyAllies[i];
+    avgAllyX += ally.x;
+    const allyDistToTarget = Math.abs(ally.x - target.x);
+    if (
+      allyDistToTarget < botDistToTarget - 4 ||
+      (Math.abs(allyDistToTarget - botDistToTarget) <= 4 && ally.id < bot.id)
+    ) {
+      isSecondary = true;
+    }
+  }
+  avgAllyX /= nearbyAllies.length;
+
+  if (!isSecondary) {
+    return {
+      isCrowded: true,
+      isSecondary: false,
+      flankDirX: 0,
+      preferPlatformJump: false,
+      shouldCrossTarget: false,
+      preferredTargetX: target.x,
+    };
+  }
+
+  const profile = getBotTacticalProfile(bot.faction);
+  const preferPlatformJump = profile.flankJumpTendency >= 0.4;
+
+  // Lado opuesto del objetivo para crear pinza sin amontonarse
+  let crossDir: -1 | 1 = target.x >= bot.x ? 1 : -1;
+  if (crossDir === 1 && target.x > 855) crossDir = -1;
+  else if (crossDir === -1 && target.x < 105) crossDir = 1;
+
+  const shouldCrossTarget = botDistToTarget <= 135;
+  const preferredTargetX = Math.max(52, Math.min(908, target.x + crossDir * 76));
+
+  // En media/larga distancia, abrir carril alejándose del bloque aliado; en corta, cruzar al lado opuesto
+  const flankDirX: -1 | 1 = shouldCrossTarget
+    ? crossDir
+    : bot.x <= avgAllyX
+    ? -1
+    : 1;
+
+  return {
+    isCrowded: true,
+    isSecondary: true,
+    flankDirX,
+    preferPlatformJump,
+    shouldCrossTarget,
+    preferredTargetX,
+  };
+}
+
+/**
+ * Armas de precisión / pesadas que telegrafían línea de mira 1px durante ventana de adquisición.
+ */
+export function isTelegraphedSightlineWeapon(weaponType: WeaponType): boolean {
+  return (
+    weaponType === WeaponType.Sniper ||
+    weaponType === WeaponType.Bazooka ||
+    weaponType === WeaponType.Lazer
+  );
+}
+

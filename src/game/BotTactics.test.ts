@@ -6,10 +6,14 @@ import {
   BOT_TACTICAL_PROFILES,
   computeBotAim,
   computeBotCombatTuning,
+  computeSquadFlankBias,
+  evaluateHazardThreat,
+  findExplosiveBarrelOpportunity,
   findPlatformStepToward,
   getWeaponEffectiveRange,
   hasLineOfSight,
   isProjectileThreatening,
+  isTelegraphedSightlineWeapon,
   stepSmoothedAimAngle,
 } from './BotTactics';
 import { createPlayerState } from './PlayerState';
@@ -246,4 +250,166 @@ test('compromiso CQC: tirador/sniper rueda para reposicionarse y nunca dispara d
   assert.equal(inp.jump, false, 'No debe saltar en CQC');
   assert.equal(inp.aimFacingRight, false, 'Nunca debe orientar el arma de espalda al enemigo');
 });
+
+test('evaluateHazardThreat evade barril dañado (< 50% HP) y prensa hidráulica descendiendo, e ignora hazards seguros', () => {
+  const bot = createPlayerState(2, 'Soldado', true, 440, 470, BotFaction.Soldier);
+  bot.onGround = true;
+
+  // Caso 1: Barril sano (25/30 HP >= 50%) -> seguro
+  const safeBarrel = { id: 'b1', x: 468, y: 469, w: 24, h: 32, health: 25, maxHealth: 30, explosionRadius: 90 };
+  const safeRes = evaluateHazardThreat(bot, [], { barrels: [safeBarrel], presses: [] });
+  assert.equal(safeRes.isThreatened, false);
+  assert.equal(safeRes.avoidDirX, 0);
+  assert.equal(safeRes.shouldDodge, false);
+
+  // Caso 2: Barril dañado (10/30 HP < 50%) cerca del bot (bot a la izquierda del barril) -> evade hacia la izquierda (-1)
+  const damagedBarrel = { ...safeBarrel, health: 10 };
+  const barrelRes = evaluateHazardThreat(bot, [], { barrels: [damagedBarrel], presses: [] });
+  assert.equal(barrelRes.isThreatened, true);
+  assert.equal(barrelRes.reason, 'explosive_barrel');
+  assert.equal(barrelRes.avoidDirX, -1);
+  assert.equal(barrelRes.shouldDodge, true);
+
+  // Caso 3: Prensa hidráulica en reposo (tick 40) -> segura
+  const idlePress = {
+    id: 'p1',
+    x: 420,
+    baseY: 340,
+    currentY: 340,
+    w: 60,
+    h: 24,
+    tick: 40,
+    cycle: 180,
+    maxDrop: 100,
+    hasSlammedThisCycle: false,
+  };
+  const idlePressRes = evaluateHazardThreat(bot, [], { barrels: [], presses: [idlePress] });
+  assert.equal(idlePressRes.isThreatened, false);
+
+  // Caso 4: Prensa hidráulica descendiendo sobre el bot (tick 116) -> evade con dodge
+  const fallingPress = { ...idlePress, tick: 116, currentY: 380 };
+  const botRightOfPressCenter = createPlayerState(2, 'Soldado', true, 462, 460, BotFaction.Soldier);
+  const pressRes = evaluateHazardThreat(botRightOfPressCenter, [], { barrels: [], presses: [fallingPress] });
+  assert.equal(pressRes.isThreatened, true);
+  assert.equal(pressRes.reason, 'hydraulic_press');
+  assert.equal(pressRes.avoidDirX, 1);
+  assert.equal(pressRes.shouldDodge, true);
+
+  // Integración en BotAI.evaluate: prioriza Dodge alejándose del barril dañado
+  const target = createPlayerState(1, 'P1', false, 700, 470, BotFaction.Ninja);
+  const ai = createBotFSMData(BotAIType.Soldier, 'normal', BotFaction.Soldier);
+  const state = BotAI.evaluate(bot, ai, target, false, 9999, {
+    platforms: [{ x: 0, y: 501, w: 960, h: 40, isOneWay: false }],
+    activeHazards: { barrels: [damagedBarrel], presses: [] },
+  });
+  const inp = BotAI.computeInput(bot, ai, target, state, null);
+  assert.equal(state, BotAIState.Dodge);
+  assert.equal(inp.moveX, -1);
+  assert.equal(inp.crouch, true);
+});
+
+test('findExplosiveBarrelOpportunity detecta barril junto al objetivo (<= 78px) con LOS libre para bots tácticos', () => {
+  const openPlatforms = [{ x: 0, y: 501, w: 960, h: 40, isOneWay: false }];
+  const blockedPlatforms = [
+    { x: 0, y: 501, w: 960, h: 40, isOneWay: false },
+    { x: 340, y: 380, w: 28, h: 121, isOneWay: false },
+  ];
+
+  const soldier = createPlayerState(2, 'Soldado', true, 180, 470, BotFaction.Soldier);
+  soldier.equippedWeapon = WeaponType.Assault;
+  soldier.ammo = 20;
+
+  const targetNearBarrel = createPlayerState(1, 'P1', false, 530, 475, BotFaction.Ninja);
+  const barrel = { id: 'classic_barrel_center', x: 468, y: 469, w: 24, h: 32, health: 30, maxHealth: 30, explosionRadius: 90 };
+
+  // Con LOS libre y objetivo a ~50px del centro del barril (480, 485) -> detecta oportunidad
+  const opp = findExplosiveBarrelOpportunity(soldier, targetNearBarrel, [barrel], openPlatforms);
+  assert.ok(opp, 'Soldado con LOS libre debe detectar oportunidad de barril');
+  assert.equal(opp.barrelId, 'classic_barrel_center');
+  assert.ok(opp.enemyDist <= 78);
+
+  // Con muro sólido bloqueando LOS -> null
+  const blockedOpp = findExplosiveBarrelOpportunity(soldier, targetNearBarrel, [barrel], blockedPlatforms);
+  assert.equal(blockedOpp, null, 'No debe apuntar al barril si un muro bloquea la línea de visión');
+
+  // Enemigo lejos del barril (> 78px) -> null
+  const targetFarFromBarrel = createPlayerState(1, 'P1', false, 640, 475, BotFaction.Ninja);
+  assert.equal(findExplosiveBarrelOpportunity(soldier, targetFarFromBarrel, [barrel], openPlatforms), null);
+
+  // Arquetipo no táctico (Zombie / Thug) -> null
+  const thug = createPlayerState(3, 'Matón', true, 180, 470, BotFaction.Thug);
+  thug.equippedWeapon = WeaponType.Pistol;
+  thug.ammo = 10;
+  assert.equal(findExplosiveBarrelOpportunity(thug, targetNearBarrel, [barrel], openPlatforms), null);
+
+  // Integración en BotAI: asigna ai.barrelTarget y apunta hacia el barril en Strafe
+  const ai = createBotFSMData(BotAIType.Soldier, 'hard', BotFaction.Soldier);
+  ai.currentState = BotAIState.Strafe;
+  ai.aimSettleTicks = 0;
+  ai.turnConfirmTicks = 0;
+  BotAI.evaluate(soldier, ai, targetNearBarrel, false, 9999, {
+    platforms: openPlatforms,
+    activeHazards: { barrels: [barrel], presses: [] },
+  });
+  assert.ok(ai.barrelTarget, 'BotFSM debe almacenar barrelTarget cuando detecta oportunidad');
+  const inp = BotAI.computeInput(soldier, ai, targetNearBarrel, BotAIState.Strafe, null, openPlatforms);
+  assert.equal(inp.aimFacingRight, true);
+});
+
+test('computeSquadFlankBias evita apilamiento cuando hay bots aliados pegados (< 44px) al mismo objetivo', () => {
+  const target = createPlayerState(1, 'P1', false, 600, 460, BotFaction.Ninja);
+  const leadBot = createPlayerState(2, 'Soldado 1', true, 490, 460, BotFaction.Soldier);
+  const secondaryAgile = createPlayerState(3, 'Asesino', true, 465, 460, BotFaction.Assassin);
+  const secondaryHeavy = createPlayerState(4, 'Tanque', true, 465, 460, BotFaction.Boss_Tank);
+  const farAlly = createPlayerState(5, 'Agente', true, 220, 460, BotFaction.Agent);
+
+  // Bot líder (más cercano al objetivo) mantiene presión directa sin ceder paso
+  const leadBias = computeSquadFlankBias(leadBot, [secondaryAgile], target);
+  assert.equal(leadBias.isCrowded, true);
+  assert.equal(leadBias.isSecondary, false);
+  assert.equal(leadBias.flankDirX, 0);
+
+  // Bot secundario ágil (Assassin, flankJumpTendency 0.88 >= 0.4) aplica flanqueo y prefiere salto a plataforma
+  const agileBias = computeSquadFlankBias(secondaryAgile, [leadBot], target);
+  assert.equal(agileBias.isCrowded, true);
+  assert.equal(agileBias.isSecondary, true);
+  assert.notEqual(agileBias.flankDirX, 0);
+  assert.equal(agileBias.preferPlatformJump, true);
+  assert.ok(agileBias.preferredTargetX > target.x, 'Debe apuntar a cruzar al lado opuesto del objetivo');
+
+  // Bot secundario pesado (Boss_Tank, flankJumpTendency 0.25 < 0.4) flanquea sin saltar a plataformas
+  const heavyBias = computeSquadFlankBias(secondaryHeavy, [leadBot], target);
+  assert.equal(heavyBias.isSecondary, true);
+  assert.equal(heavyBias.preferPlatformJump, false);
+
+  // Si el aliado está lejos (>= 44px en X) no hay apilamiento
+  const uncrowded = computeSquadFlankBias(secondaryAgile, [farAlly], target);
+  assert.equal(uncrowded.isCrowded, false);
+  assert.equal(uncrowded.isSecondary, false);
+
+  // Integración en BotAI: bot secundario ágil en Chase salta a una plataforma superior alcanzable para flanquear
+  const platformsWithStep = [
+    { x: 0, y: 501, w: 960, h: 40, isOneWay: false },
+    { x: 410, y: 370, w: 200, h: 14, isOneWay: true },
+  ];
+  secondaryAgile.onGround = true;
+  const ai = createBotFSMData(BotAIType.Ninja, 'hard', BotFaction.Assassin);
+  ai.currentState = BotAIState.Chase;
+  ai.jumpCooldown = 0;
+  BotAI.evaluate(secondaryAgile, ai, target, false, 9999, {
+    platforms: platformsWithStep,
+    allyBots: [leadBot],
+  });
+  const inp = BotAI.computeInput(secondaryAgile, ai, target, BotAIState.Chase, null, platformsWithStep);
+  assert.equal(inp.jump, true, 'El bot secundario ágil debe saltar a la plataforma para flanquear en lugar de apilarse');
+});
+
+test('isTelegraphedSightlineWeapon identifica Sniper, Bazooka y Lazer para línea guía táctica', () => {
+  assert.equal(isTelegraphedSightlineWeapon(WeaponType.Sniper), true);
+  assert.equal(isTelegraphedSightlineWeapon(WeaponType.Bazooka), true);
+  assert.equal(isTelegraphedSightlineWeapon(WeaponType.Lazer), true);
+  assert.equal(isTelegraphedSightlineWeapon(WeaponType.Pistol), false);
+  assert.equal(isTelegraphedSightlineWeapon(WeaponType.Uzi), false);
+});
+
 

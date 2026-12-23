@@ -1,0 +1,1393 @@
+// =============================================================
+// playerRigbyRenderer.ts — Renderizador Rigby2D con Malla Deformable
+// + Brazos IK en tiempo real (2-Bone IK) para las 53 armas
+// + Taijutsu 3-hit + renderAimPointer para los 3 protagonistas
+// canónicos (Ninja, Gymrat, Santaclo).
+//
+// GARANTÍA DE AISLAMIENTO:
+//   - Exclusivo para los 3 protagonistas ('ninja' | 'gymrat' | 'santaclo').
+//   - Jamás procesa ni altera a los 15 bots (botRigbyRenderer.ts).
+// =============================================================
+
+import playerRigbyMetaRaw from '../../data/playerRigbyMeta.json';
+import { clampAimAngle, computeBowChargeMetrics, solveTwoBoneArmIK } from '../WeaponKinematics';
+import { getWeaponGripConfig, WeaponGripConfig } from '../WeaponGripData';
+import { WeaponDatabase, WeaponType } from '../WeaponData';
+import { renderAimPointer } from '../WeaponRenderer';
+import { PlayerFSMState, PlayerState } from '../PlayerState';
+import { PLAYER_CONFIG } from '../PlayerController';
+import { GameConstants } from '../GameConstants';
+
+export type PlayerRigbySlug = 'ninja' | 'gymrat' | 'santaclo';
+
+export type PlayerRigbyAnimName =
+  | 'idle'
+  | 'walk'
+  | 'run'
+  | 'jump'
+  | 'roll'
+  | 'unarmed'
+  | 'unarmed_2'
+  | 'unarmed_3'
+  | 'melee1h'
+  | 'melee2h'
+  | 'heavy_hold'
+  | 'shoot1h'
+  | 'shoot2h'
+  | 'throw'
+  | 'grab';
+
+export type PlayerRigbyEventKind = 'impact' | 'fire' | 'release' | null;
+
+export interface PlayerRigbyFrameMeta {
+  t: number;
+  rect: [number, number, number, number];
+  hand: [number, number];
+  offHand: [number, number];
+  shoulderR?: [number, number];
+  shoulderL?: [number, number];
+  hip?: [number, number];
+  baseTorsoDeg?: number;
+  baseHeadDeg?: number;
+  angleDeg: number;
+  event: PlayerRigbyEventKind;
+  showWeapon: boolean;
+}
+
+export interface PlayerRigbyEntry {
+  sheetUrl: string;
+  portraitUrl: string;
+  handColor: string;
+  scale: number;
+  armlessSheetUrl?: string;
+  legsSheetUrl?: string;
+  torsoUrl?: string;
+  headUrl?: string;
+  torsoBox?: [number, number, number, number];
+  headBox?: [number, number, number, number];
+  headLocal?: [number, number];
+  shoulderRLocal?: [number, number];
+  shoulderLLocal?: [number, number];
+  upperArmRUrl?: string;
+  upperArmLUrl?: string;
+  forearmRUrl?: string;
+  forearmLUrl?: string;
+  upperArmLen?: number;
+  forearmLen?: number;
+  uaPivot?: [number, number];
+  faPivot?: [number, number];
+}
+
+export interface PlayerRigbyMeta {
+  version: string;
+  frameWidth: number;
+  frameHeight: number;
+  origin: [number, number];
+  fps: number;
+  players: Record<PlayerRigbySlug, PlayerRigbyEntry>;
+  animations: Record<PlayerRigbyAnimName, PlayerRigbyFrameMeta[]>;
+  perPlayerAnimations?: Record<PlayerRigbySlug, Record<PlayerRigbyAnimName, PlayerRigbyFrameMeta[]>>;
+}
+
+export const PLAYER_RIGBY_META: PlayerRigbyMeta = playerRigbyMetaRaw as unknown as PlayerRigbyMeta;
+
+export const PLAYER_RIGBY_BASE_SCALE = 0.78;
+
+const imageUrlCache: Record<string, HTMLImageElement> = {};
+
+function loadCachedImage(url: string | undefined): HTMLImageElement | null {
+  if (!url || typeof Image === 'undefined') return null;
+  const cached = imageUrlCache[url];
+  if (cached) return cached;
+  const img = new Image();
+  img.src = url;
+  imageUrlCache[url] = img;
+  return img;
+}
+
+function isImgReady(img: HTMLImageElement | null): img is HTMLImageElement {
+  return Boolean(img && img.complete && img.naturalWidth > 0);
+}
+
+export function toPlayerRigbySlug(charId: string | null | undefined): PlayerRigbySlug | null {
+  if (charId === 'ninja' || charId === 'gymrat' || charId === 'santaclo') {
+    return charId;
+  }
+  return null;
+}
+
+export function getPlayerRigbySheetImage(slug: PlayerRigbySlug | null): HTMLImageElement | null {
+  if (!slug) return null;
+  return loadCachedImage(PLAYER_RIGBY_META.players[slug]?.sheetUrl);
+}
+
+export function preloadAllPlayerRigbySheets(): void {
+  (['ninja', 'gymrat', 'santaclo'] as PlayerRigbySlug[]).forEach((slug) => {
+    const e = PLAYER_RIGBY_META.players[slug];
+    if (!e) return;
+    loadCachedImage(e.sheetUrl);
+    loadCachedImage(e.armlessSheetUrl);
+    loadCachedImage(e.legsSheetUrl);
+    loadCachedImage(e.torsoUrl);
+    loadCachedImage(e.headUrl);
+    loadCachedImage(e.upperArmRUrl);
+    loadCachedImage(e.upperArmLUrl);
+    loadCachedImage(e.forearmRUrl);
+    loadCachedImage(e.forearmLUrl);
+  });
+}
+
+export function getPlayerRigbyFeetLocalY(fsm: PlayerFSMState): number {
+  const isLow =
+    fsm === PlayerFSMState.Crouch ||
+    fsm === PlayerFSMState.CrouchSlide ||
+    fsm === PlayerFSMState.Roll;
+  const halfH = (isLow ? GameConstants.HitboxCrouch.y : GameConstants.HitboxStand.y) / 2;
+  return halfH + 2;
+}
+
+export function isPlayerRigbyAimableWeapon(
+  equippedWeaponType: WeaponType | string | null | undefined
+): boolean {
+  if (
+    !equippedWeaponType ||
+    equippedWeaponType === WeaponType.Fists ||
+    equippedWeaponType === 'Fist' ||
+    equippedWeaponType === 'None'
+  ) {
+    return false;
+  }
+  const wpnData = WeaponDatabase[equippedWeaponType as WeaponType];
+  return Boolean(wpnData && wpnData.category === 'Firearm');
+}
+
+export function isUnarmedAnim(anim: PlayerRigbyAnimName): boolean {
+  return anim === 'unarmed' || anim === 'unarmed_2' || anim === 'unarmed_3';
+}
+
+export function resolvePlayerRigbyAttackAnim(
+  equippedWeaponType: WeaponType | string | null | undefined,
+  comboStep = 0
+): PlayerRigbyAnimName {
+  if (
+    !equippedWeaponType ||
+    equippedWeaponType === WeaponType.Fists ||
+    equippedWeaponType === 'Fist' ||
+    equippedWeaponType === 'None'
+  ) {
+    const step = Math.abs(comboStep) % 3;
+    if (step === 1) return 'unarmed_2';
+    if (step === 2) return 'unarmed_3';
+    return 'unarmed';
+  }
+
+  const wpnType = equippedWeaponType as WeaponType;
+  const grip = getWeaponGripConfig(wpnType);
+
+  if (
+    wpnType === WeaponType.Chainsaw ||
+    wpnType === WeaponType.Flamethrower ||
+    wpnType === WeaponType.M60 ||
+    (grip.chainsawVibration !== undefined && grip.chainsawVibration > 0) ||
+    (grip.waistMountY !== undefined && grip.waistMountY !== 0)
+  ) {
+    return 'heavy_hold';
+  }
+
+  switch (grip.carryPose) {
+    case 'one_hand_blade':
+    case 'one_hand_blunt':
+      return 'melee1h';
+    case 'two_hand_heavy':
+      return 'melee2h';
+    case 'pistol':
+      return 'shoot1h';
+    case 'rifle':
+      return 'shoot2h';
+    case 'throwable':
+      return 'throw';
+    default:
+      return 'unarmed';
+  }
+}
+
+export function getPlayerRigbyAnimFrames(
+  slug: PlayerRigbySlug,
+  anim: PlayerRigbyAnimName
+): PlayerRigbyFrameMeta[] {
+  const perPlayer = PLAYER_RIGBY_META.perPlayerAnimations?.[slug];
+  return perPlayer?.[anim] || PLAYER_RIGBY_META.animations[anim] || PLAYER_RIGBY_META.animations.idle;
+}
+
+export function resolvePlayerRigbyAnim(
+  p: PlayerState,
+  isRolling: boolean
+): PlayerRigbyAnimName {
+  if (isRolling || p.fsm === PlayerFSMState.Roll || (p.rollTicks ?? 0) > 0) {
+    return 'roll';
+  }
+  if (p.isGrappling) {
+    return 'grab';
+  }
+  if (p.isThrowing || p.fsm === PlayerFSMState.ThrowWeapon) {
+    return 'throw';
+  }
+  if (p.isPistolShooting) {
+    return 'shoot1h';
+  }
+  if (p.isRifleShooting) {
+    const atk = resolvePlayerRigbyAttackAnim(p.equippedWeapon);
+    return atk === 'heavy_hold' ? 'heavy_hold' : 'shoot2h';
+  }
+  if (p.isTwoHandAttacking) {
+    return 'melee2h';
+  }
+  if (p.isOneHandAttacking || p.isSwordAttacking) {
+    return 'melee1h';
+  }
+  if (p.isMeleeComboAttacking || p.fsm === PlayerFSMState.MeleeAttack) {
+    const activeComboStep = p.meleeComboStep ?? p.comboStep ?? 0;
+    return resolvePlayerRigbyAttackAnim(p.equippedWeapon, activeComboStep);
+  }
+
+  const speedX = Math.abs(p.velocityX);
+  const isMoving = p.onGround && (Boolean(p.isMovingHorizontally) || speedX > 12);
+
+  if (
+    Boolean(p.isAiming) &&
+    p.fsm !== PlayerFSMState.KnockedDown &&
+    p.fsm !== PlayerFSMState.GetUp &&
+    p.fsm !== PlayerFSMState.Dead &&
+    isPlayerRigbyAimableWeapon(p.equippedWeapon)
+  ) {
+    if (isMoving) {
+      if (
+        speedX >= PLAYER_CONFIG.RUN_THRESHOLD ||
+        p.fsm === PlayerFSMState.Run ||
+        p.fsm === PlayerFSMState.Sprint
+      ) {
+        return 'run';
+      }
+      return 'walk';
+    }
+    return resolvePlayerRigbyAttackAnim(p.equippedWeapon);
+  }
+  if (!p.onGround) {
+    return 'jump';
+  }
+  if (
+    speedX >= PLAYER_CONFIG.RUN_THRESHOLD ||
+    p.fsm === PlayerFSMState.Run ||
+    p.fsm === PlayerFSMState.Sprint
+  ) {
+    return 'run';
+  }
+  if (p.isMovingHorizontally || speedX > 8 || p.fsm === PlayerFSMState.Walk) {
+    return 'walk';
+  }
+  return 'idle';
+}
+
+function selectPlayerRigbyFrameIndex(
+  anim: PlayerRigbyAnimName,
+  count: number,
+  p: PlayerState,
+  worldTick: number,
+  rollProgress: number
+): number {
+  if (count <= 1) return 0;
+
+  if (anim === 'roll') {
+    const prog = Math.min(0.9999, Math.max(0, rollProgress));
+    return Math.min(count - 1, Math.floor(prog * count));
+  }
+
+  if (anim === 'grab') {
+    const gt = p.grappleTicks || 0;
+    if (gt < 4) return 0;
+    if (gt < 9) return 1;
+    if (gt < 38) return Math.min(count - 1, 2);
+    if (gt < 45) return Math.min(count - 1, 3);
+    return Math.min(count - 1, 4);
+  }
+
+  if (anim === 'throw') {
+    return Math.min(count - 1, Math.max(0, p.throwAnimFrame || 0));
+  }
+
+  if (anim === 'shoot1h' && p.isPistolShooting) {
+    return Math.min(count - 1, Math.max(0, p.pistolAnimFrame || 0));
+  }
+
+  if ((anim === 'shoot2h' || anim === 'heavy_hold') && p.isRifleShooting) {
+    return Math.min(count - 1, Math.max(0, p.rifleAnimFrame || 0));
+  }
+
+  if ((anim === 'shoot1h' || anim === 'shoot2h' || anim === 'heavy_hold') && p.isAiming) {
+    return Math.min(count - 1, 1);
+  }
+
+  if (anim === 'melee1h' && (p.isOneHandAttacking || p.isSwordAttacking)) {
+    const f = p.isOneHandAttacking ? (p.oneHandAnimFrame || 0) : (p.swordAnimFrame || 0);
+    return Math.min(count - 1, Math.max(0, f));
+  }
+
+  if (anim === 'melee2h' && p.isTwoHandAttacking) {
+    return Math.min(count - 1, Math.max(0, p.twoHandAnimFrame || 0));
+  }
+
+  if (isUnarmedAnim(anim) && p.isMeleeComboAttacking) {
+    return Math.min(count - 1, Math.max(0, p.meleeAnimFrame || 0));
+  }
+
+  if (anim === 'jump') {
+    const vy = p.velocityY;
+    if (vy < -260) return 0;
+    if (vy < -100) return 1;
+    if (vy < 70) return 2;
+    if (vy < 220) return 3;
+    return Math.min(count - 1, 4);
+  }
+
+  if (anim === 'walk' || anim === 'run') {
+    if (typeof p.animFrame === 'number' && Number.isFinite(p.animFrame)) {
+      const cycleScale = anim === 'run' ? 1.15 : 1.0;
+      return Math.floor(Math.max(0, p.animFrame) * cycleScale) % count;
+    }
+    const ticksPerFrame = anim === 'run' ? 3 : 4;
+    return Math.floor(Math.max(0, worldTick) / ticksPerFrame) % count;
+  }
+
+  return Math.floor(Math.max(0, worldTick) / 4) % count;
+}
+
+export interface PlayerRigbyWeaponTransform {
+  showWeapon: boolean;
+  useLiveIK: boolean;
+  useArticulatedUpperBody: boolean;
+  drawWeaponOverNearArm: boolean;
+  hipX: number;
+  hipY: number;
+  neckX: number;
+  neckY: number;
+  torsoRad: number;
+  headWorldRad: number;
+  shoulderRX: number;
+  shoulderRY: number;
+  shoulderLX: number;
+  shoulderLY: number;
+  handX: number;
+  handY: number;
+  foregripX: number | null;
+  foregripY: number | null;
+  offHandRestX: number;
+  offHandRestY: number;
+  angleRad: number;
+  drawW: number;
+  drawH: number;
+  offsetX: number;
+  offsetY: number;
+  drawFistOverlay: boolean;
+  fistSize: number;
+  handColor: string;
+  muzzleLocalX: number;
+  muzzleLocalY: number;
+  isMeleeStrikeFrame: boolean;
+}
+
+function clampRad(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
+
+function computeArticulatedUpperBody(params: {
+  slug: PlayerRigbySlug;
+  anim: PlayerRigbyAnimName;
+  frame: PlayerRigbyFrameMeta;
+  frameIndex: number;
+  swordComboStep: number;
+  mount: 'bazooka' | 'heavy_hip' | 'bow' | 'rifle' | 'pistol' | 'melee_2h' | 'melee_1h' | 'throwable';
+  clampedAim: number;
+  isAimActive: boolean;
+  isMeleeAnim: boolean;
+  isThrowAnim: boolean;
+  recoil: number;
+  recoilControl: number;
+  worldTick: number;
+}): { torsoRad: number; headWorldRad: number } {
+  const {
+    slug,
+    anim,
+    frame,
+    frameIndex,
+    swordComboStep,
+    mount,
+    clampedAim,
+    isAimActive,
+    isMeleeAnim,
+    isThrowAnim,
+    recoil,
+    recoilControl,
+    worldTick,
+  } = params;
+
+  const baseTorsoRad = ((frame.baseTorsoDeg ?? 0) * Math.PI) / 180;
+  const baseHeadRelRad = ((frame.baseHeadDeg ?? 0) * Math.PI) / 180;
+
+  // 1. Apuntando o disparando (360°): torso acompaña el arco + retroceso, cabeza mira directo por la mira!
+  if (isAimActive) {
+    const recoilTorsoAmp =
+      mount === 'bazooka' || mount === 'heavy_hip'
+        ? 0.20
+        : mount === 'rifle'
+          ? 0.14
+          : mount === 'bow'
+            ? 0.05
+            : 0.09;
+    const recoilTorsoKick = recoil * recoilTorsoAmp * recoilControl;
+    const recoilHeadKick = recoil * 0.07 * recoilControl;
+
+    // Postura de tiro atlética ligeramente adelantada (+4.5°) que se arquea atrás al apuntar arriba y baja al apuntar abajo
+    const stanceBias = mount === 'bazooka' ? -0.04 : 0.08;
+    const torsoGain = mount === 'heavy_hip' ? 0.30 : 0.36;
+    const torsoRad = clampRad(
+      stanceBias + clampedAim * torsoGain - recoilTorsoKick,
+      -0.46,
+      0.44
+    );
+
+    // Cabeza sigue la línea de tiro (~72% del ángulo) respetando límites anatómicos del cuello
+    const desiredHeadWorld = clampRad(clampedAim * 0.72 - recoilHeadKick, -0.96, 0.86);
+    const headRelRad = clampRad(desiredHeadWorld - torsoRad, -0.56, 0.50);
+    return { torsoRad, headWorldRad: torsoRad + headRelRad };
+  }
+
+  // 2. Combate cuerpo a cuerpo con armas (1H filos / 2H mazas-bates-hachas): carga atrás + látigo adelante!
+  if (isMeleeAnim) {
+    if (anim === 'melee2h') {
+      const curve2H = [-0.30, -0.24, 0.16, 0.36, 0.30, 0.18, 0.10, 0.04];
+      const idx = Math.min(curve2H.length - 1, Math.max(0, frameIndex));
+      const amp = slug === 'gymrat' ? 1.12 : 1.0;
+      const torsoRad = clampRad(curve2H[idx] * amp, -0.42, 0.42);
+      // Ojos clavados en el enemigo durante toda la descarga pesada
+      const headRelRad = clampRad(-torsoRad * 0.48, -0.24, 0.24);
+      return { torsoRad, headWorldRad: torsoRad + headRelRad };
+    }
+
+    const step = Math.abs(swordComboStep) % 3;
+    let curve1H = [-0.22, 0.12, 0.28, 0.22, 0.12, 0.05];
+    if (slug === 'ninja' && step === 1) {
+      // Corte ascendente ↗: se agacha y abre el pecho hacia arriba
+      curve1H = [0.22, 0.06, -0.20, -0.14, -0.06, 0.04];
+    } else if (slug === 'ninja' && step === 2) {
+      // Estocada perforante larga: carga atrás y lanza todo el torso hacia adelante
+      curve1H = [-0.24, 0.18, 0.34, 0.28, 0.16, 0.06];
+    }
+    const idx = Math.min(curve1H.length - 1, Math.max(0, frameIndex));
+    const torsoRad = clampRad(curve1H[idx], -0.36, 0.38);
+    const headRelRad = clampRad(-torsoRad * 0.54, -0.26, 0.26);
+    return { torsoRad, headWorldRad: torsoRad + headRelRad };
+  }
+
+  // 3. Arrojadizas (granadas / shurikens / molotov): torsión hacia atrás + latigazo adelante
+  if (isThrowAnim) {
+    const curveThrow = [-0.24, -0.30, 0.12, 0.28, 0.18, 0.06];
+    const idx = Math.min(curveThrow.length - 1, Math.max(0, frameIndex));
+    const torsoRad = clampRad(curveThrow[idx] + clampedAim * 0.22, -0.44, 0.42);
+    const desiredHeadWorld = clampRad(clampedAim * 0.48 + torsoRad * 0.35, -0.68, 0.62);
+    const headRelRad = clampRad(desiredHeadWorld - torsoRad, -0.42, 0.38);
+    return { torsoRad, headWorldRad: torsoRad + headRelRad };
+  }
+
+  // 4. Locomoción / guardia con arma en reposo: postura natural de Rigby2D + respiración + seguimiento sutil de mirada
+  const breatheRot = anim === 'idle' ? Math.sin(worldTick * 0.08) * 0.018 : 0;
+  const torsoRad = baseTorsoRad + breatheRot;
+  const isFirearm =
+    mount === 'rifle' || mount === 'pistol' || mount === 'bazooka' || mount === 'heavy_hip' || mount === 'bow';
+  const subtleLook = isFirearm && Math.abs(clampedAim) > 0.08 ? clampedAim * 0.22 : 0;
+  const headRelRad = clampRad(baseHeadRelRad + subtleLook, -0.36, 0.36);
+  return { torsoRad, headWorldRad: torsoRad + headRelRad };
+}
+
+function classifyWeaponMount(
+  weaponType: WeaponType,
+  grip: WeaponGripConfig
+): 'bazooka' | 'heavy_hip' | 'bow' | 'rifle' | 'pistol' | 'melee_2h' | 'melee_1h' | 'throwable' {
+  if (weaponType === WeaponType.Bazooka || (grip.shoulderMountY !== undefined && grip.shoulderMountY < 0)) {
+    return 'bazooka';
+  }
+  if (grip.isBow || weaponType === WeaponType.Bow) {
+    return 'bow';
+  }
+  if (
+    weaponType === WeaponType.M60 ||
+    weaponType === WeaponType.Chainsaw ||
+    weaponType === WeaponType.Flamethrower ||
+    weaponType === WeaponType.GLauncher ||
+    (grip.waistMountY !== undefined && grip.waistMountY > 0) ||
+    (grip.chainsawVibration !== undefined && grip.chainsawVibration > 0)
+  ) {
+    return 'heavy_hip';
+  }
+  if (grip.carryPose === 'rifle') return 'rifle';
+  if (grip.carryPose === 'pistol') return 'pistol';
+  if (grip.carryPose === 'two_hand_heavy') return 'melee_2h';
+  if (grip.carryPose === 'throwable') return 'throwable';
+  return 'melee_1h';
+}
+
+export function computePlayerRigbyWeaponTransform(params: {
+  slug: PlayerRigbySlug;
+  anim: PlayerRigbyAnimName;
+  frame: PlayerRigbyFrameMeta;
+  frameIndex?: number;
+  swordComboStep?: number;
+  weaponType: WeaponType;
+  fsm: PlayerFSMState;
+  aimAngle?: number;
+  isAiming?: boolean;
+  recoilProgress?: number;
+  bowChargeTicks?: number;
+  worldTick?: number;
+  isHolstered?: boolean;
+}): PlayerRigbyWeaponTransform {
+  const entry = PLAYER_RIGBY_META.players[params.slug];
+  const scale = PLAYER_RIGBY_BASE_SCALE * entry.scale;
+  const originX = PLAYER_RIGBY_META.origin[0];
+  const originY = PLAYER_RIGBY_META.origin[1];
+  const feetLocalY = getPlayerRigbyFeetLocalY(params.fsm);
+
+  const grip = getWeaponGripConfig(params.weaponType);
+  const showWeapon =
+    params.weaponType !== WeaponType.Fists &&
+    !params.isHolstered &&
+    params.frame.showWeapon &&
+    params.anim !== 'roll' &&
+    !isUnarmedAnim(params.anim) &&
+    params.anim !== 'grab';
+
+  const hasLiveIKAssets = Boolean(
+    entry.armlessSheetUrl &&
+      entry.upperArmRUrl &&
+      entry.upperArmLUrl &&
+      entry.forearmRUrl &&
+      entry.forearmLUrl &&
+      params.frame.shoulderR &&
+      params.frame.shoulderL
+  );
+  const useLiveIK = showWeapon && hasLiveIKAssets;
+
+  const hasArticulatedMeta = Boolean(
+    useLiveIK &&
+      entry.legsSheetUrl &&
+      entry.torsoUrl &&
+      entry.headUrl &&
+      entry.torsoBox &&
+      entry.headBox &&
+      entry.headLocal &&
+      entry.shoulderRLocal &&
+      entry.shoulderLLocal &&
+      params.frame.hip
+  );
+
+  const wScale = entry.scale;
+  const drawW = grip.drawW * wScale;
+  const drawH = grip.drawH * wScale;
+  const offsetX = -grip.gripX * drawW;
+  const offsetY = -grip.gripY * drawH;
+
+  const mount = classifyWeaponMount(params.weaponType, grip);
+  const clampedAim = clampAimAngle(params.aimAngle ?? 0);
+  const isShooting =
+    params.anim === 'shoot1h' ||
+    params.anim === 'shoot2h' ||
+    params.anim === 'heavy_hold';
+  const isAimActive = Boolean(params.isAiming) || isShooting;
+  const isMeleeAnim = params.anim === 'melee1h' || params.anim === 'melee2h';
+  const isThrowAnim = params.anim === 'throw';
+  const fIdx = params.frameIndex ?? 0;
+  const tick = params.worldTick ?? 0;
+  const recoil = Math.min(1, Math.max(0, params.recoilProgress ?? 0));
+  // Santaclo (Experto en Armas) mantiene control táctico del retroceso (-45% patada visual)
+  const recoilControl = params.slug === 'santaclo' ? 0.55 : 1.0;
+  const recoilKick = recoil * (grip.recoilKickX ?? 2.5) * recoilControl;
+  const recoilRot = recoil * (grip.recoilRotRad ?? -0.1) * recoilControl;
+  const breathe = params.anim === 'idle' ? Math.sin(tick * 0.08) * 0.6 : Math.sin(tick * 0.34) * 1.1;
+
+  const hipCell = params.frame.hip ?? [originX, originY - 33.0];
+  const hipX = (hipCell[0] - originX) * scale;
+  const hipY = feetLocalY + (hipCell[1] - originY) * scale;
+
+  const posture = computeArticulatedUpperBody({
+    slug: params.slug,
+    anim: params.anim,
+    frame: params.frame,
+    frameIndex: fIdx,
+    swordComboStep: params.swordComboStep ?? 0,
+    mount,
+    clampedAim,
+    isAimActive,
+    isMeleeAnim,
+    isThrowAnim,
+    recoil,
+    recoilControl,
+    worldTick: tick,
+  });
+
+  const torsoRad = posture.torsoRad;
+  const headWorldRad = posture.headWorldRad;
+
+  let neckX = hipX;
+  let neckY = hipY - 32.0 * scale;
+  const shRCell = params.frame.shoulderR ?? [70.0, 54.0];
+  const shLCell = params.frame.shoulderL ?? [84.0, 55.0];
+  let shoulderRX = (shRCell[0] - originX) * scale;
+  let shoulderRY = feetLocalY + (shRCell[1] - originY) * scale;
+  let shoulderLX = (shLCell[0] - originX) * scale;
+  let shoulderLY = feetLocalY + (shLCell[1] - originY) * scale;
+
+  if (hasArticulatedMeta && entry.headLocal && entry.shoulderRLocal && entry.shoulderLLocal) {
+    const cosT = Math.cos(torsoRad);
+    const sinT = Math.sin(torsoRad);
+    const toWorldFromHip = (pt: [number, number]): [number, number] => {
+      const lx = pt[0] * scale;
+      const ly = -pt[1] * scale;
+      return [hipX + lx * cosT - ly * sinT, hipY + lx * sinT + ly * cosT];
+    };
+    [neckX, neckY] = toWorldFromHip(entry.headLocal);
+    [shoulderRX, shoulderRY] = toWorldFromHip(entry.shoulderRLocal);
+    [shoulderLX, shoulderLY] = toWorldFromHip(entry.shoulderLLocal);
+  }
+
+  let handX = (params.frame.hand[0] - originX) * scale;
+  let handY = feetLocalY + (params.frame.hand[1] - originY) * scale;
+  let angleRad = (params.frame.angleDeg * Math.PI) / 180;
+  let foregripX: number | null = null;
+  let foregripY: number | null = null;
+  let isMeleeStrikeFrame = false;
+
+  // Off-hand relaxed balance point for 1-handed weapons
+  let offHandRestX = shoulderLX + 3;
+  let offHandRestY = shoulderLY + 14;
+
+  if (useLiveIK) {
+    // Ajuste anatómico para torsos anchos (Gymrat / Santaclo tienen hombro más atrás que Ninja)
+    const wideTorsoBonus = (entry.upperArmLen ?? 14.0) >= 14.5 ? 2.5 : 0;
+
+    // ── POSICIONAMIENTO ANATÓMICO EXACTO CON 2-BONE IK (0% FLOTACIÓN EN LAS 53 ARMAS) ──
+    if (mount === 'bazooka') {
+      // Bazuca apoyada SÓLIDA SOBRE EL HOMBRO con ambas manos agarrando gatillo y tubo
+      angleRad = (isAimActive ? clampedAim : -0.06) + recoilRot;
+      const cosA = Math.cos(angleRad);
+      const sinA = Math.sin(angleRad);
+      const pivotX = shoulderRX + 5.5 + wideTorsoBonus;
+      const pivotY = shoulderRY - 4.2 + breathe * 0.4;
+      handX = pivotX + cosA * (5.5 - recoilKick) - sinA * 1.0;
+      handY = pivotY + sinA * (5.5 - recoilKick) + cosA * 1.0;
+    } else if (mount === 'heavy_hip') {
+      // M60, Motosierra, Lanzallamas, Lanzagranadas: agarrados FIRMES A LA CADERA con 2 manos
+      angleRad = (isAimActive ? clampedAim * 0.85 : 0.12) + recoilRot;
+      const cosA = Math.cos(angleRad);
+      const sinA = Math.sin(angleRad);
+      const pivotX = shoulderRX + 5.5 + wideTorsoBonus;
+      const pivotY = shoulderRY + 9.0 + breathe * 0.5;
+      handX = pivotX + cosA * (6.0 - recoilKick);
+      handY = pivotY + sinA * (6.0 - recoilKick);
+      if (params.anim === 'heavy_hold' && params.frame.event === 'impact') {
+        const vib = grip.chainsawVibration ?? 1.2;
+        handX += Math.sin(tick * 2.3) * vib;
+        handY += Math.cos(tick * 2.9) * vib;
+      }
+    } else if (mount === 'bow') {
+      // Arco: mano delantera (IK izquierda) sostiene el arco al frente, mano derecha tensa la cuerda!
+      angleRad = isAimActive ? clampedAim : -0.10;
+      const cosA = Math.cos(angleRad);
+      const sinA = Math.sin(angleRad);
+      const bowDist = isAimActive ? 16.5 : 13.0;
+      const bowX = shoulderLX + cosA * bowDist;
+      const bowY = shoulderLY + sinA * bowDist + breathe * 0.4;
+      const drawPull = isAimActive
+        ? 4.0 + computeBowChargeMetrics(params.bowChargeTicks ?? 0).drawPullbackPx * 0.65
+        : 2.0;
+      // Arma se dibuja en la mano delantera (bowX, bowY) y la mano derecha tensa atrás
+      handX = bowX;
+      handY = bowY;
+      foregripX = bowX;
+      foregripY = bowY;
+      // Usamos offHandRest como mano trasera que tensa la cuerda (en draw invertimos roles para Bow!)
+      offHandRestX = bowX - cosA * drawPull;
+      offHandRestY = bowY - sinA * drawPull;
+    } else if (mount === 'rifle') {
+      // Rifles, Escopetas, Francotirador, SMG, TommyGun, Láser:
+      // Santaclo porta el arma en Low-Ready táctico militar pegado al chaleco en reposo
+      const isSantaLowReady = params.slug === 'santaclo' && !isAimActive;
+      angleRad = (isAimActive ? clampedAim : isSantaLowReady ? 0.08 : 0.14) + recoilRot;
+      const cosA = Math.cos(angleRad);
+      const sinA = Math.sin(angleRad);
+      // Al apuntar alto, adelantamos y elevamos ligeramente el rifle para alinear la mira frente al rostro sin tapar la cara
+      const aimUpFrac = isAimActive ? Math.max(0, -clampedAim) / 1.48 : 0;
+      const pivotX = shoulderRX + (isAimActive ? 5.5 + aimUpFrac * 5.0 : 5.0) + wideTorsoBonus;
+      const pivotY = shoulderRY + (isAimActive ? 2.2 - aimUpFrac * 2.0 : isSantaLowReady ? 4.2 : 5.8) + breathe * 0.5;
+      const reach = (isAimActive ? 6.8 + aimUpFrac * 4.2 : isSantaLowReady ? 6.0 : 5.5) - recoilKick;
+      handX = pivotX + cosA * reach;
+      handY = pivotY + sinA * reach;
+    } else if (mount === 'pistol') {
+      // Pistolas, Revólver, Magnum, Uzi, Bengala: brazo extendido firme al apuntar / guardia lista en reposo
+      angleRad = (isAimActive ? clampedAim : 0.24) + recoilRot;
+      const cosA = Math.cos(angleRad);
+      const sinA = Math.sin(angleRad);
+      const reach = (isAimActive ? 18.0 + wideTorsoBonus * 1.4 : 13.0 + wideTorsoBonus) - recoilKick;
+      const dropY = isAimActive ? 0.5 : 6.5;
+      handX = shoulderRX + cosA * reach;
+      handY = shoulderRY + sinA * reach + dropY + breathe * 0.5;
+      if (isAimActive) {
+        // Postura táctica Weaver a 2 manos apoyando bajo la empuñadura al apuntar
+        foregripX = handX - cosA * 1.5;
+        foregripY = handY - sinA * 1.5 + 1.5;
+      } else {
+        offHandRestX = shoulderLX + 4;
+        offHandRestY = shoulderLY + 13 + breathe;
+      }
+    } else if (mount === 'throwable') {
+      if (isThrowAnim) {
+        const throwArc = [-1.6, -2.1, -0.8, 0.05, 0.45, 0.25];
+        const a = throwArc[Math.min(throwArc.length - 1, Math.max(0, fIdx))];
+        angleRad = a;
+        handX = shoulderRX + Math.cos(a) * 16.5;
+        handY = shoulderRY + Math.sin(a) * 16.5;
+      } else {
+        angleRad = 0;
+        handX = shoulderRX + 11.5;
+        handY = shoulderRY + 9.0 + breathe;
+      }
+      offHandRestX = shoulderLX + 5;
+      offHandRestY = shoulderLY + 11 + breathe;
+    } else {
+      // Melee 1H & Melee 2H con estilos propios por protagonista:
+      // - Ninja: 3 cortes distintos con filos/cuchillos (diagonal ↘ -> ascendente ↗ -> estocada larga)
+      // - Gymrat: porte pesado al hombro en reposo para armas 2H (Hammer/Bat/Axe/Pipe) + swing brutal
+      if (isMeleeAnim) {
+        const swordStep = Math.abs(params.swordComboStep ?? 0) % 3;
+        const armArc1HDown = [-1.75, -0.55, 0.14, 0.66, 0.48, 0.18];
+        const armArc1HUp = [0.85, 0.25, -0.42, -0.98, -0.68, -0.22];
+        const armArc1HThrust = [-1.05, -0.15, 0.02, 0.08, 0.04, 0.0];
+        const armArc2H = [-2.10, -1.60, -0.55, 0.24, 0.74, 0.56, 0.32, 0.08];
+
+        let curve = armArc1HDown;
+        let reach = 17.5;
+        if (params.anim === 'melee2h') {
+          curve = armArc2H;
+          reach = params.slug === 'gymrat' ? 16.5 : 15.0;
+        } else if (params.slug === 'ninja') {
+          if (swordStep === 1) curve = armArc1HUp;
+          else if (swordStep === 2) {
+            curve = armArc1HThrust;
+            reach = 20.5;
+          }
+        }
+
+        const armAng = curve[Math.min(curve.length - 1, Math.max(0, fIdx))];
+        handX = shoulderRX + Math.cos(armAng) * reach;
+        handY = shoulderRY + Math.sin(armAng) * reach;
+        angleRad = armAng + (mount === 'melee_1h' ? 0.16 : 0.10);
+        isMeleeStrikeFrame = params.anim === 'melee2h' ? (fIdx === 2 || fIdx === 3) : (fIdx === 1 || fIdx === 2);
+        offHandRestX = shoulderLX - 7;
+        offHandRestY = shoulderLY + 10;
+      } else if (params.slug === 'gymrat' && mount === 'melee_2h') {
+        // Gymrat: porte icónico de brawler con maza/bate/hacha descansando sobre el hombro sin tapar el rostro!
+        angleRad = -2.36;
+        handX = shoulderRX + 11.5;
+        handY = shoulderRY - 1.0 + breathe * 0.6;
+        offHandRestX = shoulderLX + 5;
+        offHandRestY = shoulderLY + 11 + breathe;
+      } else {
+        // Guardia limpia con filo/arma lista al frente (Ninja lleva guardia más baja y sigilosa)
+        const rawIdle = typeof grip.idleAngle === 'number' ? grip.idleAngle : -0.45;
+        angleRad = params.slug === 'ninja' && mount === 'melee_1h'
+          ? -0.32
+          : Math.max(-0.9, Math.min(0.42, rawIdle));
+        handX = shoulderRX + (mount === 'melee_2h' ? 10.5 : 12.0);
+        handY = shoulderRY + (mount === 'melee_2h' ? 7.5 : 9.0) + breathe;
+        offHandRestX = shoulderLX + 5;
+        offHandRestY = shoulderLY + 12 + breathe;
+      }
+    }
+
+    // Calcular punto exacto del guardamanos (`foregrip`) sobre el sprite rotado para armas a 2 manos
+    if (mount !== 'bow' && foregripX === null && grip.foregripX !== undefined && grip.foregripY !== undefined) {
+      const fgLocalX = (grip.foregripX - grip.gripX) * drawW;
+      const fgLocalY = (grip.foregripY - grip.gripY) * drawH;
+      const cosA = Math.cos(angleRad);
+      const sinA = Math.sin(angleRad);
+      foregripX = handX + fgLocalX * cosA - fgLocalY * sinA;
+      foregripY = handY + fgLocalX * sinA + fgLocalY * cosA;
+    }
+  } else {
+    // Fallback limpio para Gymrat/Santaclo mientras todavía usan su atlas completo
+    const isLocomotion =
+      params.anim === 'idle' ||
+      params.anim === 'walk' ||
+      params.anim === 'run' ||
+      params.anim === 'jump';
+    if (isAimActive) {
+      angleRad = clampedAim + recoilRot;
+    } else if (isMeleeAnim) {
+      const curve = [-1.25, -0.35, 0.25, 0.62, 0.45, 0.15];
+      angleRad = curve[Math.min(curve.length - 1, Math.max(0, fIdx))];
+      isMeleeStrikeFrame = fIdx === 1 || fIdx === 2;
+    } else if (isLocomotion) {
+      const rawIdle = typeof grip.idleAngle === 'number' ? grip.idleAngle : 0.14;
+      angleRad = Math.max(-0.9, Math.min(0.45, rawIdle));
+    }
+  }
+
+  const cosA = Math.cos(angleRad);
+  const sinA = Math.sin(angleRad);
+  const mx = grip.muzzleX * wScale;
+  const my = grip.muzzleY * wScale;
+  const muzzleLocalX = handX + mx * cosA - my * sinA;
+  const muzzleLocalY = handY + mx * sinA + my * cosA;
+
+  return {
+    showWeapon,
+    useLiveIK,
+    useArticulatedUpperBody: hasArticulatedMeta,
+    drawWeaponOverNearArm: mount === 'pistol' || mount === 'throwable',
+    hipX,
+    hipY,
+    neckX,
+    neckY,
+    torsoRad,
+    headWorldRad,
+    shoulderRX,
+    shoulderRY,
+    shoulderLX,
+    shoulderLY,
+    handX,
+    handY,
+    foregripX,
+    foregripY,
+    offHandRestX,
+    offHandRestY,
+    angleRad,
+    drawW,
+    drawH,
+    offsetX,
+    offsetY,
+    drawFistOverlay: showWeapon && !useLiveIK && !grip.shoulderMountY,
+    fistSize: Math.max(3, Math.round(3.5 * entry.scale)),
+    handColor: entry.handColor,
+    muzzleLocalX,
+    muzzleLocalY,
+    isMeleeStrikeFrame,
+  };
+}
+
+function drawPaintedIKArm(
+  ctx: CanvasRenderingContext2D,
+  uaImg: HTMLImageElement,
+  faImg: HTMLImageElement,
+  shoulderX: number,
+  shoulderY: number,
+  targetX: number,
+  targetY: number,
+  scale: number,
+  upperLenUnits: number,
+  foreLenUnits: number,
+  bendDir: 1 | -1 = 1,
+  uaPivot: [number, number] = [10, 12],
+  faPivot: [number, number] = [9, 12]
+): void {
+  const upperLen = upperLenUnits * scale;
+  const foreLen = foreLenUnits * scale;
+  const ik = solveTwoBoneArmIK(shoulderX, shoulderY, targetX, targetY, upperLen, foreLen, bendDir);
+  const segScale = scale * 0.5; // Art drawn at RES=2
+
+  // Upper arm: exact per-hero shoulder pivot in PNG pixels
+  const uaAng = Math.atan2(ik.elbowY - ik.shoulderY, ik.elbowX - ik.shoulderX);
+  ctx.save();
+  ctx.translate(ik.shoulderX, ik.shoulderY);
+  ctx.rotate(uaAng);
+  ctx.drawImage(
+    uaImg,
+    -uaPivot[0] * segScale,
+    -uaPivot[1] * segScale,
+    uaImg.width * segScale,
+    uaImg.height * segScale
+  );
+  ctx.restore();
+
+  // Forearm + fist: exact per-hero elbow pivot in PNG pixels
+  const faAng = Math.atan2(ik.handY - ik.elbowY, ik.handX - ik.elbowX);
+  ctx.save();
+  ctx.translate(ik.elbowX, ik.elbowY);
+  ctx.rotate(faAng);
+  ctx.drawImage(
+    faImg,
+    -faPivot[0] * segScale,
+    -faPivot[1] * segScale,
+    faImg.width * segScale,
+    faImg.height * segScale
+  );
+  ctx.restore();
+}
+
+export function computePlayerRigbyMuzzleWorld(params: {
+  slug: PlayerRigbySlug;
+  player: PlayerState;
+  worldTick: number;
+  rollProgress?: number;
+}): { x: number; y: number; handWorldX: number; handWorldY: number } {
+  const anim = resolvePlayerRigbyAnim(params.player, params.player.fsm === PlayerFSMState.Roll);
+  const frames = getPlayerRigbyAnimFrames(params.slug, anim);
+  const frameIdx = selectPlayerRigbyFrameIndex(
+    anim,
+    frames.length,
+    params.player,
+    params.worldTick,
+    params.rollProgress ?? 0
+  );
+  const frame = frames[frameIdx];
+
+  const recoilProgress =
+    params.player.visualRecoilMaxTicks && params.player.visualRecoilTicks
+      ? Math.min(1, Math.max(0, params.player.visualRecoilTicks / params.player.visualRecoilMaxTicks))
+      : 0;
+
+  const wt = computePlayerRigbyWeaponTransform({
+    slug: params.slug,
+    anim,
+    frame,
+    frameIndex: frameIdx,
+    swordComboStep: params.player.swordComboStep ?? 0,
+    weaponType: params.player.equippedWeapon,
+    fsm: params.player.fsm,
+    aimAngle: params.player.aimAngle ?? 0,
+    isAiming: Boolean(params.player.isAiming),
+    recoilProgress,
+    bowChargeTicks: params.player.bowChargeTicks ?? 0,
+    worldTick: params.worldTick,
+  });
+
+  const facingRight = params.player.aimFacingRight ?? params.player.facingRight;
+  const dir = facingRight ? 1 : -1;
+
+  return {
+    x: params.player.x + dir * wt.muzzleLocalX,
+    y: params.player.y + wt.muzzleLocalY,
+    handWorldX: params.player.x + dir * wt.handX,
+    handWorldY: params.player.y + wt.handY,
+  };
+}
+
+export interface RenderPlayerRigbyParams {
+  ctx: CanvasRenderingContext2D;
+  slug: PlayerRigbySlug;
+  player: PlayerState;
+  weaponImages: Partial<Record<WeaponType, HTMLImageElement>>;
+  worldTick: number;
+  isRolling: boolean;
+  rollProgress: number;
+  isHolstered?: boolean;
+}
+
+export function renderPlayerRigby(params: RenderPlayerRigbyParams): boolean {
+  const { ctx, slug, player, weaponImages, worldTick, isRolling, rollProgress, isHolstered } = params;
+  const fullSheetImg = getPlayerRigbySheetImage(slug);
+  if (!isImgReady(fullSheetImg)) {
+    return false;
+  }
+
+  const entry = PLAYER_RIGBY_META.players[slug];
+  if (!entry) return false;
+
+  const anim = resolvePlayerRigbyAnim(player, isRolling);
+  const frames = getPlayerRigbyAnimFrames(slug, anim);
+  const frameIdx = selectPlayerRigbyFrameIndex(anim, frames.length, player, worldTick, rollProgress);
+  const frame = frames[frameIdx];
+
+  const scale = PLAYER_RIGBY_BASE_SCALE * entry.scale;
+  const originX = PLAYER_RIGBY_META.origin[0];
+  const originY = PLAYER_RIGBY_META.origin[1];
+  const feetLocalY = getPlayerRigbyFeetLocalY(player.fsm);
+
+  const [sx, sy, sw, sh] = frame.rect;
+  const destX = -originX * scale;
+  const destY = feetLocalY - originY * scale;
+  const destW = sw * scale;
+  const destH = sh * scale;
+
+  const recoilProgress =
+    player.visualRecoilMaxTicks && player.visualRecoilTicks
+      ? Math.min(1, Math.max(0, player.visualRecoilTicks / player.visualRecoilMaxTicks))
+      : 0;
+
+  const weaponImg =
+    player.equippedWeapon !== WeaponType.Fists ? (weaponImages[player.equippedWeapon] ?? null) : null;
+
+  const wt =
+    player.equippedWeapon !== WeaponType.Fists
+      ? computePlayerRigbyWeaponTransform({
+          slug,
+          anim,
+          frame,
+          frameIndex: frameIdx,
+          swordComboStep: player.swordComboStep ?? 0,
+          weaponType: player.equippedWeapon,
+          fsm: player.fsm,
+          aimAngle: player.aimAngle ?? 0,
+          isAiming: Boolean(player.isAiming),
+          recoilProgress,
+          bowChargeTicks: player.bowChargeTicks ?? 0,
+          worldTick,
+          isHolstered,
+        })
+      : null;
+
+  const armlessImg = loadCachedImage(entry.armlessSheetUrl);
+  const legsImg = loadCachedImage(entry.legsSheetUrl);
+  const torsoImg = loadCachedImage(entry.torsoUrl);
+  const headImg = loadCachedImage(entry.headUrl);
+  const uaRImg = loadCachedImage(entry.upperArmRUrl);
+  const uaLImg = loadCachedImage(entry.upperArmLUrl);
+  const faRImg = loadCachedImage(entry.forearmRUrl);
+  const faLImg = loadCachedImage(entry.forearmLUrl);
+
+  const canRenderLiveIK = Boolean(
+    wt &&
+      wt.showWeapon &&
+      wt.useLiveIK &&
+      isImgReady(armlessImg) &&
+      isImgReady(uaRImg) &&
+      isImgReady(uaLImg) &&
+      isImgReady(faRImg) &&
+      isImgReady(faLImg)
+  );
+
+  const canRenderArticulated = Boolean(
+    canRenderLiveIK &&
+      wt &&
+      wt.useArticulatedUpperBody &&
+      entry.torsoBox &&
+      entry.headBox &&
+      isImgReady(legsImg) &&
+      isImgReady(torsoImg) &&
+      isImgReady(headImg)
+  );
+
+  const drawArticulatedBody = (offsetXShift = 0): void => {
+    if (!canRenderArticulated || !wt || !legsImg || !torsoImg || !headImg || !entry.torsoBox || !entry.headBox) {
+      return;
+    }
+    const [tox, toy, tw, th] = entry.torsoBox;
+    const [hox, hoy, hw, hh] = entry.headBox;
+
+    // 1. Piernas en movimiento (walk/run/jump/idle/combat stance)
+    ctx.drawImage(legsImg, sx, sy, sw, sh, destX + offsetXShift, destY, destW, destH);
+
+    // 2. Torso articulado en vivo desde la cintura (hip) siguiendo el apuntado, retroceso y golpes!
+    ctx.save();
+    ctx.translate(wt.hipX + offsetXShift, wt.hipY);
+    ctx.rotate(wt.torsoRad);
+    ctx.drawImage(torsoImg, tox * scale, toy * scale, tw * scale, th * scale);
+    ctx.restore();
+
+    // 3. Cabeza articulada en vivo desde el cuello (neck) mirando directo por la mira o al objetivo!
+    ctx.save();
+    ctx.translate(wt.neckX + offsetXShift, wt.neckY);
+    ctx.rotate(wt.headWorldRad);
+    ctx.drawImage(headImg, hox * scale, hoy * scale, hw * scale, hh * scale);
+    ctx.restore();
+  };
+
+  const prevSmooth = ctx.imageSmoothingEnabled;
+  ctx.imageSmoothingEnabled = false;
+
+  ctx.save();
+
+  if (player.fsm === PlayerFSMState.KnockedDown) {
+    ctx.translate(0, feetLocalY - 12);
+    ctx.rotate(-Math.PI / 2);
+    ctx.translate(0, -(feetLocalY - 12));
+  } else if (player.fsm === PlayerFSMState.GetUp) {
+    const remaining = Math.max(0, player.getUpTicks);
+    const progress = Math.min(1, Math.max(0, 1 - remaining / 16));
+    const angle = (-Math.PI / 2) * (1 - progress);
+    ctx.translate(0, feetLocalY - 12);
+    ctx.rotate(angle);
+    ctx.translate(0, -(feetLocalY - 12));
+  } else if (anim === 'roll') {
+    // Rodada en 3 fases estabilizada al suelo:
+    //   [0.00..0.14) agachado entrando (0°)
+    //   [0.14..0.86] bolita compacta girando 360° con elevación tangencial EXACTA (0 px bajo el piso!)
+    //   (0.86..1.00] desplegando a postura normal (0°)
+    const prog = Math.min(1, Math.max(0, rollProgress));
+    if (prog >= 0.14 && prog <= 0.86) {
+      const spinT = (prog - 0.14) / 0.72;
+      const rollAngle = spinT * Math.PI * 2;
+      const ballEnv = Math.sin(spinT * Math.PI);
+      const pivotX = 12 * scale;
+      const pivotY = feetLocalY - 23 * scale;
+      // Alcance vertical real del ovillo al rotar: impide que la cabeza o pies traspasen el suelo en 90°/270°
+      const halfW = 33 * scale * (1 - 0.10 * ballEnv);
+      const halfH = 19 * scale;
+      const reachDown = Math.hypot(halfW * Math.sin(rollAngle), halfH * Math.cos(rollAngle));
+      const liftY = Math.max(0, reachDown - 22 * scale);
+
+      ctx.translate(pivotX, pivotY - liftY);
+      ctx.rotate(rollAngle);
+      ctx.scale(1 - 0.10 * ballEnv, 1 - 0.04 * ballEnv);
+      ctx.translate(-pivotX, -pivotY);
+    }
+  } else if (player.fsm === PlayerFSMState.Crouch) {
+    ctx.translate(0, feetLocalY);
+    ctx.scale(1.04, 0.84);
+    ctx.translate(0, -feetLocalY);
+  } else if ((player.gymratLandingTicks || 0) > 0 && player.onGround) {
+    ctx.translate(0, feetLocalY);
+    ctx.scale(1.06, 0.93);
+    ctx.translate(0, -feetLocalY);
+  }
+
+  const bodySheet = canRenderLiveIK && armlessImg ? armlessImg : fullSheetImg;
+
+  // 0. Estela Shinobi Afterimage exclusiva del Ninja durante Taijutsu / cortes rápidos
+  const isNinjaStrikeAfterimage =
+    slug === 'ninja' &&
+    (isUnarmedAnim(anim) || anim === 'melee1h' || anim === 'melee2h') &&
+    (frameIdx === 1 || frameIdx === 2);
+  if (isNinjaStrikeAfterimage) {
+    ctx.save();
+    ctx.globalAlpha = frameIdx === 2 ? 0.28 : 0.20;
+    const shiftX = -(frameIdx === 2 ? 10 : 7);
+    if (canRenderArticulated) {
+      drawArticulatedBody(shiftX);
+    } else {
+      ctx.drawImage(bodySheet, sx, sy, sw, sh, destX + shiftX, destY, destW, destH);
+    }
+    ctx.restore();
+  }
+
+  // 1A. CAPA TRASERA (solo Live 2-Bone IK): Brazo lejano (arm_l) agarrando foregrip / guardamanos / tubo
+  if (canRenderLiveIK && wt && uaLImg && faLImg) {
+    const targetLX = wt.foregripX !== null ? wt.foregripX : wt.offHandRestX;
+    const targetLY = wt.foregripY !== null ? wt.foregripY : wt.offHandRestY;
+    drawPaintedIKArm(
+      ctx,
+      uaLImg,
+      faLImg,
+      wt.shoulderLX,
+      wt.shoulderLY,
+      targetLX,
+      targetLY,
+      scale,
+      entry.upperArmLen ?? 14.0,
+      entry.forearmLen ?? 14.0,
+      1,
+      entry.uaPivot,
+      entry.faPivot
+    );
+  }
+
+  // 1B. Cuerpo 2D: Articulado en vivo (piernas + torso rotando en cintura + cabeza mirando por la mira) o malla completa
+  if (canRenderArticulated) {
+    drawArticulatedBody(0);
+  } else {
+    ctx.drawImage(bodySheet, sx, sy, sw, sh, destX, destY, destW, destH);
+  }
+
+  // 1C. Arcos de impacto exclusivos por estilo de combate de cada protagonista (0 shadowBlur, 60 FPS)
+  if ((anim === 'unarmed_2' || anim === 'unarmed_3') && (frameIdx === 1 || frameIdx === 2)) {
+    ctx.save();
+    if (slug === 'ninja' && anim === 'unarmed_3') {
+      // Patada Alta Shinobi (doble arco cian/blanco ascendente)
+      ctx.strokeStyle = frameIdx === 2 ? 'rgba(56, 189, 248, 0.78)' : 'rgba(248, 250, 252, 0.56)';
+      ctx.lineWidth = frameIdx === 2 ? 2.6 : 1.6;
+      ctx.beginPath();
+      ctx.arc(8, feetLocalY - 34, 25, -1.05, 0.35);
+      ctx.stroke();
+    } else if (slug === 'gymrat' && anim === 'unarmed_2') {
+      // Uppercut Demoledor (arco dorado ascendente)
+      ctx.strokeStyle = frameIdx === 2 ? 'rgba(250, 204, 21, 0.78)' : 'rgba(251, 146, 60, 0.48)';
+      ctx.lineWidth = frameIdx === 2 ? 2.6 : 1.6;
+      ctx.beginPath();
+      ctx.arc(12, feetLocalY - 36, 22, -1.55, -0.25);
+      ctx.stroke();
+    } else if (slug === 'gymrat' && anim === 'unarmed_3') {
+      // Martillazo Doble Megaton (doble onda de impacto naranja/dorada descendente)
+      ctx.strokeStyle = frameIdx === 2 ? 'rgba(251, 146, 60, 0.85)' : 'rgba(253, 224, 71, 0.55)';
+      ctx.lineWidth = frameIdx === 2 ? 3.2 : 2.0;
+      ctx.beginPath();
+      ctx.arc(14, feetLocalY - 30, 27, -1.25, 0.65);
+      ctx.stroke();
+      if (frameIdx === 2) {
+        ctx.strokeStyle = 'rgba(254, 240, 138, 0.65)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(14, feetLocalY - 30, 21, -1.05, 0.45);
+        ctx.stroke();
+      }
+    } else if (slug === 'santaclo' && anim === 'unarmed_3') {
+      // Empujón Táctico Doble Palma (doble onda cinética roja/blanca frontal)
+      ctx.strokeStyle = frameIdx === 2 ? 'rgba(248, 113, 113, 0.80)' : 'rgba(248, 250, 252, 0.58)';
+      ctx.lineWidth = frameIdx === 2 ? 2.8 : 1.8;
+      ctx.beginPath();
+      ctx.arc(16, feetLocalY - 34, 22, -0.75, 0.75);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // 2. Arma real + bolita amarilla renderAimPointer + brazo delantero IK empuñándola
+  if (wt && wt.showWeapon && isImgReady(weaponImg)) {
+    if (Boolean(player.isAiming) && isPlayerRigbyAimableWeapon(player.equippedWeapon)) {
+      renderAimPointer(
+        ctx,
+        player.equippedWeapon,
+        wt.muzzleLocalX,
+        wt.muzzleLocalY,
+        clampAimAngle(player.aimAngle ?? 0)
+      );
+    }
+
+    if (wt.isMeleeStrikeFrame) {
+      ctx.save();
+      ctx.strokeStyle = slug === 'ninja' ? 'rgba(248, 250, 252, 0.65)' : 'rgba(251, 191, 36, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(wt.handX, wt.handY, Math.max(16, wt.drawW * 0.55), -1.0, 0.55);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Helper para dibujar el arma en su empuñadura exacta
+    const drawEquippedWeapon = () => {
+      ctx.save();
+      ctx.translate(wt.handX, wt.handY);
+      ctx.rotate(wt.angleRad);
+      ctx.drawImage(weaponImg, wt.offsetX, wt.offsetY, wt.drawW, wt.drawH);
+      ctx.restore();
+    };
+
+    if (!wt.drawWeaponOverNearArm) {
+      drawEquippedWeapon();
+    }
+
+    // 3. CAPA DELANTERA (Live 2-Bone IK): Brazo delantero real (arm_r) empuñando el mango / gatillo / cuerda!
+    if (canRenderLiveIK && uaRImg && faRImg) {
+      const isBow = player.equippedWeapon === WeaponType.Bow;
+      const targetRX = isBow ? wt.offHandRestX : wt.handX;
+      const targetRY = isBow ? wt.offHandRestY : wt.handY;
+      drawPaintedIKArm(
+        ctx,
+        uaRImg,
+        faRImg,
+        wt.shoulderRX,
+        wt.shoulderRY,
+        targetRX,
+        targetRY,
+        scale,
+        entry.upperArmLen ?? 14.0,
+        entry.forearmLen ?? 14.0,
+        1,
+        entry.uaPivot,
+        entry.faPivot
+      );
+    } else if (wt.drawFistOverlay) {
+      const fs = wt.fistSize;
+      const fx = Math.round(wt.handX - fs / 2);
+      const fy = Math.round(wt.handY - fs / 2);
+      ctx.fillStyle = 'rgba(14, 16, 24, 0.78)';
+      ctx.fillRect(fx - 1, fy - 1, fs + 2, fs + 2);
+      ctx.fillStyle = wt.handColor;
+      ctx.fillRect(fx, fy, fs, fs);
+    }
+
+    // Pistolas y arrojadizas se dibujan sobre la mano para que la corredera/cañón nunca quede oculta tras el puño
+    if (wt.drawWeaponOverNearArm) {
+      drawEquippedWeapon();
+    }
+  }
+
+  ctx.restore();
+  ctx.imageSmoothingEnabled = prevSmooth;
+  return true;
+}
+
+export function renderDeadPlayerRigby(
+  ctx: CanvasRenderingContext2D,
+  slug: PlayerRigbySlug,
+  facingRight = true
+): boolean {
+  const sheetImg = getPlayerRigbySheetImage(slug);
+  if (!isImgReady(sheetImg)) {
+    return false;
+  }
+  const entry = PLAYER_RIGBY_META.players[slug];
+  if (!entry) return false;
+  const frame = getPlayerRigbyAnimFrames(slug, 'idle')[0];
+  const scale = PLAYER_RIGBY_BASE_SCALE * entry.scale;
+  const originX = PLAYER_RIGBY_META.origin[0];
+  const originY = PLAYER_RIGBY_META.origin[1];
+  const [sx, sy, sw, sh] = frame.rect;
+  const dir = facingRight ? 1 : -1;
+
+  // El contexto entra ya trasladado al ras del suelo (p.x, floorY) sin rotación previa:
+  // Acostamos el cuerpo 100% plano (±90° exactos) sobre la superficie y pintamos sangre estática en la cabeza.
+  const bodyCenterAboveFeet = 40 * scale;
+  const lieThicknessY = 9 * scale;
+  const headFloorX = -dir * 35 * scale;
+
+  const prevSmooth = ctx.imageSmoothingEnabled;
+  ctx.imageSmoothingEnabled = false;
+
+  ctx.save();
+  // 1. Sombra de contacto plana bajo todo el cuerpo acostado
+  ctx.fillStyle = 'rgba(6, 8, 12, 0.48)';
+  ctx.beginPath();
+  ctx.ellipse(0, -1, 34 * scale, 4, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 2. Charquito pequeño y estático de sangre pixel-art orgánico bajo la cabeza (0 shadowBlur)
+  const bx = Math.round(headFloorX);
+  ctx.fillStyle = '#450a0a';
+  ctx.fillRect(bx - 12, -2, 24, 3);
+  ctx.fillRect(bx - 9, -4, 17, 2);
+  ctx.fillRect(bx - 15, -1, 2, 2);
+  ctx.fillStyle = '#7f1d1d';
+  ctx.fillRect(bx - 10, -2, 19, 2);
+  ctx.fillRect(bx - 7, -3, 13, 2);
+  ctx.fillStyle = '#b91c1c';
+  ctx.fillRect(bx - 5, -2, 7, 1);
+  ctx.fillRect(bx + 4, -1, 3, 1);
+
+  // 3. Cuerpo sólido acostado plano al ras del suelo
+  ctx.save();
+  ctx.translate(0, -lieThicknessY);
+  ctx.rotate(-dir * (Math.PI / 2));
+  ctx.translate(0, bodyCenterAboveFeet);
+  ctx.drawImage(
+    sheetImg,
+    sx,
+    sy,
+    sw,
+    sh,
+    -originX * scale,
+    -originY * scale,
+    sw * scale,
+    sh * scale
+  );
+  ctx.restore();
+
+  // 4. Un poquito de sangre estática pintada en la cabeza/sien
+  const hx = Math.round(headFloorX + dir * 2);
+  const hy = Math.round(-lieThicknessY - 3);
+  ctx.fillStyle = '#7f1d1d';
+  ctx.fillRect(hx - 2, hy, 5, 3);
+  ctx.fillStyle = '#dc2626';
+  ctx.fillRect(hx - 1, hy + 1, 3, 2);
+  ctx.fillRect(hx - dir * 3, hy + 2, 2, 2);
+  ctx.restore();
+
+  ctx.imageSmoothingEnabled = prevSmooth;
+  return true;
+}

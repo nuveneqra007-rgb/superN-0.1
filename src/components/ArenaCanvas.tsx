@@ -70,6 +70,13 @@ import {
   stepBotRigbyAction,
 } from '../game/fighter/botRigbyRenderer';
 import {
+  computePlayerRigbyMuzzleWorld,
+  preloadAllPlayerRigbySheets,
+  renderDeadPlayerRigby,
+  renderPlayerRigby,
+  toPlayerRigbySlug,
+} from '../game/fighter/playerRigbyRenderer';
+import {
   MAX_SHELL_CASINGS,
   MOBILE_MAX_SHELL_CASINGS,
   renderShellCasings,
@@ -1338,18 +1345,25 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
     const shooterBotRigbySlug =
       shooterCharId === 'bot' ? getBotSpriteSlug(shooter.faction) : null;
+    const shooterPlayerRigbySlug = toPlayerRigbySlug(shooterCharId);
     const rigbyMuzzleWorld = shooterBotRigbySlug
       ? computeBotRigbyMuzzleWorld({
           slug: shooterBotRigbySlug,
           bot: shooter,
           worldTick: s.worldTick,
         })
+      : shooterPlayerRigbySlug
+      ? computePlayerRigbyMuzzleWorld({
+          slug: shooterPlayerRigbySlug,
+          player: shooter,
+          worldTick: s.worldTick,
+        })
       : null;
 
-    const muzzleWorld = layeredAnchors
-      ? layeredAnchors.muzzle
-      : rigbyMuzzleWorld
+    const muzzleWorld = rigbyMuzzleWorld
       ? { x: rigbyMuzzleWorld.x, y: rigbyMuzzleWorld.y }
+      : layeredAnchors
+      ? layeredAnchors.muzzle
       : computeWeaponMuzzleWorld({
           x: shooter.x,
           y: shooter.y,
@@ -14730,31 +14744,39 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         const activeTwoHandSheet = isP1 ? s.p1TwoHandSheet : (isP2Human ? s.botTwoHandSheet : null);
         const activeOneHandSheet = isP1 ? s.p1OneHandSheet : (isP2Human ? s.botOneHandSheet : null);
         const activeMeleeSheet = isP1 ? s.p1MeleeSheet : isP2Human ? s.botMeleeSheet : null;
-        // Sombra de contacto elíptica para personajes caídos (vivos proyectan su sombra limpia en renderGroundedShadow)
         if (!p.isAlive) {
+          const deadPlayerRigbySlug = toPlayerRigbySlug(charId);
+          const isRigbyDeadTarget = Boolean(
+            (charId === 'bot' && botSlug) || deadPlayerRigbySlug
+          );
+          if (isRigbyDeadTarget) {
+            // Cuerpo 100% plano al ras del suelo (sin inclinación fantasma) + sangre estática en la cabeza
+            const floorY = p.y + GameConstants.HitboxStand.y / 2 + 2;
+            ctx.save();
+            ctx.translate(p.x, floorY);
+            ctx.globalAlpha = 0.96;
+            const renderedDead =
+              (charId === 'bot' && botSlug && renderDeadBotRigby(ctx, botSlug, p.facingRight)) ||
+              (deadPlayerRigbySlug && renderDeadPlayerRigby(ctx, deadPlayerRigbySlug, p.facingRight));
+            ctx.restore();
+            if (renderedDead) {
+              return;
+            }
+          }
+
+          // Fallback para sprites legacy no-Rigby2D
           ctx.save();
           ctx.fillStyle = 'rgba(6, 8, 12, 0.52)';
           ctx.beginPath();
           ctx.ellipse(p.x, p.y + 16, charW * 0.45, 5, 0, 0, Math.PI * 2);
           ctx.fill();
           ctx.restore();
-        }
 
-        if (!p.isAlive) {
           ctx.save();
           ctx.translate(p.x, p.y + 16);
           ctx.rotate((p.facingRight ? 1 : -1) * 1.5);
           ctx.globalAlpha = 0.65;
-          if (charId === 'bot' && botSlug && renderDeadBotRigby(ctx, botSlug)) {
-            if (!isP1 && isDuplicateFaction) {
-              ctx.save();
-              ctx.globalCompositeOperation = 'source-atop';
-              ctx.fillStyle = nameTagColor;
-              ctx.globalAlpha = 0.25;
-              ctx.fillRect(drawX, drawY, charW, charH);
-              ctx.restore();
-            }
-          } else {
+          {
             const deadImg = isP1 || isP2Human ? (idleImg || sprite) : (sprite || s.botIdleSprite);
             if (deadImg && deadImg.complete && deadImg.naturalWidth > 0) {
               ctx.drawImage(deadImg, drawX, drawY, charW, charH);
@@ -14871,6 +14893,36 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             rollProgress: rigbyRollProgress,
             isHolstered: isHumanHolstered,
           });
+        } else {
+          const playerRigbySlug = toPlayerRigbySlug(charId);
+          if (playerRigbySlug) {
+            preloadAllPlayerRigbySheets();
+            const heroRollProgress = isP1
+              ? s.p1Controller.rollProgress
+              : isP2Human
+              ? s.p2Controller.rollProgress
+              : Math.min(1, Math.max(0, 1 - p.rollTicks / (GameConstants.RollDurationTicks || 18)));
+            const isHeroHolstered =
+              (p.equipState === 'holstered' || p.equipState === 'holstering') &&
+              !p.isAiming &&
+              !p.isPistolShooting &&
+              !p.isRifleShooting &&
+              !p.isOneHandAttacking &&
+              !p.isTwoHandAttacking &&
+              !p.isSwordAttacking &&
+              !p.isThrowing &&
+              (p.weaponGuardTicks || 0) <= 0;
+            renderedByBotRigby = renderPlayerRigby({
+              ctx,
+              slug: playerRigbySlug,
+              player: p,
+              weaponImages: s.weaponImages,
+              worldTick: s.worldTick,
+              isRolling: Boolean(isRolling),
+              rollProgress: heroRollProgress,
+              isHolstered: isHeroHolstered,
+            });
+          }
         }
 
         // Estado de caminata activo sobre el suelo

@@ -8,9 +8,29 @@ import { PhysicsRect } from './PhysicsStep';
 import { PlayerState } from './PlayerState';
 import { WeaponDatabase, WeaponType, getWeapon, getWeaponBallisticType } from './WeaponData';
 
+export type BotMeleeStyle =
+  | 'street_dirty'
+  | 'slide_punk'
+  | 'charge_brawler'
+  | 'quickdraw_duelist'
+  | 'counter_guard'
+  | 'riot_breach'
+  | 'martial_counter'
+  | 'flank_assassin'
+  | 'kite_evade'
+  | 'tactical_cqc'
+  | 'relentless_swarm'
+  | 'colossus_smash'
+  | 'berserk_frenzy'
+  | 'juggernaut_smash';
+
 export interface BotTacticalProfile {
   faction: BotFaction;
   styleLabel: string;
+  meleeStyle: BotMeleeStyle;
+  signatureFirearms: WeaponType[];
+  signatureMelees: WeaponType[];
+  forbidsFirearms?: boolean;
   preferredMinDist: number;
   preferredMaxDist: number;
   meleeAffinity: number; // 0..1
@@ -31,6 +51,9 @@ export const BOT_TACTICAL_PROFILES: Record<BotFaction, BotTacticalProfile> = {
   [BotFaction.Thug]: {
     faction: BotFaction.Thug,
     styleLabel: 'Oportunista',
+    meleeStyle: 'street_dirty',
+    signatureFirearms: [WeaponType.Pistol, WeaponType.SawedOff, WeaponType.MachinePistol],
+    signatureMelees: [WeaponType.Bat, WeaponType.Bottle, WeaponType.LeadPipe, WeaponType.Chair],
     preferredMinDist: 30,
     preferredMaxDist: 260,
     meleeAffinity: 0.72,
@@ -49,6 +72,9 @@ export const BOT_TACTICAL_PROFILES: Record<BotFaction, BotTacticalProfile> = {
   [BotFaction.Punk]: {
     faction: BotFaction.Punk,
     styleLabel: 'Pendenciero',
+    meleeStyle: 'slide_punk',
+    signatureFirearms: [WeaponType.Uzi, WeaponType.SawedOff, WeaponType.Molotov],
+    signatureMelees: [WeaponType.Chain, WeaponType.Knife, WeaponType.Pipe, WeaponType.Bottle],
     preferredMinDist: 22,
     preferredMaxDist: 210,
     meleeAffinity: 0.9,
@@ -67,6 +93,9 @@ export const BOT_TACTICAL_PROFILES: Record<BotFaction, BotTacticalProfile> = {
   [BotFaction.Biker]: {
     faction: BotFaction.Biker,
     styleLabel: 'Brawler Vampiro',
+    meleeStyle: 'charge_brawler',
+    signatureFirearms: [WeaponType.SawedOff, WeaponType.Shotgun, WeaponType.Pistol45, WeaponType.Molotov],
+    signatureMelees: [WeaponType.Chain, WeaponType.Bat, WeaponType.Axe, WeaponType.Hammer],
     preferredMinDist: 20,
     preferredMaxDist: 220,
     meleeAffinity: 0.88,
@@ -85,6 +114,9 @@ export const BOT_TACTICAL_PROFILES: Record<BotFaction, BotTacticalProfile> = {
   [BotFaction.Gangster]: {
     faction: BotFaction.Gangster,
     styleLabel: 'Ráfaga Móvil',
+    meleeStyle: 'quickdraw_duelist',
+    signatureFirearms: [WeaponType.TommyGun, WeaponType.Pistol45, WeaponType.Revolver],
+    signatureMelees: [WeaponType.Bat, WeaponType.Knife, WeaponType.CueStick],
     preferredMinDist: 140,
     preferredMaxDist: 360,
     meleeAffinity: 0.35,
@@ -103,6 +135,9 @@ export const BOT_TACTICAL_PROFILES: Record<BotFaction, BotTacticalProfile> = {
   [BotFaction.Police]: {
     faction: BotFaction.Police,
     styleLabel: 'Táctico Reglamentario',
+    meleeStyle: 'counter_guard',
+    signatureFirearms: [WeaponType.Pistol, WeaponType.Shotgun, WeaponType.SMG],
+    signatureMelees: [WeaponType.Baton, WeaponType.ShockBaton],
     preferredMinDist: 165,
     preferredMaxDist: 390,
     meleeAffinity: 0.3,
@@ -121,6 +156,9 @@ export const BOT_TACTICAL_PROFILES: Record<BotFaction, BotTacticalProfile> = {
   [BotFaction.MetroCop]: {
     faction: BotFaction.MetroCop,
     styleLabel: 'Asalto Antidisturbios',
+    meleeStyle: 'riot_breach',
+    signatureFirearms: [WeaponType.Shotgun, WeaponType.MP50, WeaponType.SMG],
+    signatureMelees: [WeaponType.ShockBaton, WeaponType.Baton],
     preferredMinDist: 85,
     preferredMaxDist: 235,
     meleeAffinity: 0.45,
@@ -139,6 +177,9 @@ export const BOT_TACTICAL_PROFILES: Record<BotFaction, BotTacticalProfile> = {
   [BotFaction.Mutant]: {
     faction: BotFaction.Mutant,
     styleLabel: 'Coloso Imparable',
+    meleeStyle: 'colossus_smash',
+    signatureFirearms: [WeaponType.GLauncher, WeaponType.DarkShotgun],
+    signatureMelees: [WeaponType.Hammer, WeaponType.Axe, WeaponType.LeadPipe, WeaponType.Fists],
     preferredMinDist: 18,
     preferredMaxDist: 140,
     meleeAffinity: 0.96,
@@ -157,6 +198,10 @@ export const BOT_TACTICAL_PROFILES: Record<BotFaction, BotTacticalProfile> = {
   [BotFaction.Zombie]: {
     faction: BotFaction.Zombie,
     styleLabel: 'Acechador Infecto',
+    meleeStyle: 'relentless_swarm',
+    signatureFirearms: [],
+    signatureMelees: [WeaponType.Fists, WeaponType.Bottle, WeaponType.LeadPipe],
+    forbidsFirearms: true,
     preferredMinDist: 14,
     preferredMaxDist: 65,
     meleeAffinity: 1.0,
@@ -175,6 +220,9 @@ export const BOT_TACTICAL_PROFILES: Record<BotFaction, BotTacticalProfile> = {
   [BotFaction.Soldier]: {
     faction: BotFaction.Soldier,
     styleLabel: 'Infantería Táctica',
+    meleeStyle: 'tactical_cqc',
+    signatureFirearms: [WeaponType.Assault, WeaponType.Carbine, WeaponType.Rifle, WeaponType.Grenade],
+    signatureMelees: [WeaponType.Knife, WeaponType.Machete, WeaponType.Flagpole],
     preferredMinDist: 170,
     preferredMaxDist: 440,
     meleeAffinity: 0.35,
@@ -193,6 +241,9 @@ export const BOT_TACTICAL_PROFILES: Record<BotFaction, BotTacticalProfile> = {
   [BotFaction.Agent]: {
     faction: BotFaction.Agent,
     styleLabel: 'Élite Evasiva',
+    meleeStyle: 'martial_counter',
+    signatureFirearms: [WeaponType.SilencedPistol, WeaponType.Pistol45, WeaponType.MP50],
+    signatureMelees: [WeaponType.Knife, WeaponType.Baton, WeaponType.Fists],
     preferredMinDist: 145,
     preferredMaxDist: 380,
     meleeAffinity: 0.5,
@@ -211,6 +262,9 @@ export const BOT_TACTICAL_PROFILES: Record<BotFaction, BotTacticalProfile> = {
   [BotFaction.Assassin]: {
     faction: BotFaction.Assassin,
     styleLabel: 'Flanqueador Letal',
+    meleeStyle: 'flank_assassin',
+    signatureFirearms: [WeaponType.SilencedPistol, WeaponType.SilencedUzi, WeaponType.Bow],
+    signatureMelees: [WeaponType.Katana, WeaponType.Knife, WeaponType.Sword],
     preferredMinDist: 18,
     preferredMaxDist: 140,
     meleeAffinity: 0.95,
@@ -229,6 +283,9 @@ export const BOT_TACTICAL_PROFILES: Record<BotFaction, BotTacticalProfile> = {
   [BotFaction.Cowboy]: {
     faction: BotFaction.Cowboy,
     styleLabel: 'Duelista Preciso',
+    meleeStyle: 'quickdraw_duelist',
+    signatureFirearms: [WeaponType.Revolver, WeaponType.Magnum, WeaponType.Rifle, WeaponType.SawedOff],
+    signatureMelees: [WeaponType.Whip, WeaponType.Knife, WeaponType.Bottle],
     preferredMinDist: 185,
     preferredMaxDist: 430,
     meleeAffinity: 0.28,
@@ -247,6 +304,9 @@ export const BOT_TACTICAL_PROFILES: Record<BotFaction, BotTacticalProfile> = {
   [BotFaction.Sniper]: {
     faction: BotFaction.Sniper,
     styleLabel: 'Tirador de Altura',
+    meleeStyle: 'kite_evade',
+    signatureFirearms: [WeaponType.Sniper, WeaponType.Bow, WeaponType.SilencedPistol, WeaponType.Rifle],
+    signatureMelees: [WeaponType.Knife, WeaponType.Machete],
     preferredMinDist: 280,
     preferredMaxDist: 720,
     meleeAffinity: 0.15,
@@ -265,6 +325,9 @@ export const BOT_TACTICAL_PROFILES: Record<BotFaction, BotTacticalProfile> = {
   [BotFaction.Boss_Berserker]: {
     faction: BotFaction.Boss_Berserker,
     styleLabel: 'Jefe Implacable',
+    meleeStyle: 'berserk_frenzy',
+    signatureFirearms: [WeaponType.Flamethrower, WeaponType.DarkShotgun, WeaponType.SawedOff],
+    signatureMelees: [WeaponType.Chainsaw, WeaponType.Axe, WeaponType.Machete, WeaponType.Sword],
     preferredMinDist: 16,
     preferredMaxDist: 130,
     meleeAffinity: 0.98,
@@ -283,6 +346,9 @@ export const BOT_TACTICAL_PROFILES: Record<BotFaction, BotTacticalProfile> = {
   [BotFaction.Boss_Tank]: {
     faction: BotFaction.Boss_Tank,
     styleLabel: 'Artillería Pesada',
+    meleeStyle: 'juggernaut_smash',
+    signatureFirearms: [WeaponType.M60, WeaponType.Bazooka, WeaponType.GLauncher, WeaponType.Flamethrower, WeaponType.Lazer],
+    signatureMelees: [WeaponType.Hammer, WeaponType.Chainsaw, WeaponType.Axe],
     preferredMinDist: 165,
     preferredMaxDist: 480,
     meleeAffinity: 0.55,
@@ -301,6 +367,9 @@ export const BOT_TACTICAL_PROFILES: Record<BotFaction, BotTacticalProfile> = {
   [BotFaction.Ninja]: {
     faction: BotFaction.Ninja,
     styleLabel: 'Sombra Ágil',
+    meleeStyle: 'flank_assassin',
+    signatureFirearms: [WeaponType.SilencedPistol, WeaponType.Bow],
+    signatureMelees: [WeaponType.Katana, WeaponType.Sword, WeaponType.Knife],
     preferredMinDist: 24,
     preferredMaxDist: 240,
     meleeAffinity: 0.85,
@@ -319,6 +388,9 @@ export const BOT_TACTICAL_PROFILES: Record<BotFaction, BotTacticalProfile> = {
   [BotFaction.Gymrat]: {
     faction: BotFaction.Gymrat,
     styleLabel: 'Fuerza Bruta',
+    meleeStyle: 'charge_brawler',
+    signatureFirearms: [WeaponType.Shotgun, WeaponType.SawedOff],
+    signatureMelees: [WeaponType.Hammer, WeaponType.Bat, WeaponType.Fists],
     preferredMinDist: 20,
     preferredMaxDist: 180,
     meleeAffinity: 0.9,
@@ -337,6 +409,9 @@ export const BOT_TACTICAL_PROFILES: Record<BotFaction, BotTacticalProfile> = {
   [BotFaction.Santa]: {
     faction: BotFaction.Santa,
     styleLabel: 'Superviviente Pesado',
+    meleeStyle: 'tactical_cqc',
+    signatureFirearms: [WeaponType.Shotgun, WeaponType.GLauncher, WeaponType.Pistol],
+    signatureMelees: [WeaponType.Axe, WeaponType.Bat],
     preferredMinDist: 130,
     preferredMaxDist: 340,
     meleeAffinity: 0.45,
@@ -1212,4 +1287,275 @@ export function isTelegraphedSightlineWeapon(weaponType: WeaponType): boolean {
     weaponType === WeaponType.Lazer
   );
 }
+
+// =============================================================
+// IDENTIDAD DE COMBATE: Maestría de Armas + Saqueo Inteligente
+// =============================================================
+
+export type BotWeaponMasteryTier = 'signature' | 'proficient' | 'unfamiliar' | 'forbidden';
+
+export interface BotWeaponMastery {
+  tier: BotWeaponMasteryTier;
+  spreadMult: number;
+  aimAcquireMult: number;
+  damageMult: number;
+  meleeCooldownMult: number;
+  pickupPriority: number;
+}
+
+const MASTERY_PRESETS: Record<BotWeaponMasteryTier, BotWeaponMastery> = {
+  signature: {
+    tier: 'signature',
+    spreadMult: 0.72,
+    aimAcquireMult: 0.78,
+    damageMult: 1.12,
+    meleeCooldownMult: 0.86,
+    pickupPriority: 100,
+  },
+  proficient: {
+    tier: 'proficient',
+    spreadMult: 1.0,
+    aimAcquireMult: 1.0,
+    damageMult: 1.0,
+    meleeCooldownMult: 1.0,
+    pickupPriority: 55,
+  },
+  unfamiliar: {
+    tier: 'unfamiliar',
+    spreadMult: 1.28,
+    aimAcquireMult: 1.22,
+    damageMult: 0.92,
+    meleeCooldownMult: 1.12,
+    pickupPriority: 20,
+  },
+  forbidden: {
+    tier: 'forbidden',
+    spreadMult: 1.5,
+    aimAcquireMult: 1.5,
+    damageMult: 0.75,
+    meleeCooldownMult: 1.25,
+    pickupPriority: 0,
+  },
+};
+
+const SPECIALIZED_HEAVY_FIREARMS: ReadonlySet<WeaponType> = new Set([
+  WeaponType.Bazooka,
+  WeaponType.GLauncher,
+  WeaponType.M60,
+  WeaponType.Flamethrower,
+  WeaponType.Lazer,
+  WeaponType.Sniper,
+]);
+
+/**
+ * Evalúa la maestría de un arquetipo de bot con un arma específica.
+ * Determina precisión, velocidad de encare, daño, cadencia melee y prioridad de saqueo.
+ */
+export function getBotWeaponMastery(
+  faction: BotFaction,
+  weaponType: WeaponType
+): BotWeaponMastery {
+  const profile = getBotTacticalProfile(faction);
+  const wData = WeaponDatabase[weaponType] || getWeapon(weaponType);
+
+  if (profile.forbidsFirearms && wData.category === 'Firearm') {
+    return MASTERY_PRESETS.forbidden;
+  }
+
+  if (
+    profile.signatureFirearms.includes(weaponType) ||
+    profile.signatureMelees.includes(weaponType)
+  ) {
+    return MASTERY_PRESETS.signature;
+  }
+
+  if (wData.category === 'Firearm') {
+    if (profile.firearmAffinity <= 0) {
+      return MASTERY_PRESETS.forbidden;
+    }
+    if (SPECIALIZED_HEAVY_FIREARMS.has(weaponType)) {
+      return MASTERY_PRESETS.unfamiliar;
+    }
+    return profile.firearmAffinity >= 0.65
+      ? MASTERY_PRESETS.proficient
+      : MASTERY_PRESETS.unfamiliar;
+  }
+
+  if (wData.category === 'Melee') {
+    if (weaponType === WeaponType.Chainsaw) {
+      return profile.meleeAffinity >= 0.9
+        ? MASTERY_PRESETS.proficient
+        : MASTERY_PRESETS.unfamiliar;
+    }
+    return profile.meleeAffinity >= 0.5
+      ? MASTERY_PRESETS.proficient
+      : MASTERY_PRESETS.unfamiliar;
+  }
+
+  if (wData.category === 'Throwable') {
+    if (profile.forbidsFirearms) {
+      return MASTERY_PRESETS.forbidden;
+    }
+    return profile.grenadeTendency >= 0.45
+      ? MASTERY_PRESETS.proficient
+      : MASTERY_PRESETS.unfamiliar;
+  }
+
+  return MASTERY_PRESETS.proficient;
+}
+
+export interface WorldWeaponPickupLike {
+  id?: number;
+  weaponType: WeaponType;
+  x: number;
+  y: number;
+  pickupCooldownTicks?: number;
+}
+
+export interface SelectedBotWeaponPickup<
+  T extends WorldWeaponPickupLike = WorldWeaponPickupLike
+> {
+  pickup: T;
+  dist: number;
+  mastery: BotWeaponMastery;
+  score: number;
+  isUpgrade: boolean;
+  isRefill: boolean;
+}
+
+/**
+ * Selecciona la mejor arma en el suelo para un bot combinando su maestría de armas
+ * (`pickupPriority`) y la distancia. Permite que el bot mejore de un arma genérica
+ * hacia un arma firma superior, y garantiza que arquetipos como Zombie jamás recojan
+ * armas de fuego.
+ */
+export function selectBestWorldWeaponForBot<T extends WorldWeaponPickupLike>(
+  faction: BotFaction,
+  currentWeapon: WeaponType,
+  currentAmmo: number,
+  botX: number,
+  botY: number,
+  pickups: ReadonlyArray<T>
+): SelectedBotWeaponPickup<T> | null {
+  if (!pickups || pickups.length === 0) return null;
+
+  const profile = getBotTacticalProfile(faction);
+  const curData = WeaponDatabase[currentWeapon] || getWeapon(currentWeapon);
+  const curIsFists = currentWeapon === WeaponType.Fists;
+  const curIsFirearm = !curIsFists && curData.category === 'Firearm';
+  const curHasLoadedGun = curIsFirearm && currentAmmo > 0;
+  const curIsMelee = !curIsFists && curData.category === 'Melee';
+  const curMastery = getBotWeaponMastery(faction, currentWeapon);
+
+  let best: SelectedBotWeaponPickup<T> | null = null;
+
+  for (let i = 0; i < pickups.length; i++) {
+    const w = pickups[i];
+    if (!w || (w.pickupCooldownTicks ?? 0) > 0) continue;
+
+    // Ignorar armas colgadas directamente sobre la cabeza fuera del alcance de salto
+    const dy = w.y - botY;
+    const dx = Math.abs(w.x - botX);
+    if (dy < -170 && dx < 60) continue;
+
+    const wData = WeaponDatabase[w.weaponType] || getWeapon(w.weaponType);
+    const mastery = getBotWeaponMastery(faction, w.weaponType);
+    if (mastery.tier === 'forbidden' || mastery.pickupPriority <= 0) continue;
+
+    const isSameRefill =
+      w.weaponType === currentWeapon &&
+      curIsFirearm &&
+      currentAmmo < Math.ceil(curData.magSize * 0.5);
+
+    const isSignatureUpgrade =
+      mastery.tier === 'signature' &&
+      w.weaponType !== currentWeapon &&
+      (curMastery.tier !== 'signature' ||
+        curIsFists ||
+        (curIsFirearm && currentAmmo <= 0) ||
+        (curIsMelee && wData.category === 'Firearm' && profile.firearmAffinity >= 0.7));
+
+    let eligible = false;
+    let isUpgrade = false;
+
+    if (curHasLoadedGun) {
+      if (isSameRefill) {
+        eligible = true;
+      } else if (isSignatureUpgrade) {
+        // Permite cambiar un arma de fuego genérica por un arma firma del arquetipo
+        if (
+          wData.category === 'Firearm' ||
+          (wData.category === 'Melee' && profile.meleeAffinity >= 0.85 && curMastery.tier !== 'signature')
+        ) {
+          eligible = true;
+          isUpgrade = true;
+        }
+      }
+    } else if (curIsMelee) {
+      if (isSignatureUpgrade) {
+        if (wData.category === 'Firearm' && profile.firearmAffinity > 0) {
+          eligible = true;
+          isUpgrade = true;
+        } else if (wData.category === 'Melee') {
+          eligible = true;
+          isUpgrade = true;
+        }
+      } else if (
+        wData.category === 'Firearm' &&
+        profile.firearmAffinity > 0 &&
+        mastery.pickupPriority >= 55 &&
+        profile.firearmAffinity >= profile.meleeAffinity * 0.75
+      ) {
+        eligible = true;
+        isUpgrade = true;
+      } else if (
+        wData.category === 'Melee' &&
+        mastery.pickupPriority > curMastery.pickupPriority
+      ) {
+        eligible = true;
+        isUpgrade = true;
+      }
+    } else {
+      // Desarmado (Fists) o arma de fuego descargada
+      if (w.weaponType !== WeaponType.Fists) {
+        eligible = true;
+        isUpgrade = mastery.tier === 'signature';
+      }
+    }
+
+    if (!eligible) continue;
+
+    const dist = Math.hypot(w.x - botX, w.y - botY);
+    const categoryAffinityBonus =
+      wData.category === 'Firearm'
+        ? profile.firearmAffinity * 38
+        : wData.category === 'Melee'
+        ? profile.meleeAffinity * 30
+        : wData.category === 'Throwable'
+        ? profile.grenadeTendency * 20
+        : 15;
+    const signatureBonus = mastery.tier === 'signature' ? 55 : 0;
+    const refillBonus = isSameRefill ? 28 : 0;
+    const score =
+      mastery.pickupPriority +
+      categoryAffinityBonus +
+      signatureBonus +
+      refillBonus -
+      dist * 0.28;
+
+    if (!best || score > best.score) {
+      best = {
+        pickup: w,
+        dist,
+        mastery,
+        score,
+        isUpgrade,
+        isRefill: isSameRefill,
+      };
+    }
+  }
+
+  return best;
+}
+
 

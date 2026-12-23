@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BotAIType, BotFaction, CANONICAL_BOT_FACTIONS } from './BotData';
+import { BotAIType, BotArchetypeDatabase, BotFaction, CANONICAL_BOT_FACTIONS } from './BotData';
 import { BotAI, BotAIState, createBotFSMData } from './BotFSM';
 import {
   BOT_TACTICAL_PROFILES,
@@ -10,13 +10,15 @@ import {
   evaluateHazardThreat,
   findExplosiveBarrelOpportunity,
   findPlatformStepToward,
+  getBotWeaponMastery,
   getWeaponEffectiveRange,
   hasLineOfSight,
   isProjectileThreatening,
   isTelegraphedSightlineWeapon,
+  selectBestWorldWeaponForBot,
   stepSmoothedAimAngle,
 } from './BotTactics';
-import { createPlayerState } from './PlayerState';
+import { createPlayerState, PlayerFSMState } from './PlayerState';
 import { WeaponType } from './WeaponData';
 
 test('los 15 arquetipos canónicos tienen perfil táctico diferenciado', () => {
@@ -411,5 +413,236 @@ test('isTelegraphedSightlineWeapon identifica Sniper, Bazooka y Lazer para líne
   assert.equal(isTelegraphedSightlineWeapon(WeaponType.Pistol), false);
   assert.equal(isTelegraphedSightlineWeapon(WeaponType.Uzi), false);
 });
+
+test('los 15 bots canónicos tienen meleeStyle, signatureFirearms, signatureMelees y maestría coherente', () => {
+  assert.equal(CANONICAL_BOT_FACTIONS.length, 15);
+  for (const faction of CANONICAL_BOT_FACTIONS) {
+    const profile = BOT_TACTICAL_PROFILES[faction];
+    assert.ok(profile.meleeStyle, `Falta meleeStyle para ${faction}`);
+    assert.ok(Array.isArray(profile.signatureFirearms), `Falta signatureFirearms para ${faction}`);
+    assert.ok(profile.signatureMelees.length > 0, `Falta signatureMelees para ${faction}`);
+
+    // preferredWeapon en BotData debe ser coherente con sus armas firma
+    const arch = BotArchetypeDatabase[faction];
+    assert.ok(arch.preferredWeapon, `Falta preferredWeapon en BotData para ${faction}`);
+    const prefMastery = getBotWeaponMastery(faction, arch.preferredWeapon);
+    assert.equal(
+      prefMastery.tier,
+      'signature',
+      `preferredWeapon (${arch.preferredWeapon}) de ${faction} debe ser tier 'signature'`
+    );
+  }
+
+  // Assassin: firma con SilencedPistol/SilencedUzi/Katana, unfamiliar con Bazooka
+  const assassinSp = getBotWeaponMastery(BotFaction.Assassin, WeaponType.SilencedPistol);
+  assert.equal(assassinSp.tier, 'signature');
+  assert.equal(assassinSp.spreadMult, 0.72);
+  assert.equal(assassinSp.aimAcquireMult, 0.78);
+  assert.equal(assassinSp.damageMult, 1.12);
+  assert.equal(assassinSp.meleeCooldownMult, 0.86);
+  assert.equal(assassinSp.pickupPriority, 100);
+  assert.equal(getBotWeaponMastery(BotFaction.Assassin, WeaponType.SilencedUzi).tier, 'signature');
+  assert.equal(getBotWeaponMastery(BotFaction.Assassin, WeaponType.Katana).tier, 'signature');
+  const assassinBazooka = getBotWeaponMastery(BotFaction.Assassin, WeaponType.Bazooka);
+  assert.equal(assassinBazooka.tier, 'unfamiliar');
+  assert.equal(assassinBazooka.spreadMult, 1.28);
+  assert.equal(assassinBazooka.pickupPriority, 20);
+
+  // Zombie: forbidsFirearms = true y cualquier arma de fuego es 'forbidden' (pickupPriority = 0)
+  assert.equal(BOT_TACTICAL_PROFILES[BotFaction.Zombie].forbidsFirearms, true);
+  const zombiePistol = getBotWeaponMastery(BotFaction.Zombie, WeaponType.Pistol);
+  assert.equal(zombiePistol.tier, 'forbidden');
+  assert.equal(zombiePistol.pickupPriority, 0);
+  assert.equal(getBotWeaponMastery(BotFaction.Zombie, WeaponType.Assault).tier, 'forbidden');
+  assert.equal(getBotWeaponMastery(BotFaction.Zombie, WeaponType.Fists).tier, 'signature');
+
+  // Cowboy: signature con Revolver / Magnum, proficient con Shotgun, unfamiliar con Bazooka
+  assert.equal(getBotWeaponMastery(BotFaction.Cowboy, WeaponType.Revolver).tier, 'signature');
+  assert.equal(getBotWeaponMastery(BotFaction.Cowboy, WeaponType.Magnum).tier, 'signature');
+  assert.equal(getBotWeaponMastery(BotFaction.Cowboy, WeaponType.Shotgun).tier, 'proficient');
+  assert.equal(getBotWeaponMastery(BotFaction.Cowboy, WeaponType.Bazooka).tier, 'unfamiliar');
+
+  // Boss_Tank: signature con M60 y Bazooka
+  assert.equal(getBotWeaponMastery(BotFaction.Boss_Tank, WeaponType.M60).tier, 'signature');
+  assert.equal(getBotWeaponMastery(BotFaction.Boss_Tank, WeaponType.Bazooka).tier, 'signature');
+});
+
+test('selectBestWorldWeaponForBot prioriza armas firma sobre genéricas y descarta armas prohibidas en Zombie', () => {
+  // Cowboy con Pistol (proficient, cargada) elige Revolver (signature) aunque un Bazooka (unfamiliar) esté más cerca
+  const cowboyPick = selectBestWorldWeaponForBot(
+    BotFaction.Cowboy,
+    WeaponType.Pistol,
+    12,
+    400,
+    460,
+    [
+      { id: 1, weaponType: WeaponType.Bazooka, x: 430, y: 460 },
+      { id: 2, weaponType: WeaponType.Revolver, x: 540, y: 460 },
+    ]
+  );
+  assert.ok(cowboyPick, 'Cowboy debe buscar su Revolver firma incluso cargando una pistola genérica');
+  assert.equal(cowboyPick.pickup.weaponType, WeaponType.Revolver);
+  assert.equal(cowboyPick.mastery.tier, 'signature');
+  assert.equal(cowboyPick.isUpgrade, true);
+
+  // Assassin desarmado prefiere Katana (signature) a 150px antes que Bazooka (unfamiliar) a 40px
+  const assassinPick = selectBestWorldWeaponForBot(
+    BotFaction.Assassin,
+    WeaponType.Fists,
+    0,
+    300,
+    460,
+    [
+      { id: 3, weaponType: WeaponType.Bazooka, x: 340, y: 460 },
+      { id: 4, weaponType: WeaponType.Katana, x: 450, y: 460 },
+    ]
+  );
+  assert.ok(assassinPick);
+  assert.equal(assassinPick.pickup.weaponType, WeaponType.Katana);
+
+  // Zombie ignora todas las armas de fuego tiradas en el suelo
+  const zombieFirearmsOnly = selectBestWorldWeaponForBot(
+    BotFaction.Zombie,
+    WeaponType.Fists,
+    0,
+    400,
+    460,
+    [
+      { id: 5, weaponType: WeaponType.M60, x: 420, y: 460 },
+      { id: 6, weaponType: WeaponType.Shotgun, x: 435, y: 460 },
+    ]
+  );
+  assert.equal(zombieFirearmsOnly, null, 'Zombie jamás debe seleccionar armas de fuego');
+
+  // Zombie sí puede recoger su arma melee firma (LeadPipe) mientras ignora armas de fuego más cercanas
+  const zombieWithPipe = selectBestWorldWeaponForBot(
+    BotFaction.Zombie,
+    WeaponType.Fists,
+    0,
+    400,
+    460,
+    [
+      { id: 7, weaponType: WeaponType.Pistol, x: 415, y: 460 },
+      { id: 8, weaponType: WeaponType.LeadPipe, x: 480, y: 460 },
+    ]
+  );
+  assert.ok(zombieWithPipe);
+  assert.equal(zombieWithPipe.pickup.weaponType, WeaponType.LeadPipe);
+});
+
+test('estilos CQC diferenciados producen decisiones distintas en BotFSM (flank_assassin, kite_evade, counter_guard, berserk_frenzy, quickdraw_duelist, relentless_swarm)', () => {
+  const floorPlatforms = [{ x: 0, y: 501, w: 960, h: 40, isOneWay: false }];
+
+  // 1. flank_assassin (Assassin): en CQC con dodge disponible rueda ATRAVESANDO al enemigo hacia su espalda
+  const assassin = createPlayerState(2, 'Asesino', true, 400, 460, BotFaction.Assassin);
+  assassin.onGround = true;
+  assassin.equippedWeapon = WeaponType.Katana;
+  const targetRight = createPlayerState(1, 'P1', false, 455, 460, BotFaction.Ninja);
+  targetRight.onGround = true;
+  const assassinAi = createBotFSMData(BotAIType.AssassinMelee, 'hard', BotFaction.Assassin);
+  const assassinState = BotAI.evaluate(assassin, assassinAi, targetRight, false, 9999, {
+    platforms: floorPlatforms,
+  });
+  const assassinInput = BotAI.computeInput(assassin, assassinAi, targetRight, assassinState, null, floorPlatforms);
+  assert.equal(assassinState, BotAIState.Dodge);
+  assert.ok(assassinInput.moveX > 0, 'flank_assassin debe rodar HACIA el enemigo para flanquear su espalda');
+  assert.equal(assassinInput.crouch, true);
+
+  // 2. kite_evade (Sniper): en CQC rueda ALEJÁNDOSE del enemigo (dirección opuesta a flank_assassin)
+  const sniper = createPlayerState(3, 'Francotirador', true, 400, 460, BotFaction.Sniper);
+  sniper.onGround = true;
+  sniper.equippedWeapon = WeaponType.Sniper;
+  sniper.ammo = 4;
+  const sniperAi = createBotFSMData(BotAIType.Hard, 'hard', BotFaction.Sniper);
+  const sniperState = BotAI.evaluate(sniper, sniperAi, targetRight, false, 9999, {
+    platforms: floorPlatforms,
+  });
+  const sniperInput = BotAI.computeInput(sniper, sniperAi, targetRight, sniperState, null, floorPlatforms);
+  assert.equal(sniperState, BotAIState.Dodge);
+  assert.ok(sniperInput.moveX < 0, 'kite_evade debe rodar ALEJÁNDOSE del rival');
+
+  // 3. counter_guard (Police): ante ataque melee cercano del rival activa guardia/bloqueo táctico (block=true)
+  const police = createPlayerState(4, 'Policía', true, 400, 460, BotFaction.Police);
+  police.onGround = true;
+  police.equippedWeapon = WeaponType.Baton;
+  const attackingTarget = createPlayerState(1, 'P1', false, 452, 460, BotFaction.Ninja);
+  attackingTarget.onGround = true;
+  attackingTarget.fsm = PlayerFSMState.MeleeAttack;
+  const policeAi = createBotFSMData(BotAIType.Grunt, 'normal', BotFaction.Police);
+  const policeState = BotAI.evaluate(police, policeAi, attackingTarget, false, 9999, {
+    platforms: floorPlatforms,
+  });
+  const policeGuardInput = BotAI.computeInput(
+    police,
+    policeAi,
+    attackingTarget,
+    policeState,
+    null,
+    floorPlatforms
+  );
+  assert.equal(policeState, BotAIState.Attack);
+  assert.equal(policeGuardInput.block, true, 'counter_guard debe levantar guardia cuando el rival ataca de cerca');
+  assert.equal(policeGuardInput.melee, false);
+
+  // Cuando el rival ya no ataca, Police contraataca
+  attackingTarget.fsm = PlayerFSMState.Idle;
+  const policeCounterInput = BotAI.computeInput(
+    police,
+    policeAi,
+    attackingTarget,
+    BotAIState.Attack,
+    null,
+    floorPlatforms
+  );
+  assert.equal(policeCounterInput.block, false);
+  assert.equal(policeCounterInput.melee, true, 'counter_guard debe contraatacar en la ventana libre');
+
+  // 4. berserk_frenzy (Boss_Berserker): presión frontal sin bloquear ni retroceder incluso con currentComboPause > 0
+  const berserker = createPlayerState(5, 'Jefe Berserker', true, 400, 460, BotFaction.Boss_Berserker);
+  berserker.onGround = true;
+  berserker.equippedWeapon = WeaponType.Chainsaw;
+  const berserkerAi = createBotFSMData(BotAIType.Hulk, 'hard', BotFaction.Boss_Berserker);
+  berserkerAi.currentComboPause = 4;
+  const berserkerInput = BotAI.computeInput(
+    berserker,
+    berserkerAi,
+    targetRight,
+    BotAIState.Attack,
+    null,
+    floorPlatforms
+  );
+  assert.equal(berserkerInput.block, false, 'berserk_frenzy jamás bloquea');
+  assert.ok(berserkerInput.moveX > 0, 'berserk_frenzy mantiene presión frontal hacia el rival');
+  assert.ok(berserkerAi.currentComboPause < 4, 'berserk_frenzy reduce agresivamente currentComboPause');
+
+  // 5. quickdraw_duelist (Cowboy): da un golpe seco y en el siguiente tick retrocede para abrir duelo
+  const cowboy = createPlayerState(6, 'Pistolero', true, 400, 460, BotFaction.Cowboy);
+  cowboy.onGround = true;
+  cowboy.equippedWeapon = WeaponType.Revolver;
+  cowboy.ammo = 6;
+  const cowboyAi = createBotFSMData(BotAIType.Cowboy, 'normal', BotFaction.Cowboy);
+  const cowboyStrike = BotAI.computeInput(cowboy, cowboyAi, targetRight, BotAIState.Attack, null, floorPlatforms);
+  assert.equal(cowboyStrike.melee, true, 'quickdraw_duelist lanza golpe seco en CQC');
+  const cowboyStepBack = BotAI.computeInput(cowboy, cowboyAi, targetRight, BotAIState.Attack, null, floorPlatforms);
+  assert.equal(cowboyStepBack.melee, false);
+  assert.ok(cowboyStepBack.moveX < 0, 'quickdraw_duelist retrocede tras el golpe para recuperar distancia de duelo');
+
+  // 6. relentless_swarm (Zombie): persigue y golpea sin pausa y no entra a Pickup por armas de fuego
+  const zombie = createPlayerState(7, 'Zombi', true, 300, 460, BotFaction.Zombie);
+  zombie.onGround = true;
+  const zombieAi = createBotFSMData(BotAIType.Zombie, 'normal', BotFaction.Zombie);
+  const farTarget = createPlayerState(1, 'P1', false, 650, 460, BotFaction.Ninja);
+  const zombieState = BotAI.evaluate(zombie, zombieAi, farTarget, false, 40, {
+    platforms: floorPlatforms,
+    nearestWeaponType: WeaponType.Shotgun,
+    worldWeapons: [{ id: 9, weaponType: WeaponType.Shotgun, x: 330, y: 460 }],
+  });
+  assert.notEqual(zombieState, BotAIState.Pickup, 'Zombie nunca entra en Pickup por armas de fuego');
+  const zombieAttack = BotAI.computeInput(zombie, zombieAi, targetRight, BotAIState.Attack, null, floorPlatforms);
+  assert.equal(zombieAttack.melee, true);
+  assert.ok(zombieAttack.moveX > 0);
+  assert.equal(zombieAttack.block, false);
+});
+
 
 

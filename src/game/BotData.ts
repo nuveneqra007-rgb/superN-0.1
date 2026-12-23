@@ -73,8 +73,8 @@ export const BotArchetypeDatabase: Record<BotFaction, BotArchetypeData> = {
     damageTakenModifier: GameConstants.DT_Normal, // 1.00
     meleeForceModifier: 1.0,
     equipWeaponChance: 0.7,
-    preferredWeapon: WeaponType.Machete,
-    description: 'Enemigo común callejero, busca saquear objetos y combate cuerpo a cuerpo.',
+    preferredWeapon: WeaponType.Bat,
+    description: 'Matón callejero oportunista experto en bate, botellas, tuberías y pistolas baratas.',
     spriteUrl: '/assets/sprites/bot/thug.png',
   },
   [BotFaction.Punk]: {
@@ -87,8 +87,8 @@ export const BotArchetypeDatabase: Record<BotFaction, BotArchetypeData> = {
     damageTakenModifier: GameConstants.DT_Normal, // 1.00
     meleeForceModifier: 1.0,
     equipWeaponChance: 1.0,
-    preferredWeapon: WeaponType.Machete,
-    description: 'Rebelde agresivo siempre armado con armas blancas y gran empuje.',
+    preferredWeapon: WeaponType.Chain,
+    description: 'Rebelde veloz especialista en cadena, navaja, barridas agresivas y Uzi.',
     spriteUrl: '/assets/sprites/bot/punk.png',
   },
   [BotFaction.Biker]: {
@@ -102,8 +102,8 @@ export const BotArchetypeDatabase: Record<BotFaction, BotArchetypeData> = {
     meleeForceModifier: 1.1,
     lifestealOnHit: 4,
     equipWeaponChance: 0.8,
-    preferredWeapon: WeaponType.Machete,
-    description: 'Peleador callejero que recupera 4 HP al golpear cuerpo a cuerpo y puede desarmar.',
+    preferredWeapon: WeaponType.SawedOff,
+    description: 'Brawler temerario con escopeta recortada y cadena; carga de frente y roba 4 HP por golpe.',
     spriteUrl: '/assets/sprites/bot/biker.png',
   },
   [BotFaction.Gangster]: {
@@ -116,8 +116,8 @@ export const BotArchetypeDatabase: Record<BotFaction, BotArchetypeData> = {
     damageTakenModifier: GameConstants.DT_Normal, // 1.00
     meleeForceModifier: 1.0,
     equipWeaponChance: 1.0,
-    preferredWeapon: WeaponType.Uzi,
-    description: 'Miembro de banda urbana armado con subfusil Uzi y revólver de alta cadencia.',
+    preferredWeapon: WeaponType.TommyGun,
+    description: 'Mafioso urbano experto en Tommy Gun, Pistola .45 y duelo rápido a media distancia.',
     spriteUrl: '/assets/sprites/bot/gangster.png',
   },
   [BotFaction.Police]: {
@@ -131,7 +131,7 @@ export const BotArchetypeDatabase: Record<BotFaction, BotArchetypeData> = {
     meleeForceModifier: 1.0,
     equipWeaponChance: 1.0,
     preferredWeapon: WeaponType.Pistol,
-    description: 'Oficial de policía equipado con porra y pistola de servicio reglamentaria.',
+    description: 'Oficial reglamentario con pistola de servicio, porra y guardia táctica de contraataque.',
     spriteUrl: '/assets/sprites/bot/police.png',
   },
   [BotFaction.MetroCop]: {
@@ -145,7 +145,7 @@ export const BotArchetypeDatabase: Record<BotFaction, BotArchetypeData> = {
     meleeForceModifier: 1.0,
     equipWeaponChance: 1.0,
     preferredWeapon: WeaponType.Shotgun,
-    description: 'Fuerza antidisturbios táctica con escopeta de perdigones y mira láser.',
+    description: 'Unidad antidisturbios con escopeta, MP50, porra eléctrica y bloqueo firme de brecha.',
     spriteUrl: '/assets/sprites/bot/metrocop.png',
   },
   [BotFaction.Mutant]: {
@@ -158,8 +158,8 @@ export const BotArchetypeDatabase: Record<BotFaction, BotArchetypeData> = {
     damageTakenModifier: GameConstants.DT_Normal, // 1.00
     meleeForceModifier: 1.5,
     equipWeaponChance: 0.3,
-    preferredWeapon: WeaponType.Axe,
-    description: 'Mutante descomunal de enorme resistencia y fuerza de empuje brutal.',
+    preferredWeapon: WeaponType.Hammer,
+    description: 'Coloso descomunal experto en martillo pesado, hacha y embestidas sin retroceso.',
     spriteUrl: '/assets/sprites/bot/mutant.png',
   },
   [BotFaction.Zombie]: {
@@ -172,7 +172,8 @@ export const BotArchetypeDatabase: Record<BotFaction, BotArchetypeData> = {
     damageTakenModifier: GameConstants.DT_Normal, // 1.00
     meleeForceModifier: 0.9,
     equipWeaponChance: 0.0,
-    description: 'Muerto viviente incansable cuyos arañazos infectan al objetivo.',
+    preferredWeapon: WeaponType.Fists,
+    description: 'Muerto viviente implacable que acecha con zarpazos constantes y jamás usa armas de fuego.',
     spriteUrl: '/assets/sprites/bot/zombie.png',
   },
   [BotFaction.Soldier]: {
@@ -185,8 +186,8 @@ export const BotArchetypeDatabase: Record<BotFaction, BotArchetypeData> = {
     damageTakenModifier: GameConstants.DT_Normal, // 1.00
     meleeForceModifier: 1.0,
     equipWeaponChance: 1.0,
-    preferredWeapon: WeaponType.Rifle,
-    description: 'Militar de asalto táctico entrenado en cobertura y disparos penetrantes.',
+    preferredWeapon: WeaponType.Assault,
+    description: 'Infantería táctica maestra en rifle de asalto, carabina, granadas y CQC disciplinado.',
     spriteUrl: '/assets/sprites/bot/soldier.png',
   },
   [BotFaction.Agent]: {
@@ -199,8 +200,8 @@ export const BotArchetypeDatabase: Record<BotFaction, BotArchetypeData> = {
     damageTakenModifier: GameConstants.DT_Normal, // 1.00
     meleeForceModifier: 1.0,
     equipWeaponChance: 1.0,
-    preferredWeapon: WeaponType.Pistol,
-    description: 'Agente secreto de élite con traje negro, gafas, reflejos rápidos y dodge roll.',
+    preferredWeapon: WeaponType.SilencedPistol,
+    description: 'Agente de élite experto en pistola silenciada, MP50, contraataque marcial y evasión.',
     spriteUrl: '/assets/sprites/bot/agent.png',
   },
   [BotFaction.Assassin]: {
@@ -213,8 +214,8 @@ export const BotArchetypeDatabase: Record<BotFaction, BotArchetypeData> = {
     damageTakenModifier: GameConstants.DT_Normal, // 1.00
     meleeForceModifier: 1.2,
     equipWeaponChance: 0.9,
-    preferredWeapon: WeaponType.Machete,
-    description: 'Ninja veloz con máscara y traje azul, armado con katana/machete hiperrápido.',
+    preferredWeapon: WeaponType.Katana,
+    description: 'Flanqueador letal maestro en katana y armas silenciadas que rueda tras la espalda rival.',
     spriteUrl: '/assets/sprites/bot/assassin.png',
   },
   [BotFaction.Cowboy]: {
@@ -227,8 +228,8 @@ export const BotArchetypeDatabase: Record<BotFaction, BotArchetypeData> = {
     damageTakenModifier: GameConstants.DT_Normal, // 1.00
     meleeForceModifier: 0.9,
     equipWeaponChance: 1.0,
-    preferredWeapon: WeaponType.Magnum,
-    description: 'Tirador del viejo oeste con sombrero, Magnum .44 y 15% probabilidad de desarmar.',
+    preferredWeapon: WeaponType.Revolver,
+    description: 'Duelista del viejo oeste experto en revólver, Magnum .44, látigo y disparo rápido.',
     spriteUrl: '/assets/sprites/bot/cowboy.png',
   },
   [BotFaction.Sniper]: {
@@ -242,7 +243,7 @@ export const BotArchetypeDatabase: Record<BotFaction, BotArchetypeData> = {
     meleeForceModifier: 0.8,
     equipWeaponChance: 1.0,
     preferredWeapon: WeaponType.Sniper,
-    description: 'Tirador de élite con visor rojo y rifle de precisión con mira láser.',
+    description: 'Tirador de precisión experto en rifle francotirador y arco que evade el cuerpo a cuerpo.',
     spriteUrl: '/assets/sprites/bot/sniper.png',
   },
   [BotFaction.Boss_Berserker]: {
@@ -256,8 +257,8 @@ export const BotArchetypeDatabase: Record<BotFaction, BotArchetypeData> = {
     meleeForceModifier: 2.2,
     lifestealOnHit: 5,
     equipWeaponChance: 1.0,
-    preferredWeapon: WeaponType.Axe,
-    description: 'Jefe implacable con gorra, torso al aire y hacha; roba 5 HP por impacto.',
+    preferredWeapon: WeaponType.Chainsaw,
+    description: 'Jefe frenético maestro en motosierra, hacha y lanzallamas; arrolla sin pausa y roba 5 HP.',
     spriteUrl: '/assets/sprites/bot/berserker.png',
   },
   [BotFaction.Boss_Tank]: {
@@ -270,8 +271,8 @@ export const BotArchetypeDatabase: Record<BotFaction, BotArchetypeData> = {
     damageTakenModifier: GameConstants.DT_VeryResistant, // 0.50 (deflects projectiles)
     meleeForceModifier: 2.5,
     equipWeaponChance: 0.8,
-    preferredWeapon: WeaponType.Bazooka,
-    description: 'Jefe robot acorazado con ojos rojos y armadura que reduce el daño un 50%.',
+    preferredWeapon: WeaponType.M60,
+    description: 'Coloso acorazado maestro en M60, bazooka y martillo; reduce daño un 50% y aplasta de frente.',
     spriteUrl: '/assets/sprites/bot/tank.png',
   },
   [BotFaction.Ninja]: {

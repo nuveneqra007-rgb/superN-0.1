@@ -118,7 +118,11 @@ import {
 } from '../game/GrenadeSystem';
 import { CONTROLS, isAnyPressed, CONTROLS_TEXT } from '../game/Controls';
 import { ArsenalView } from './ArsenalView';
-import { isProjectileThreatening } from '../game/BotTactics';
+import {
+  getBotWeaponMastery,
+  isProjectileThreatening,
+  selectBestWorldWeaponForBot,
+} from '../game/BotTactics';
 import {
   CombatMetricsTracker,
   KillfeedEntry,
@@ -1373,13 +1377,19 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       maxCasings: isMobileRef.current ? MOBILE_MAX_SHELL_CASINGS : MAX_SHELL_CASINGS,
     });
 
+    const botMasteryDmgMult =
+      shooter.isBot && shooter.faction
+        ? getBotWeaponMastery(shooter.faction, shooter.equippedWeapon).damageMult
+        : 1.0;
+
     const res = fireWeaponProjectiles({
       weaponType: shooter.equippedWeapon,
       shooterId: shooter.id,
       muzzleX: aimedMuzzleX,
       muzzleY: aimedMuzzleY,
       dir,
-      damageMultiplier: shooter.damageDealtModifier * (isSantaHeavyArsenal ? 1.15 : 1.0),
+      damageMultiplier:
+        shooter.damageDealtModifier * botMasteryDmgMult * (isSantaHeavyArsenal ? 1.15 : 1.0),
       nextEntityId: () => s.nextEntityId++,
       bulletColor,
       aimAngle,
@@ -2169,15 +2179,32 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           addSparks(target.x, target.y, '#fbbf24', 14);
         }
 
-        const rawDmg = options.allowZeroDamage ? 0 : (options.baseDamage + extraDamage) * backstabMult * (attacker.damageDealtModifier || 1.0);
+        const botGuarded =
+          target.isBot && (target.weaponGuardTicks || 0) > 0 && !options.guardBreak;
+        const guardMult = botGuarded ? 0.55 : 1.0;
+        const attackerMasteryMult =
+          attacker.isBot && attacker.faction
+            ? getBotWeaponMastery(attacker.faction, wType).damageMult
+            : 1.0;
+        if (botGuarded) {
+          addSparks(target.x, target.y - 6, '#94a3b8', 10);
+          extraStun = Math.min(extraStun, 8);
+        }
+        const rawDmg = options.allowZeroDamage
+          ? 0
+          : (options.baseDamage + extraDamage) *
+            backstabMult *
+            (attacker.damageDealtModifier || 1.0) *
+            attackerMasteryMult *
+            guardMult;
         const hitRes = CombatSystem.applyHit(target, {
           damage: rawDmg,
-          kbX: facingDir * options.kbX,
-          kbY: options.kbY ?? -60,
+          kbX: facingDir * options.kbX * (botGuarded ? 0.45 : 1.0),
+          kbY: botGuarded ? -20 : (options.kbY ?? -60),
           stunTicks: extraStun,
           hitStop: options.hitStop ?? 5,
           screenShake: options.screenShake ?? 12,
-          causedKnockdown: options.causedKnockdown,
+          causedKnockdown: botGuarded ? false : options.causedKnockdown,
           attacker,
           weaponType: wType,
           allowZeroDamage: options.allowZeroDamage,
@@ -2615,7 +2642,13 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           }
         }
       } else {
-        // Bot IA convencional (vsBot)
+        // Bot IA convencional (vsBot): respeta maestría y prohibiciones (ej. Zombie jamás recoge fuego)
+        const botFaction = fighter.faction ?? BotFaction.Thug;
+        const pickupMastery = getBotWeaponMastery(botFaction, w.weaponType);
+        if (pickupMastery.tier === 'forbidden' || pickupMastery.pickupPriority <= 0) {
+          continue;
+        }
+        const curMastery = getBotWeaponMastery(botFaction, fighter.equippedWeapon);
         const isSameWithAmmo =
           fighter.equippedWeapon === w.weaponType &&
           fighter.ammo >= Math.ceil(wData.magSize * 0.5);
@@ -2623,10 +2656,21 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         const isUnarmedOrEmpty =
           fighter.equippedWeapon === WeaponType.Fists ||
           (curWpnData.category === 'Firearm' && fighter.ammo <= 0);
+        const isSignatureUpgrade =
+          pickupMastery.tier === 'signature' &&
+          w.weaponType !== fighter.equippedWeapon &&
+          (curMastery.tier !== 'signature' || isUnarmedOrEmpty);
         const isFirearmUpgrade =
           wData.category === 'Firearm' &&
           curWpnData.category !== 'Firearm';
-        if (!isSameWithAmmo && (isUnarmedOrEmpty || isFirearmUpgrade || fighter.fsm === PlayerFSMState.Crouch || wantsSwapPressed)) {
+        if (
+          !isSameWithAmmo &&
+          (isUnarmedOrEmpty ||
+            isSignatureUpgrade ||
+            isFirearmUpgrade ||
+            fighter.fsm === PlayerFSMState.Crouch ||
+            wantsSwapPressed)
+        ) {
           mode = 'pickup';
         }
       }
@@ -11106,40 +11150,21 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           // P-D1: Selección y fijación de objetivo dinámico por bot (reevalúa cada 30 ticks)
           const target = pickTarget(inst, allFighters) || p1;
 
-          const curWpnData = getWeapon(bot.equippedWeapon);
-          const botHasLoadedGun =
-            bot.equippedWeapon !== WeaponType.Fists &&
-            curWpnData.category === 'Firearm' &&
-            bot.ammo > 0;
-
-          let nearestWpnDist = 9999;
-          let nearestWpnPos: { x: number; y: number } | null = null;
-          let nearestWpnType: WeaponType | null = null;
-          for (const w of s.worldWeapons) {
-            if ((w.pickupCooldownTicks ?? 0) > 0) continue;
-            const wCfg = getWeapon(w.weaponType);
-            // Si el bot ya tiene arma de fuego cargada, solo busca recargar la misma arma si le falta munición
-            if (botHasLoadedGun) {
-              const isSameRefill =
-                w.weaponType === bot.equippedWeapon && bot.ammo < Math.ceil(curWpnData.magSize * 0.5);
-              if (!isSameRefill) continue;
-            } else if (bot.equippedWeapon !== WeaponType.Fists && curWpnData.category === 'Melee') {
-              // Si ya tiene arma cuerpo a cuerpo, solo se desvía a recoger armas de fuego (si su arquetipo las usa)
-              if (wCfg.category !== 'Firearm' || inst.ai.profile.firearmAffinity <= 0) continue;
-            }
-
-            const dy = w.y - bot.y;
-            const dx = Math.abs(w.x - bot.x);
-            if (dy < -170 && dx < 60) {
-              continue;
-            }
-            const d = Math.hypot(w.x - bot.x, w.y - bot.y);
-            if (d < nearestWpnDist) {
-              nearestWpnDist = d;
-              nearestWpnPos = { x: w.x, y: w.y };
-              nearestWpnType = w.weaponType;
-            }
-          }
+          const selectedWorldWeapon = selectBestWorldWeaponForBot(
+            bot.faction ?? BotFaction.Thug,
+            bot.equippedWeapon,
+            bot.ammo,
+            bot.x,
+            bot.y,
+            s.worldWeapons
+          );
+          const nearestWpnDist = selectedWorldWeapon ? selectedWorldWeapon.dist : 9999;
+          const nearestWpnPos = selectedWorldWeapon
+            ? { x: selectedWorldWeapon.pickup.x, y: selectedWorldWeapon.pickup.y }
+            : null;
+          const nearestWpnType = selectedWorldWeapon
+            ? selectedWorldWeapon.pickup.weaponType
+            : null;
 
           // P-D1: Esquivar solo proyectiles con vector de velocidad dirigido hacia el bot
           let projIncoming = false;
@@ -11167,6 +11192,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             : BotAI.evaluate(bot, inst.ai, target, projIncoming, nearestWpnDist, {
                 platforms: s.platforms,
                 nearestWeaponType: nearestWpnType,
+                worldWeapons: s.worldWeapons,
                 hazards: s.worldConfig.hazards,
                 activeHazards: { barrels: s.barrels, presses: s.presses },
                 allyBots,
@@ -11380,6 +11406,20 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             ? (botInput.smoothedAimAngle ?? inst.ai.smoothedAimAngle)
             : 0;
 
+          // Guardia / bloqueo táctico CQC (Police, MetroCop, Agent, Soldier)
+          if (
+            botInput.block &&
+            bot.isAlive &&
+            bot.onGround &&
+            bot.fsm !== PlayerFSMState.Roll &&
+            bot.fsm !== PlayerFSMState.KnockedDown &&
+            bot.fsm !== PlayerFSMState.GetUp &&
+            bot.fsm !== PlayerFSMState.Hitstun
+          ) {
+            bot.weaponGuardTicks = Math.max(bot.weaponGuardTicks || 0, 10);
+            bot.isAiming = false;
+          }
+
           // Manejo táctico de agacharse / rodar (esquiva real y recogida en el suelo)
           if (
             botInput.crouch &&
@@ -11521,13 +11561,47 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               bot.fsm === PlayerFSMState.Run ||
               bot.fsm === PlayerFSMState.Crouch)
           ) {
+            const botMastery = getBotWeaponMastery(
+              bot.faction ?? BotFaction.Thug,
+              bot.equippedWeapon
+            );
+            const botMeleeStyle = inst.ai.profile.meleeStyle;
+            const withBotMasteryDmg = <T,>(fn: () => T): T => {
+              if (!bot.isBot || botMastery.damageMult === 1) return fn();
+              const prev = bot.damageDealtModifier;
+              bot.damageDealtModifier = prev * botMastery.damageMult;
+              try {
+                return fn();
+              } finally {
+                bot.damageDealtModifier = prev;
+              }
+            };
+            const computeStyleComboPause = () => {
+              if (botMeleeStyle === 'relentless_swarm') return 0;
+              if (botMeleeStyle === 'berserk_frenzy' || botMeleeStyle === 'colossus_smash') {
+                return Math.max(3, Math.round(inst.ai.comboPauseTicks * 0.45));
+              }
+              return Math.max(4, Math.round(inst.ai.comboPauseTicks * botMastery.meleeCooldownMult));
+            };
+
             const isTargetInvuln =
               target.invulnerabilityTicks > 0 ||
               (target.id === s.p1.id && s.p1Controller.isInvulnerable) ||
               (target.id === 2 && isTwoPlayerLocal && s.p2Controller.isInvulnerable);
             const canGrapple = targetDist < 38 && target.isAlive && !target.isGrabbed && !isTargetInvuln && bot.onGround;
-            const canSlide = targetDist > 35 && targetDist < 75 && Math.abs(bot.velocityX) > 90 && bot.onGround;
-            const canHeavySmash = target.fsm === PlayerFSMState.KnockedDown || target.fsm === PlayerFSMState.Hitstun;
+            const canSlide =
+              targetDist > 34 &&
+              targetDist < 78 &&
+              (Math.abs(bot.velocityX) > 90 || Boolean(botInput.preferSlide)) &&
+              bot.onGround;
+            const isHeavyBrawlerStyle =
+              botMeleeStyle === 'colossus_smash' ||
+              botMeleeStyle === 'berserk_frenzy' ||
+              botMeleeStyle === 'juggernaut_smash';
+            const canHeavySmash =
+              target.fsm === PlayerFSMState.KnockedDown ||
+              target.fsm === PlayerFSMState.Hitstun ||
+              (isHeavyBrawlerStyle && targetDist < 66 && Math.random() < 0.34);
 
             const botRigbySlug = getBotSpriteSlug(bot.faction);
             const canStartBotMelee = !botRigbySlug || !bot.rigbyActionAnim;
@@ -11539,10 +11613,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               }
               return resolveBotRigbyAttackAnim(bot.equippedWeapon);
             };
+            const slideChance = botInput.preferSlide ? 0.72 : 0.35;
 
             if (!canStartBotMelee) {
               // Espera a completar la secuencia Rigby2D en curso (cero daño fantasma)
-            } else if (canGrapple && Math.random() < 0.28) {
+            } else if (canGrapple && !botInput.preferSlide && Math.random() < 0.28) {
               bot.isGrappling = true;
               bot.grabbedTargetId = target.id;
               bot.grappleTicks = 0;
@@ -11556,11 +11631,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 color: '#f87171',
                 life: 30,
               });
-            } else if (canSlide && Math.random() < 0.35) {
+            } else if (canSlide && Math.random() < slideChance) {
               const isBladeBot = isBladeWeapon(bot.equippedWeapon);
               bot.isSliding = true;
               bot.slideTicks = 18;
-              bot.attackCooldown = isBladeBot ? 25 : 30;
+              bot.attackCooldown = Math.max(
+                12,
+                Math.round((isBladeBot ? 25 : 30) * botMastery.meleeCooldownMult)
+              );
               bot.velocityX = botFacingDir * (isBladeBot ? 460 : 430);
               if ((inst as any).controller) {
                 (inst as any).controller.vx = bot.velocityX;
@@ -11585,7 +11663,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 };
               } else if (isBladeBot) {
                 const prevAlive = target.isAlive;
-                const slideHit = CombatSystem.resolveBladeDashSlash(bot, target);
+                const slideHit = withBotMasteryDmg(() => CombatSystem.resolveBladeDashSlash(bot, target));
                 if (slideHit.didHit) {
                   metricsRef.current.recordHit({
                     attackerId: bot.id,
@@ -11612,7 +11690,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 }
               } else {
                 const prevAlive = target.isAlive;
-                const slideHit = CombatSystem.resolveSlideTackle(bot, target);
+                const slideHit = withBotMasteryDmg(() => CombatSystem.resolveSlideTackle(bot, target));
                 if (slideHit.didHit) {
                   metricsRef.current.recordHit({
                     attackerId: bot.id,
@@ -11637,16 +11715,16 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   });
                 }
               }
-            } else if (canHeavySmash && Math.random() < 0.5) {
+            } else if (canHeavySmash && Math.random() < (isHeavyBrawlerStyle ? 0.65 : 0.5)) {
               inst.ai.telegraphAlertTicks = 12;
               const isBladeBot = isBladeWeapon(bot.equippedWeapon);
               const chargeRatio = 0.85;
               if (isBladeBot) {
                 sounds.playHeavyBladeSlash();
-                bot.attackCooldown = 32;
+                bot.attackCooldown = Math.max(16, Math.round(32 * botMastery.meleeCooldownMult));
               } else {
                 sounds.playHeavySmash();
-                bot.attackCooldown = 36;
+                bot.attackCooldown = Math.max(18, Math.round(36 * botMastery.meleeCooldownMult));
               }
               PlayerFSM.tryTransition(bot, PlayerFSMState.MeleeAttack);
 
@@ -11669,8 +11747,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 s.screenShake = 14;
                 if (isBladeBot) {
                   const prevAlive = target.isAlive;
-                  const smashHit = CombatSystem.resolveBladeHeavySlash(bot, target, chargeRatio);
-                  inst.ai.currentComboPause = inst.ai.comboPauseTicks;
+                  const smashHit = withBotMasteryDmg(() => CombatSystem.resolveBladeHeavySlash(bot, target, chargeRatio));
+                  inst.ai.currentComboPause = computeStyleComboPause();
                   if (smashHit.didHit) {
                     metricsRef.current.recordHit({
                       attackerId: bot.id,
@@ -11696,8 +11774,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   }
                 } else {
                   const prevAlive = target.isAlive;
-                  const smashHit = CombatSystem.resolveHeavySmash(bot, target, chargeRatio);
-                  inst.ai.currentComboPause = inst.ai.comboPauseTicks;
+                  const smashHit = withBotMasteryDmg(() => CombatSystem.resolveHeavySmash(bot, target, chargeRatio));
+                  inst.ai.currentComboPause = computeStyleComboPause();
                   if (smashHit.didHit) {
                     metricsRef.current.recordHit({
                       attackerId: bot.id,
@@ -11733,10 +11811,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               }
               bot.comboStep = (bot.comboStep + 1) % 3;
               if (bot.comboStep === 2) {
-                inst.ai.currentComboPause = inst.ai.comboPauseTicks;
+                inst.ai.currentComboPause = computeStyleComboPause();
               }
               bot.comboWindowTicks = isBladeBot ? 34 : GameConstants.FistsComboWindowTicks;
-              bot.attackCooldown = isBladeBot ? 14 : GameConstants.FistsCooldownTicks;
+              const baseMeleeCooldown = isBladeBot ? 14 : GameConstants.FistsCooldownTicks;
+              bot.attackCooldown = Math.max(
+                8,
+                Math.round(baseMeleeCooldown * botMastery.meleeCooldownMult)
+              );
               PlayerFSM.tryTransition(bot, PlayerFSMState.MeleeAttack);
 
               if (botRigbySlug) {
@@ -11763,7 +11845,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   });
                 } else {
                   const prevAlive = target.isAlive;
-                  const hit = CombatSystem.resolveBladeMelee(bot, target);
+                  const hit = withBotMasteryDmg(() => CombatSystem.resolveBladeMelee(bot, target));
                   if (hit.didHit) {
                     metricsRef.current.recordHit({
                       attackerId: bot.id,
@@ -11803,7 +11885,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   });
                 } else {
                   const prevAlive = target.isAlive;
-                  const hit = CombatSystem.resolveMelee(bot, target);
+                  const hit = withBotMasteryDmg(() => CombatSystem.resolveMelee(bot, target));
                   if (hit.didHit) {
                     metricsRef.current.recordHit({
                       attackerId: bot.id,
@@ -12192,10 +12274,38 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                       });
                     } else if (!isTargetInvuln) {
                       const prevAlive = actionTarget.isAlive;
+                      const pendingMastery =
+                        b.isBot && b.faction
+                          ? getBotWeaponMastery(b.faction, b.equippedWeapon)
+                          : null;
+                      const withPendingMastery = <T,>(fn: () => T): T => {
+                        if (!pendingMastery || pendingMastery.damageMult === 1) return fn();
+                        const prevMod = b.damageDealtModifier;
+                        b.damageDealtModifier = prevMod * pendingMastery.damageMult;
+                        try {
+                          return fn();
+                        } finally {
+                          b.damageDealtModifier = prevMod;
+                        }
+                      };
+                      const pendingStyle = inst.ai.profile.meleeStyle;
+                      const pendingComboPause =
+                        pendingStyle === 'relentless_swarm'
+                          ? 0
+                          : pendingStyle === 'berserk_frenzy' || pendingStyle === 'colossus_smash'
+                          ? Math.max(3, Math.round(inst.ai.comboPauseTicks * 0.45))
+                          : Math.max(
+                              4,
+                              Math.round(
+                                inst.ai.comboPauseTicks * (pendingMastery?.meleeCooldownMult ?? 1)
+                              )
+                            );
                       if (pending.kind === 'melee_slide') {
-                        const slideHit = pending.isBlade
-                          ? CombatSystem.resolveBladeDashSlash(b, actionTarget)
-                          : CombatSystem.resolveSlideTackle(b, actionTarget);
+                        const slideHit = withPendingMastery(() =>
+                          pending.isBlade
+                            ? CombatSystem.resolveBladeDashSlash(b, actionTarget)
+                            : CombatSystem.resolveSlideTackle(b, actionTarget)
+                        );
                         if (slideHit.didHit) {
                           metricsRef.current.recordHit({
                             attackerId: b.id,
@@ -12222,10 +12332,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                         }
                       } else if (pending.kind === 'melee_heavy') {
                         const ratio = pending.chargeRatio ?? 0.85;
-                        const smashHit = pending.isBlade
-                          ? CombatSystem.resolveBladeHeavySlash(b, actionTarget, ratio)
-                          : CombatSystem.resolveHeavySmash(b, actionTarget, ratio);
-                        inst.ai.currentComboPause = inst.ai.comboPauseTicks;
+                        const smashHit = withPendingMastery(() =>
+                          pending.isBlade
+                            ? CombatSystem.resolveBladeHeavySlash(b, actionTarget, ratio)
+                            : CombatSystem.resolveHeavySmash(b, actionTarget, ratio)
+                        );
+                        inst.ai.currentComboPause = pendingComboPause;
                         if (smashHit.didHit) {
                           metricsRef.current.recordHit({
                             attackerId: b.id,
@@ -12252,9 +12364,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                           });
                         }
                       } else {
-                        const hit = pending.isBlade
-                          ? CombatSystem.resolveBladeMelee(b, actionTarget)
-                          : CombatSystem.resolveMelee(b, actionTarget);
+                        const hit = withPendingMastery(() =>
+                          pending.isBlade
+                            ? CombatSystem.resolveBladeMelee(b, actionTarget)
+                            : CombatSystem.resolveMelee(b, actionTarget)
+                        );
                         if (hit.didHit) {
                           metricsRef.current.recordHit({
                             attackerId: b.id,

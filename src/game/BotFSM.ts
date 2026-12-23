@@ -11,7 +11,9 @@ import {
   BotTacticalProfile,
   ExplosiveBarrelOpportunity,
   HazardStaticLike,
+  SelectedBotWeaponPickup,
   SquadFlankBias,
+  WorldWeaponPickupLike,
   computeBotAim,
   computeBotCombatTuning,
   computeSquadFlankBias,
@@ -19,15 +21,17 @@ import {
   findExplosiveBarrelOpportunity,
   findPlatformStepToward,
   getBotTacticalProfile,
+  getBotWeaponMastery,
   getWeaponEffectiveRange,
   hasLineOfSight,
   isCqcFirearm,
   isTelegraphedSightlineWeapon,
+  selectBestWorldWeaponForBot,
   stepSmoothedAimAngle,
 } from './BotTactics';
 import { GameConstants } from './GameConstants';
 import { PhysicsRect } from './PhysicsStep';
-import { PlayerState } from './PlayerState';
+import { PlayerFSMState, PlayerState } from './PlayerState';
 import { WeaponDatabase, WeaponType } from './WeaponData';
 
 export enum BotAIState {
@@ -102,6 +106,10 @@ export interface BotFSMData {
   barrelTarget?: ExplosiveBarrelOpportunity | null;
   squadFlankBias?: SquadFlankBias | null;
   telegraphAlertTicks?: number;
+
+  // Identidad de combate: saqueo inteligente y ritmo CQC por arquetipo
+  selectedPickup?: SelectedBotWeaponPickup | null;
+  cqcPostAttackDisengage?: boolean;
 }
 
 export function createBotFSMData(
@@ -166,6 +174,8 @@ export function createBotFSMData(
     barrelTarget: null,
     squadFlankBias: null,
     telegraphAlertTicks: 0,
+    selectedPickup: null,
+    cqcPostAttackDisengage: false,
   };
 }
 
@@ -179,12 +189,15 @@ export interface BotInput {
   aimAngle: number;
   smoothedAimAngle?: number;
   isAiming?: boolean;
+  block?: boolean;
+  preferSlide?: boolean;
   throwGrenade: boolean;
 }
 
 export interface BotEvaluateOptions {
   platforms?: PhysicsRect[];
   nearestWeaponType?: WeaponType | null;
+  worldWeapons?: ReadonlyArray<WorldWeaponPickupLike>;
   hazards?: ReadonlyArray<HazardStaticLike>;
   activeHazards?: ActiveWorldHazardsInput;
   allyBots?: ReadonlyArray<Pick<PlayerState, 'id' | 'x' | 'y' | 'isAlive'>>;
@@ -282,20 +295,41 @@ export const BotAI = {
       ? hasLineOfSight(bot.x, bot.y - 6, target.x, target.y - 6, platforms)
       : true;
 
+    const faction = ai.faction ?? bot.faction ?? BotFaction.Thug;
+    const wpnMastery = getBotWeaponMastery(faction, bot.equippedWeapon);
+    const effectiveAimAcquireTicks = Math.max(
+      4,
+      Math.round(ai.aimAcquireTicks * wpnMastery.aimAcquireMult)
+    );
+
     const wpnData = WeaponDatabase[bot.equippedWeapon];
     const hasUsableFirearm =
+      !ai.profile.forbidsFirearms &&
       bot.equippedWeapon !== WeaponType.Fists &&
       wpnData?.category === 'Firearm' &&
       bot.ammo > 0 &&
       ai.profile.firearmAffinity > 0;
     const wpnRange = getWeaponEffectiveRange(bot.equippedWeapon);
 
+    // Saqueo inteligente por maestría de armas cuando se pasan pickups del mundo
+    ai.selectedPickup =
+      options?.worldWeapons && options.worldWeapons.length > 0
+        ? selectBestWorldWeaponForBot(
+            faction,
+            bot.equippedWeapon,
+            bot.ammo,
+            bot.x,
+            bot.y,
+            options.worldWeapons
+          )
+        : null;
+
     // Rango efectivo de combate: a distancia larga el bot patrulla o avanza SIN disparar
     const effectiveEngageDist = Math.min(ai.engageDist, wpnRange.maxFireDist + 20);
     const insideEngageRange = dist <= effectiveEngageDist;
     if (insideEngageRange && !ai.inEngageZone) {
       ai.inEngageZone = true;
-      ai.aimSettleTicks = Math.max(ai.aimSettleTicks, ai.aimAcquireTicks);
+      ai.aimSettleTicks = Math.max(ai.aimSettleTicks, effectiveAimAcquireTicks);
     } else if (!insideEngageRange && dist > effectiveEngageDist + 35) {
       ai.inEngageZone = false;
     }
@@ -332,6 +366,7 @@ export const BotAI = {
     }
 
     let desiredState = BotAIState.Chase;
+    const meleeStyle = ai.profile.meleeStyle;
 
     // 1. Defensa reactiva / Dodge roll si viene proyectil real hacia el bot
     if (projectileIncoming && ai.dodgeCooldown <= 0 && ai.profile.dodgeMultiplier > 0.25) {
@@ -354,8 +389,14 @@ export const BotAI = {
       ai.currentComboPause = 0;
       ai.pendingState = null;
       ai.pendingTimer = 0;
-      if (ai.dodgeCooldown <= 0 && (ai.profile.meleeAffinity <= 0.4 || Math.random() < 0.35)) {
-        // Tiradores ruedan para abrir espacio; brawlers ruedan cruzando al rival para flanquear
+      if (
+        meleeStyle !== 'relentless_swarm' &&
+        meleeStyle !== 'juggernaut_smash' &&
+        meleeStyle !== 'colossus_smash' &&
+        ai.dodgeCooldown <= 0 &&
+        (ai.profile.meleeAffinity <= 0.4 || Math.random() < 0.35)
+      ) {
+        // Tiradores ruedan para abrir espacio; brawlers/asesinos ruedan cruzando al rival para flanquear
         ai.dodgeDirX = ai.profile.meleeAffinity <= 0.4 ? (dx >= 0 ? -1 : 1) : (dx >= 0 ? 1 : -1);
         ai.dodgeCooldown = 44;
         ai.currentState = BotAIState.Dodge;
@@ -381,22 +422,85 @@ export const BotAI = {
       return BotAIState.Dodge;
     }
 
-    // 2. Compromiso real en corta distancia (CQC < 85 px y mismo nivel):
-    //    - Si tiene escopeta/SMG/lanzallamas cargado con LOS limpia, puede disparar en Strafe.
-    //    - Si es tirador/sniper sin arma CQC y puede rodar, ejecuta rodada táctica para reposicionarse.
-    //    - En caso contrario, entra decidido a combate cuerpo a cuerpo (Attack).
+    // 2. Compromiso real en corta distancia (CQC < 85 px y mismo nivel) diferenciado por meleeStyle
     const tooCloseForRanged = hasUsableFirearm && dist < Math.max(46, wpnRange.minSafeDist * 0.55);
     if (inCqcRange && !hasCleanCqcFirearm) {
-      if (ai.profile.meleeAffinity <= 0.35 && hasUsableFirearm && ai.dodgeCooldown <= 0) {
+      if (meleeStyle === 'kite_evade') {
+        // Francotirador evita CQC por completo: rueda alejándose siempre que tenga esquive libre
+        if (ai.dodgeCooldown <= 0 && bot.onGround) {
+          ai.dodgeDirX = dx >= 0 ? -1 : 1;
+          ai.dodgeCooldown = 46;
+          ai.currentState = BotAIState.Dodge;
+          ai.pendingState = null;
+          ai.pendingTimer = 0;
+          return BotAIState.Dodge;
+        }
+        ai.pickupTicks = 0;
+        desiredState = BotAIState.Attack;
+      } else if (meleeStyle === 'flank_assassin') {
+        // Asesino flanquea atravesando al enemigo hacia su espalda o se repliega tras cerrar ráfaga
+        if (ai.currentComboPause > 0 && ai.dodgeCooldown <= 0 && bot.onGround) {
+          ai.dodgeDirX = dx >= 0 ? -1 : 1;
+          ai.dodgeCooldown = 40;
+          ai.currentState = BotAIState.Dodge;
+          ai.pendingState = null;
+          ai.pendingTimer = 0;
+          return BotAIState.Dodge;
+        }
+        if (absDx >= 26 && ai.dodgeCooldown <= 0 && bot.onGround) {
+          ai.dodgeDirX = dx >= 0 ? 1 : -1; // Cruza atravesando al rival para atacar por la espalda
+          ai.dodgeCooldown = 38;
+          ai.currentState = BotAIState.Dodge;
+          ai.pendingState = null;
+          ai.pendingTimer = 0;
+          return BotAIState.Dodge;
+        }
+        ai.pickupTicks = 0;
+        desiredState = BotAIState.Attack;
+      } else if (meleeStyle === 'slide_punk') {
+        // Punk rueda atravesando si está pegado o entra directo a Attack para barrida agresiva
+        if (absDx < 30 && ai.dodgeCooldown <= 0 && bot.onGround) {
+          ai.dodgeDirX = dx >= 0 ? 1 : -1;
+          ai.dodgeCooldown = 42;
+          ai.currentState = BotAIState.Dodge;
+          ai.pendingState = null;
+          ai.pendingTimer = 0;
+          return BotAIState.Dodge;
+        }
+        ai.pickupTicks = 0;
+        desiredState = BotAIState.Attack;
+      } else if (meleeStyle === 'quickdraw_duelist') {
+        // Pistolero / Gánster: tras dar un golpe seco, rueda hacia atrás para recuperar distancia de duelo
+        if (ai.cqcPostAttackDisengage && ai.dodgeCooldown <= 0 && bot.onGround) {
+          ai.cqcPostAttackDisengage = false;
+          ai.dodgeDirX = dx >= 0 ? -1 : 1;
+          ai.dodgeCooldown = 48;
+          ai.currentState = BotAIState.Dodge;
+          ai.pendingState = null;
+          ai.pendingTimer = 0;
+          return BotAIState.Dodge;
+        }
+        ai.pickupTicks = 0;
+        desiredState = BotAIState.Attack;
+      } else if (
+        meleeStyle !== 'counter_guard' &&
+        meleeStyle !== 'martial_counter' &&
+        meleeStyle !== 'riot_breach' &&
+        meleeStyle !== 'tactical_cqc' &&
+        ai.profile.meleeAffinity <= 0.35 &&
+        hasUsableFirearm &&
+        ai.dodgeCooldown <= 0
+      ) {
         ai.dodgeDirX = dx >= 0 ? -1 : 1;
         ai.dodgeCooldown = 50;
         ai.currentState = BotAIState.Dodge;
         ai.pendingState = null;
         ai.pendingTimer = 0;
         return BotAIState.Dodge;
+      } else {
+        ai.pickupTicks = 0;
+        desiredState = BotAIState.Attack;
       }
-      ai.pickupTicks = 0;
-      desiredState = BotAIState.Attack;
     } else if (
       dist <= GameConstants.AI_MeleeRange &&
       (!hasUsableFirearm || tooCloseForRanged || ai.profile.meleeAffinity >= 0.72)
@@ -424,13 +528,23 @@ export const BotAI = {
       ai.coverTicks = 32;
       desiredState = BotAIState.Cover;
     }
-    // 5. Recoger arma si está desarmado (o si es tirador con melee/sin balas) y el arma está alcanzable
+    // 5. Saqueo inteligente: busca armas firma o recarga útil respetando forbidsFirearms
     else if (
-      ai.profile.firearmAffinity > 0 &&
-      !hasUsableFirearm &&
-      nearestWeaponDist <= GameConstants.AI_WpnSearchInSight &&
       ai.pickupCooldown <= 0 &&
-      (dist > 95 || ai.profile.firearmAffinity >= 0.8)
+      (ai.selectedPickup
+        ? ai.selectedPickup.dist <=
+            GameConstants.AI_WpnSearchInSight *
+              (ai.selectedPickup.mastery.tier === 'signature' ? 1.15 : 1.0) &&
+          (dist > 95 ||
+            ai.profile.firearmAffinity >= 0.8 ||
+            (ai.selectedPickup.mastery.tier === 'signature' && !inCqcRange))
+        : !ai.profile.forbidsFirearms &&
+          ai.profile.firearmAffinity > 0 &&
+          !hasUsableFirearm &&
+          nearestWeaponDist <= GameConstants.AI_WpnSearchInSight &&
+          (!options?.nearestWeaponType ||
+            getBotWeaponMastery(faction, options.nearestWeaponType).tier !== 'forbidden') &&
+          (dist > 95 || ai.profile.firearmAffinity >= 0.8))
     ) {
       ai.pickupTicks++;
       if (ai.pickupTicks > 85) {
@@ -534,7 +648,10 @@ export const BotAI = {
           ai.currentState = desiredState;
           ai.pendingState = null;
           if (desiredState === BotAIState.Strafe) {
-            ai.aimSettleTicks = Math.max(ai.aimSettleTicks, Math.round(ai.aimAcquireTicks * 0.65));
+            ai.aimSettleTicks = Math.max(
+              ai.aimSettleTicks,
+              Math.round(effectiveAimAcquireTicks * 0.65)
+            );
           }
         }
       }
@@ -559,16 +676,21 @@ export const BotAI = {
     let crouch = false;
     let melee = false;
     let fire = false;
+    let block = false;
+    let preferSlide = false;
     let throwGrenade = false;
 
     if (ai.jumpCooldown > 0) ai.jumpCooldown--;
+
+    const faction = ai.faction ?? bot.faction ?? BotFaction.Thug;
+    const wpnMastery = getBotWeaponMastery(faction, bot.equippedWeapon);
 
     const targetDx = target ? target.x - bot.x : 0;
     const targetDist = target ? Math.hypot(targetDx, target.y - bot.y) : 9999;
     const absDx = target ? Math.abs(targetDx) : 9999;
     const targetYDiff = target ? target.y - bot.y : 0;
 
-    // Puntería con inercia angular humana + dispersión y bloom de retroceso (adiós aimbot)
+    // Puntería con inercia angular humana + dispersión modulada por maestría del arma
     // Si hay oportunidad de barril explosivo en Strafe/Cover, apuntar directo al barril
     const useBarrelAim =
       Boolean(ai.barrelTarget) &&
@@ -584,13 +706,15 @@ export const BotAI = {
           rawAngleToTarget: 0,
         };
 
+    const masteryTurnPerTick =
+      ai.maxAimTurnPerTick / Math.max(0.75, wpnMastery.aimAcquireMult);
     ai.smoothedAimAngle = stepSmoothedAimAngle(
       ai.smoothedAimAngle,
       idealAim.rawAngleToTarget,
-      ai.maxAimTurnPerTick
+      masteryTurnPerTick
     );
 
-    const totalSpread = ai.aimError + ai.aimBurstBloom;
+    const totalSpread = (ai.aimError + ai.aimBurstBloom) * wpnMastery.spreadMult;
     const shotJitter = target ? (Math.random() - 0.5) * 2 * totalSpread : 0;
     const finalAimAngle = Math.max(-1.32, Math.min(1.32, ai.smoothedAimAngle + shotJitter));
 
@@ -602,6 +726,7 @@ export const BotAI = {
 
     const wpnRange = getWeaponEffectiveRange(bot.equippedWeapon);
     const hasUsableFirearm =
+      !ai.profile.forbidsFirearms &&
       bot.equippedWeapon !== WeaponType.Fists &&
       WeaponDatabase[bot.equippedWeapon]?.category === 'Firearm' &&
       bot.ammo > 0 &&
@@ -687,6 +812,146 @@ export const BotAI = {
       }
 
       case BotAIState.Attack: {
+        const meleeStyle = ai.profile.meleeStyle;
+        const targetAttackingClose = Boolean(
+          target &&
+            targetDist < 80 &&
+            (target.fsm === PlayerFSMState.MeleeAttack ||
+              target.isMeleeComboAttacking ||
+              target.isSwordAttacking ||
+              target.isOneHandAttacking ||
+              target.isTwoHandAttacking)
+        );
+
+        if (meleeStyle === 'relentless_swarm') {
+          // Zombi: persecución y zarpazos constantes sin huir ni retroceder
+          ai.stepBackTicks = 0;
+          ai.currentComboPause = 0;
+          melee = true;
+          if (target) {
+            moveX = targetDx >= 0 ? 1 : -1;
+          }
+          break;
+        }
+
+        if (
+          meleeStyle === 'charge_brawler' ||
+          meleeStyle === 'colossus_smash' ||
+          meleeStyle === 'berserk_frenzy' ||
+          meleeStyle === 'juggernaut_smash'
+        ) {
+          // Presión frontal agresiva sin retroceder ni bloquear
+          ai.stepBackTicks = 0;
+          if (meleeStyle === 'berserk_frenzy' || meleeStyle === 'colossus_smash') {
+            if (ai.currentComboPause > 0) {
+              ai.currentComboPause = Math.max(0, ai.currentComboPause - 2);
+            }
+          }
+          const advanceSpeed = meleeStyle === 'juggernaut_smash' ? 0.85 : 1.0;
+          if (target && absDx > GameConstants.AI_MeleeRange * 0.25) {
+            moveX = targetDx >= 0 ? advanceSpeed : -advanceSpeed;
+          }
+          melee = ai.currentComboPause <= 0;
+          break;
+        }
+
+        if (meleeStyle === 'kite_evade') {
+          // Francotirador: evita CQC por completo, retrocede buscando plataforma elevada
+          if (target) {
+            moveX = targetDx >= 0 ? -1 : 1;
+            if (
+              ai.profile.highGroundPreference &&
+              bot.onGround &&
+              ai.jumpCooldown <= 0 &&
+              !forbidCloseSameLevelJump &&
+              platforms &&
+              platforms.length > 0
+            ) {
+              const escapeGoalX = Math.max(60, Math.min(900, bot.x + moveX * 120));
+              const platStep = findPlatformStepToward(
+                bot.x,
+                bot.y,
+                escapeGoalX,
+                bot.y - 110,
+                platforms
+              );
+              if (platStep.shouldJump) {
+                jump = true;
+                ai.jumpCooldown = 66;
+              }
+            }
+            // Solo lanza un golpe defensivo de emergencia si el enemigo está encima (< 34px)
+            melee = absDx < 34 && ai.currentComboPause <= 0;
+          }
+          break;
+        }
+
+        if (
+          meleeStyle === 'counter_guard' ||
+          meleeStyle === 'martial_counter' ||
+          meleeStyle === 'riot_breach' ||
+          meleeStyle === 'tactical_cqc'
+        ) {
+          // Guardia / bloqueo táctico frente a ataques cercanos o en pausa de combo, luego contraataque
+          if (target && (targetAttackingClose || ai.currentComboPause > 0)) {
+            block = true;
+            melee = false;
+            const retreatSpeed = meleeStyle === 'riot_breach' ? 0.22 : 0.55;
+            moveX = targetDx >= 0 ? -retreatSpeed : retreatSpeed;
+            break;
+          }
+          melee = true;
+          if (target && absDx > GameConstants.AI_MeleeRange * 0.36) {
+            moveX = targetDx >= 0 ? 0.92 : -0.92;
+          }
+          break;
+        }
+
+        if (meleeStyle === 'quickdraw_duelist') {
+          // Duelista (Cowboy / Gangster): golpe seco + retroceso inmediato para recuperar distancia de fuego
+          if (ai.stepBackTicks && ai.stepBackTicks > 0 && target) {
+            ai.stepBackTicks--;
+            moveX = targetDx >= 0 ? -0.95 : 0.95;
+            melee = false;
+            break;
+          }
+          if (ai.currentComboPause > 0 && target) {
+            moveX = targetDx >= 0 ? -0.9 : 0.9;
+            melee = false;
+            break;
+          }
+          melee = true;
+          if (target) {
+            if (absDx > GameConstants.AI_MeleeRange * 0.45) {
+              moveX = targetDx >= 0 ? 0.85 : -0.85;
+            }
+            ai.stepBackTicks = 10;
+            ai.cqcPostAttackDisengage = true;
+          }
+          break;
+        }
+
+        if (meleeStyle === 'flank_assassin' || meleeStyle === 'slide_punk') {
+          if (ai.currentComboPause > 0 && target) {
+            moveX = targetDx >= 0 ? -0.95 : 0.95;
+            melee = false;
+            break;
+          }
+          melee = true;
+          if (target) {
+            moveX = targetDx >= 0 ? 1 : -1;
+            if (
+              bot.onGround &&
+              ((meleeStyle === 'slide_punk' && absDx >= 34 && absDx <= 78) ||
+                (meleeStyle === 'flank_assassin' && absDx >= 42 && absDx <= 76))
+            ) {
+              preferSlide = true;
+            }
+          }
+          break;
+        }
+
+        // Estilo por defecto ('street_dirty' — Thug): oportunista con leve paso atrás si se solapa
         if (target) {
           if (Math.abs(targetDx) < 10 && (ai.cqcStallTicks ?? 0) < 10) {
             if (ai.stepBackTicks === undefined || ai.stepBackTicks <= 0) {
@@ -857,14 +1122,17 @@ export const BotAI = {
         }
         break;
 
-      case BotAIState.Pickup:
-        if (nearestWeaponPos) {
-          const wpnAbove = nearestWeaponPos.y - bot.y < -55;
+      case BotAIState.Pickup: {
+        const pickupPos = ai.selectedPickup
+          ? { x: ai.selectedPickup.pickup.x, y: ai.selectedPickup.pickup.y }
+          : nearestWeaponPos;
+        if (pickupPos) {
+          const wpnAbove = pickupPos.y - bot.y < -55;
           const stepNav =
             platforms && platforms.length > 0 && wpnAbove
-              ? findPlatformStepToward(bot.x, bot.y, nearestWeaponPos.x, nearestWeaponPos.y, platforms)
+              ? findPlatformStepToward(bot.x, bot.y, pickupPos.x, pickupPos.y, platforms)
               : {
-                  moveTargetX: nearestWeaponPos.x,
+                  moveTargetX: pickupPos.x,
                   shouldJump: !platforms && wpnAbove && !forbidCloseSameLevelJump,
                 };
 
@@ -879,11 +1147,12 @@ export const BotAI = {
             jump = true;
             ai.jumpCooldown = 60;
           }
-          if (Math.hypot(nearestWeaponPos.x - bot.x, nearestWeaponPos.y - bot.y) < 28) {
+          if (Math.hypot(pickupPos.x - bot.x, pickupPos.y - bot.y) < 28) {
             crouch = true;
           }
         }
         break;
+      }
 
       case BotAIState.Cover:
         crouch = true;
@@ -913,6 +1182,7 @@ export const BotAI = {
         hasUsableFirearm &&
         hasAimLos &&
         !throwGrenade &&
+        !block &&
         aiState !== BotAIState.Flee &&
         aiState !== BotAIState.Dodge &&
         aiState !== BotAIState.Pickup &&
@@ -933,6 +1203,8 @@ export const BotAI = {
       aimAngle: aimSolution.aimAngle,
       smoothedAimAngle: ai.smoothedAimAngle,
       isAiming,
+      block,
+      preferSlide,
       throwGrenade,
     };
   },

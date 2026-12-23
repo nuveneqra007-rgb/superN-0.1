@@ -177,6 +177,8 @@ export interface BotInput {
   fire: boolean;
   aimFacingRight: boolean;
   aimAngle: number;
+  smoothedAimAngle?: number;
+  isAiming?: boolean;
   throwGrenade: boolean;
 }
 
@@ -904,6 +906,23 @@ export const BotAI = {
         break;
     }
 
+    const hasAimLos = ai.hasLineOfSight || Boolean(ai.barrelTarget);
+    const isAiming = Boolean(
+      target &&
+        target.isAlive &&
+        hasUsableFirearm &&
+        hasAimLos &&
+        !throwGrenade &&
+        aiState !== BotAIState.Flee &&
+        aiState !== BotAIState.Dodge &&
+        aiState !== BotAIState.Pickup &&
+        aiState !== BotAIState.Idle &&
+        (aiState === BotAIState.Strafe ||
+          aiState === BotAIState.Cover ||
+          fire ||
+          (ai.inEngageZone && (ai.aimSettleTicks > 0 || ai.burstShotsFired > 0)))
+    );
+
     return {
       moveX,
       jump,
@@ -912,6 +931,8 @@ export const BotAI = {
       fire,
       aimFacingRight: aimSolution.aimFacingRight,
       aimAngle: aimSolution.aimAngle,
+      smoothedAimAngle: ai.smoothedAimAngle,
+      isAiming,
       throwGrenade,
     };
   },

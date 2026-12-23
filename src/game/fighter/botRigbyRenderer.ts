@@ -10,7 +10,8 @@
 import botRigbyMetaRaw from '../../data/botRigbyMeta.json';
 import { clampAimAngle } from '../WeaponKinematics';
 import { getWeaponGripConfig } from '../WeaponGripData';
-import { WeaponType } from '../WeaponData';
+import { WeaponDatabase, WeaponType } from '../WeaponData';
+import { renderAimPointer } from '../WeaponRenderer';
 import { PlayerFSMState, PlayerState } from '../PlayerState';
 import { PLAYER_CONFIG } from '../PlayerController';
 import { GameConstants } from '../GameConstants';
@@ -170,6 +171,25 @@ export function resolveBotRigbyAttackAnim(
   }
 }
 
+/**
+ * Determina si el arma equipada es un arma a distancia capaz de apuntar con puntero táctico
+ * (excluye puños y armas cuerpo a cuerpo).
+ */
+export function isBotRigbyAimableWeapon(
+  equippedWeaponType: WeaponType | string | null | undefined
+): boolean {
+  if (
+    !equippedWeaponType ||
+    equippedWeaponType === WeaponType.Fists ||
+    equippedWeaponType === 'Fist' ||
+    equippedWeaponType === 'None'
+  ) {
+    return false;
+  }
+  const wpn = WeaponDatabase[equippedWeaponType as WeaponType];
+  return Boolean(wpn && wpn.category === 'Firearm');
+}
+
 export interface BotRigbyAnimStateLike {
   fsm: PlayerFSMState;
   onGround: boolean;
@@ -178,6 +198,7 @@ export interface BotRigbyAnimStateLike {
   isMovingHorizontally?: boolean;
   rollTicks?: number;
   isThrowing?: boolean;
+  isAiming?: boolean;
   isMeleeComboAttacking?: boolean;
   isOneHandAttacking?: boolean;
   isTwoHandAttacking?: boolean;
@@ -227,6 +248,18 @@ export function resolveBotRigbyAnim(
     Boolean(bot.isUsingWeapon);
 
   if (isAttacking) {
+    return resolveBotRigbyAttackAnim(equippedWeaponType);
+  }
+
+  // 4.5. Apuntado activo con arma a distancia (levanta el arma y apunta en vivo incluso quieto o caminando)
+  if (
+    Boolean(bot.isAiming) &&
+    bot.fsm !== PlayerFSMState.KnockedDown &&
+    bot.fsm !== PlayerFSMState.GetUp &&
+    bot.fsm !== PlayerFSMState.Hitstun &&
+    bot.fsm !== PlayerFSMState.Dead &&
+    isBotRigbyAimableWeapon(equippedWeaponType)
+  ) {
     return resolveBotRigbyAttackAnim(equippedWeaponType);
   }
 
@@ -388,6 +421,7 @@ export function computeBotRigbyWeaponTransform(params: {
   weaponType: WeaponType;
   fsm: PlayerFSMState;
   aimAngle?: number;
+  isAiming?: boolean;
   worldTick?: number;
   isHolstered?: boolean;
 }): BotRigbyWeaponTransform {
@@ -430,7 +464,7 @@ export function computeBotRigbyWeaponTransform(params: {
     params.anim === 'shoot2h' ||
     params.anim === 'heavy_hold';
   const clampedAim = clampAimAngle(params.aimAngle ?? 0);
-  const angleRad = isAimedAnim ? baseAngleRad + clampedAim : baseAngleRad;
+  const angleRad = isAimedAnim || Boolean(params.isAiming) ? baseAngleRad + clampedAim : baseAngleRad;
 
   const wScale = botMeta.scale;
   const drawW = grip.drawW * wScale;
@@ -469,13 +503,19 @@ export function computeBotRigbyWeaponTransform(params: {
  */
 export function computeBotRigbyMuzzleWorld(params: {
   slug: BotSpriteSlug;
-  bot: Pick<PlayerState, 'x' | 'y' | 'facingRight' | 'aimFacingRight' | 'aimAngle' | 'fsm' | 'equippedWeapon' | 'rigbyActionAnim' | 'rigbyActionElapsed' | 'rigbyAnim' | 'rigbyAnimTime'>;
+  bot: Pick<PlayerState, 'x' | 'y' | 'facingRight' | 'aimFacingRight' | 'aimAngle' | 'isAiming' | 'fsm' | 'equippedWeapon' | 'rigbyActionAnim' | 'rigbyActionElapsed' | 'rigbyAnim' | 'rigbyAnimTime'>;
   anim?: BotRigbyAnimName;
   weaponType?: WeaponType;
   worldTick?: number;
 }): { x: number; y: number; handWorldX: number; handWorldY: number } {
   const anim = params.anim ?? params.bot.rigbyActionAnim ?? params.bot.rigbyAnim ?? 'shoot2h';
-  const elapsed = params.bot.rigbyActionAnim
+  const isStaticAimHold =
+    Boolean(params.bot.isAiming) &&
+    params.bot.rigbyActionAnim !== anim &&
+    (anim === 'shoot1h' || anim === 'shoot2h' || anim === 'heavy_hold');
+  const elapsed = isStaticAimHold
+    ? 0
+    : params.bot.rigbyActionAnim
     ? (params.bot.rigbyActionElapsed ?? 0)
     : (params.bot.rigbyAnimTime ?? 0);
   const frames = getBotRigbyAnimFrames(anim);
@@ -490,6 +530,7 @@ export function computeBotRigbyMuzzleWorld(params: {
     weaponType,
     fsm: params.bot.fsm,
     aimAngle: params.bot.aimAngle ?? 0,
+    isAiming: Boolean(params.bot.isAiming),
     worldTick: params.worldTick ?? 0,
   });
 
@@ -535,10 +576,15 @@ export function renderBotRigby(params: RenderBotRigbyParams): boolean {
     ? 'roll'
     : resolveBotRigbyAnim(bot, bot.equippedWeapon);
   const frames = getBotRigbyAnimFrames(anim);
-  const elapsedSec =
-    bot.rigbyActionAnim === anim
-      ? (bot.rigbyActionElapsed ?? 0)
-      : (bot.rigbyAnimTime ?? 0);
+  const isStaticAimHold =
+    Boolean(bot.isAiming) &&
+    bot.rigbyActionAnim !== anim &&
+    (anim === 'shoot1h' || anim === 'shoot2h' || anim === 'heavy_hold');
+  const elapsedSec = isStaticAimHold
+    ? 0
+    : bot.rigbyActionAnim === anim
+    ? (bot.rigbyActionElapsed ?? 0)
+    : (bot.rigbyAnimTime ?? 0);
 
   const frameIdx = selectBotRigbyFrameIndex(anim, elapsedSec, {
     rollProgress,
@@ -598,6 +644,7 @@ export function renderBotRigby(params: RenderBotRigbyParams): boolean {
         weaponType: displayWeapon,
         fsm: bot.fsm,
         aimAngle: bot.aimAngle ?? 0,
+        isAiming: Boolean(bot.isAiming),
         worldTick,
         isHolstered,
       });
@@ -620,6 +667,17 @@ export function renderBotRigby(params: RenderBotRigbyParams): boolean {
           ctx.fillRect(fx, fy, fistSize, fistSize);
           ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
           ctx.fillRect(fx + 1, fy + 1, Math.max(2, fistSize - 2), 1);
+        }
+
+        // 4. Puntero táctico unificado (bolita amarilla / cian en Láser / roja en Sniper-Bengala)
+        if (Boolean(bot.isAiming) && isBotRigbyAimableWeapon(displayWeapon)) {
+          renderAimPointer(
+            ctx,
+            displayWeapon,
+            wt.muzzleLocalX,
+            wt.muzzleLocalY,
+            clampAimAngle(bot.aimAngle ?? 0)
+          );
         }
       }
     }

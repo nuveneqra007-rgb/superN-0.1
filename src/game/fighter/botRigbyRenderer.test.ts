@@ -6,6 +6,7 @@ import { BotFaction } from '../BotData';
 import { PlayerFSMState } from '../PlayerState';
 import { WeaponType } from '../WeaponData';
 import { getWeaponGripConfig } from '../WeaponGripData';
+import { clampAimAngle } from '../WeaponKinematics';
 import {
   ALL_CANONICAL_BOT_SLUGS,
   getBotRigbyAtlasUrl,
@@ -18,6 +19,7 @@ import {
   computeBotRigbyMuzzleWorld,
   computeBotRigbyWeaponTransform,
   getBotRigbyAnimFrames,
+  isBotRigbyAimableWeapon,
   resolveBotRigbyAnim,
   resolveBotRigbyAttackAnim,
   stepBotRigbyAction,
@@ -293,3 +295,132 @@ test('Rigby2D stepBotRigbyAction reproduce secuencia completa desde frame 0 y di
     assert.ok(triggerFrame >= 1, `${c.anim} debe tener al menos 1 frame de anticipación antes del evento`);
   }
 });
+
+test('Rigby2D apuntado unificado: isAiming resuelve postura de apuntado solo en armas a distancia y respeta prioridades', () => {
+  // Clasificación de armas que apuntan con renderAimPointer
+  for (const ranged of [
+    WeaponType.Pistol,
+    WeaponType.Assault,
+    WeaponType.Sniper,
+    WeaponType.Bazooka,
+    WeaponType.Lazer,
+    WeaponType.Flamethrower,
+    WeaponType.M60,
+    WeaponType.Bow,
+  ]) {
+    assert.equal(isBotRigbyAimableWeapon(ranged), true, `${ranged} debe considerarse arma a distancia apuntable`);
+  }
+  for (const nonRanged of [WeaponType.Fists, WeaponType.Katana, WeaponType.Chainsaw, WeaponType.Grenade, null, 'None']) {
+    assert.equal(isBotRigbyAimableWeapon(nonRanged), false, `${String(nonRanged)} no debe activar puntero de apuntado`);
+  }
+
+  // En Idle y Walk con isAiming=true -> postura de apuntado según arma
+  assert.equal(
+    resolveBotRigbyAnim({ fsm: PlayerFSMState.Idle, onGround: true, velocityX: 0, isAiming: true }, WeaponType.Pistol),
+    'shoot1h'
+  );
+  assert.equal(
+    resolveBotRigbyAnim(
+      { fsm: PlayerFSMState.Walk, onGround: true, velocityX: 90, isMovingHorizontally: true, isAiming: true },
+      WeaponType.Sniper
+    ),
+    'shoot2h'
+  );
+  assert.equal(
+    resolveBotRigbyAnim({ fsm: PlayerFSMState.Idle, onGround: true, velocityX: 0, isAiming: true }, WeaponType.Bazooka),
+    'shoot2h'
+  );
+  assert.equal(
+    resolveBotRigbyAnim({ fsm: PlayerFSMState.Idle, onGround: true, velocityX: 0, isAiming: true }, WeaponType.M60),
+    'heavy_hold'
+  );
+  assert.equal(
+    resolveBotRigbyAnim({ fsm: PlayerFSMState.Idle, onGround: true, velocityX: 0, isAiming: true }, WeaponType.Flamethrower),
+    'heavy_hold'
+  );
+
+  // Con Fists o Melee + isAiming=true -> mantiene locomoción normal
+  assert.equal(
+    resolveBotRigbyAnim({ fsm: PlayerFSMState.Idle, onGround: true, velocityX: 0, isAiming: true }, WeaponType.Fists),
+    'idle'
+  );
+  assert.equal(
+    resolveBotRigbyAnim(
+      { fsm: PlayerFSMState.Walk, onGround: true, velocityX: 90, isMovingHorizontally: true, isAiming: true },
+      WeaponType.Katana
+    ),
+    'walk'
+  );
+
+  // Prioridades superiores (Roll / KnockedDown / Throwing) prevalecen sobre isAiming=true
+  assert.equal(
+    resolveBotRigbyAnim({ fsm: PlayerFSMState.Roll, onGround: true, velocityX: 250, rollTicks: 8, isAiming: true }, WeaponType.Sniper),
+    'roll'
+  );
+  assert.equal(
+    resolveBotRigbyAnim({ fsm: PlayerFSMState.KnockedDown, onGround: true, velocityX: 0, isAiming: true }, WeaponType.Sniper),
+    'idle'
+  );
+  assert.equal(
+    resolveBotRigbyAnim({ fsm: PlayerFSMState.Idle, onGround: true, velocityX: 0, isThrowing: true, isAiming: true }, WeaponType.Sniper),
+    'throw'
+  );
+});
+
+test('Rigby2D computeBotRigbyWeaponTransform aplica clampAimAngle con isAiming=true y actualiza boca del cañón', () => {
+  const idleFrame = getBotRigbyAnimFrames('idle')[0];
+  const baseTf = computeBotRigbyWeaponTransform({
+    slug: 'sniper',
+    anim: 'idle',
+    frame: idleFrame,
+    weaponType: WeaponType.Sniper,
+    fsm: PlayerFSMState.Idle,
+    aimAngle: -0.45,
+    isAiming: false,
+  });
+  const aimedTf = computeBotRigbyWeaponTransform({
+    slug: 'sniper',
+    anim: 'idle',
+    frame: idleFrame,
+    weaponType: WeaponType.Sniper,
+    fsm: PlayerFSMState.Idle,
+    aimAngle: -0.45,
+    isAiming: true,
+  });
+  const clampedExtremeTf = computeBotRigbyWeaponTransform({
+    slug: 'sniper',
+    anim: 'idle',
+    frame: idleFrame,
+    weaponType: WeaponType.Sniper,
+    fsm: PlayerFSMState.Idle,
+    aimAngle: 2.5,
+    isAiming: true,
+  });
+
+  // Sin isAiming en idle no aplica rotación de apuntado; con isAiming sí aplica clampAimAngle
+  assert.ok(Math.abs(aimedTf.angleRad - (baseTf.angleRad - 0.45)) < 1e-6);
+  assert.ok(Math.abs(clampedExtremeTf.angleRad - (baseTf.angleRad + clampAimAngle(2.5))) < 1e-6);
+  // Al apuntar hacia arriba (-0.45 rad), muzzleLocalY sube (menor Y) respecto a apuntar recto
+  assert.ok(aimedTf.muzzleLocalY < baseTf.muzzleLocalY, 'muzzleLocalY debe subir al apuntar hacia arriba');
+
+  // Coherencia en coordenadas de mundo al sostener apuntado en Idle
+  const aimBotBase = {
+    x: 500,
+    y: 320,
+    facingRight: true,
+    aimFacingRight: true,
+    aimAngle: 0,
+    isAiming: true,
+    fsm: PlayerFSMState.Idle,
+    equippedWeapon: WeaponType.Sniper,
+    rigbyAnim: 'shoot2h' as const,
+    rigbyAnimTime: 0,
+  };
+  const muzzleFlat = computeBotRigbyMuzzleWorld({ slug: 'sniper', bot: aimBotBase });
+  const muzzleUp = computeBotRigbyMuzzleWorld({
+    slug: 'sniper',
+    bot: { ...aimBotBase, aimAngle: -0.5 },
+  });
+  assert.ok(muzzleUp.y < muzzleFlat.y, 'La boca del cañón en mundo debe elevarse al apuntar hacia arriba');
+});
+

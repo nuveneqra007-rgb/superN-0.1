@@ -118,7 +118,7 @@ import {
 } from '../game/GrenadeSystem';
 import { CONTROLS, isAnyPressed, CONTROLS_TEXT } from '../game/Controls';
 import { ArsenalView } from './ArsenalView';
-import { isProjectileThreatening, isTelegraphedSightlineWeapon } from '../game/BotTactics';
+import { isProjectileThreatening } from '../game/BotTactics';
 import {
   CombatMetricsTracker,
   KillfeedEntry,
@@ -11347,20 +11347,38 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             }
           }
 
-          // Sincronizar puntería en 2 ejes del bot (fix crítico: evita disparar hacia atrás)
+          // Sincronizar puntería en 2 ejes del bot (fix crítico: evita disparar hacia atrás y unifica puntero moderno)
           bot.aimFacingRight = botInput.aimFacingRight;
-          bot.aimAngle = botInput.aimAngle;
           const botHoldingFirearm =
             bot.equippedWeapon !== WeaponType.Fists &&
             getWeapon(bot.equippedWeapon).category === 'Firearm' &&
             bot.ammo > 0;
-          bot.isAiming = Boolean(
+          const botCanShowAim =
             !inst.quiet &&
+            !aiParalyzed &&
+            !isScriptedPractice &&
+            bot.isAlive &&
+            bot.fsm !== PlayerFSMState.Roll &&
+            bot.rollTicks <= 0 &&
+            bot.fsm !== PlayerFSMState.KnockedDown &&
+            bot.fsm !== PlayerFSMState.GetUp &&
+            bot.fsm !== PlayerFSMState.Hitstun &&
+            !bot.isThrowing &&
+            botHoldingFirearm &&
+            (inst.ai.hasLineOfSight || Boolean(inst.ai.barrelTarget));
+          bot.isAiming = Boolean(
+            botCanShowAim &&
               target &&
               target.isAlive &&
-              botHoldingFirearm &&
-              (aiState === BotAIState.Strafe || aiState === BotAIState.Cover || botInput.fire)
+              (botInput.isAiming !== undefined
+                ? botInput.isAiming
+                : aiState === BotAIState.Strafe || aiState === BotAIState.Cover || botInput.fire)
           );
+          bot.aimAngle = botInput.fire
+            ? botInput.aimAngle
+            : bot.isAiming
+            ? (botInput.smoothedAimAngle ?? inst.ai.smoothedAimAngle)
+            : 0;
 
           // Manejo táctico de agacharse / rodar (esquiva real y recogida en el suelo)
           if (
@@ -11375,6 +11393,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               PlayerFSM.tryTransition(bot, PlayerFSMState.Roll);
               bot.rollTicks = GameConstants.RollDurationTicks;
               bot.invulnerabilityTicks = 16;
+              bot.isAiming = false;
               bot.facingRight = botInput.moveX > 0;
               sounds.playRoll();
             } else if (bot.fsm !== PlayerFSMState.MeleeAttack) {
@@ -16083,64 +16102,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       for (const inst of s.bots) {
         const isDuplicateFaction = gameMode !== 'local1v1' && s.bots.filter((b) => b.faction === inst.faction).length > 1;
         renderFighter(inst.state, inst.sprite || s.botSprite, inst.color, inst.id, isDuplicateFaction);
-      }
-
-      // 10.7. FASE 2B: Línea guía pixel-art 1px punteada para bots con Sniper / Bazooka / Lazer en ventana de adquisición
-      for (const inst of s.bots) {
-        const b = inst.state;
-        if (
-          !b.isAlive ||
-          !b.isBot ||
-          b.ammo <= 0 ||
-          !isTelegraphedSightlineWeapon(b.equippedWeapon) ||
-          inst.ai.aimSettleTicks <= 0 ||
-          !inst.ai.hasLineOfSight
-        ) {
-          continue;
-        }
-        const isAcquiringShot =
-          inst.ai.currentState === BotAIState.Strafe ||
-          inst.ai.currentState === BotAIState.Cover ||
-          Boolean(b.isAiming);
-        if (!isAcquiringShot) continue;
-
-        let targetX: number | null = null;
-        let targetY: number | null = null;
-        if (inst.ai.barrelTarget) {
-          targetX = inst.ai.barrelTarget.x;
-          targetY = inst.ai.barrelTarget.y;
-        } else {
-          const targetFighter =
-            inst.currentTargetId !== undefined
-              ? inst.currentTargetId === s.p1.id
-                ? s.p1
-                : s.bots.find((other) => other.id === inst.currentTargetId)?.state
-              : s.p1;
-          if (targetFighter && targetFighter.isAlive) {
-            targetX = targetFighter.x;
-            targetY = targetFighter.y - 4;
-          }
-        }
-        if (targetX === null || targetY === null) continue;
-
-        const dir = (b.aimFacingRight ?? b.facingRight) ? 1 : -1;
-        const muzzleX = Math.round(b.x + dir * 22) + 0.5;
-        const muzzleY = Math.round(b.y - 6) + 0.5;
-        const endX = Math.round(targetX) + 0.5;
-        const endY = Math.round(targetY) + 0.5;
-
-        ctx.save();
-        ctx.strokeStyle = 'rgba(248, 113, 113, 0.55)';
-        ctx.lineWidth = 1;
-        ctx.setLineDash([4, 4]);
-        ctx.beginPath();
-        ctx.moveTo(muzzleX, muzzleY);
-        ctx.lineTo(endX, endY);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.fillStyle = 'rgba(248, 113, 113, 0.75)';
-        ctx.fillRect(Math.round(targetX) - 1, Math.round(targetY) - 1, 2, 2);
-        ctx.restore();
       }
 
       // 10.8. FOGONAZOS DEL CAÑÓN REALISTAS (1–2 frames cálidos, sin shadowBlur)

@@ -121,11 +121,15 @@ export function getBotRigbyFeetLocalY(fsm: PlayerFSMState): number {
 // Caché perezoso por URL (cero descargas duplicadas y cero allocations en el render loop)
 const rigbyImageUrlCache: Record<string, HTMLImageElement> = {};
 
-function loadBotCachedImage(url: string | undefined): HTMLImageElement | null {
+function loadBotCachedImage(url: string | undefined, highPriority = false): HTMLImageElement | null {
   if (!url || typeof Image === 'undefined') return null;
   const cached = rigbyImageUrlCache[url];
   if (cached) return cached;
   const img = new Image();
+  if (highPriority) {
+    (img as HTMLImageElement & { fetchPriority?: string }).fetchPriority = 'high';
+  }
+  img.decoding = 'async';
   img.src = url;
   rigbyImageUrlCache[url] = img;
   return img;
@@ -149,14 +153,19 @@ export function getBotRigbySheetImage(slug: BotSpriteSlug | null): HTMLImageElem
   if (!slug) return null;
   const entry = BOT_RIGBY_META.bots[slug];
   if (!entry) return null;
-  return loadBotCachedImage(entry.sheetUrl);
+  return loadBotCachedImage(entry.sheetUrl, true);
+}
+
+export function isBotRigbyCoreReady(slug: BotSpriteSlug | null): boolean {
+  if (!slug) return false;
+  return isBotImgReady(getBotRigbySheetImage(slug));
 }
 
 export function preloadBotRigbySheet(slug: BotSpriteSlug | null): void {
   if (!slug) return;
   const entry = BOT_RIGBY_META.bots[slug];
   if (!entry) return;
-  loadBotCachedImage(entry.sheetUrl);
+  loadBotCachedImage(entry.sheetUrl, true);
   loadBotCachedImage(entry.armlessSheetUrl);
   loadBotCachedImage(entry.legsSheetUrl);
   loadBotCachedImage(entry.torsoUrl);

@@ -71,7 +71,7 @@ import {
 } from '../game/fighter/botRigbyRenderer';
 import {
   computePlayerRigbyMuzzleWorld,
-  preloadAllPlayerRigbySheets,
+  preloadPlayerRigbySheet,
   renderDeadPlayerRigby,
   renderPlayerRigby,
   toPlayerRigbySlug,
@@ -3420,7 +3420,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
         const botColors = ['#f87171', '#fb923c', '#a855f7', '#ec4899', '#22d3ee'];
         let bSprite: HTMLImageElement | undefined;
-        if (arch.spriteUrl) {
+        if (arch.spriteUrl && getBotSpriteSlug(faction) === null && toPlayerRigbySlug(faction) === null) {
           bSprite = new Image();
           bSprite.src = arch.spriteUrl;
         }
@@ -3503,6 +3503,22 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
     const initialBots = createBotInstances(worldCfg);
 
+    // PRIORIDAD #1: Precargar inmediatamente los atlas Rigby2D de los luchadores activos (P1, P2 y bots iniciales)
+    // antes que el fondo y los iconos de armas para que aparezcan en frame 0 sin retrasos ni sprites legacy entrelazados.
+    const preloadRigbyForFaction = (faction: BotFaction | undefined) => {
+      if (!faction) return;
+      const heroSlug = toPlayerRigbySlug(faction);
+      if (heroSlug) {
+        preloadPlayerRigbySheet(heroSlug);
+        return;
+      }
+      const bSlug = getBotSpriteSlug(faction);
+      if (bSlug) preloadBotRigbySheet(bSlug);
+    };
+    preloadRigbyForFaction(effectiveP1Faction);
+    preloadRigbyForFaction(effectiveP2Faction);
+    initialBots.forEach((bInst) => preloadRigbyForFaction(bInst.faction));
+
     // Cargar imagen de fondo del escenario si existe
     let bgImg: HTMLImageElement | null = null;
     const bgUrl = worldCfg.parallaxLayers.find((l) => l.imageUrl)?.imageUrl || (worldCfg.id !== 'desert' && worldCfg.id !== 'industrial' ? worldCfg.preview : undefined);
@@ -3511,9 +3527,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       bgImg.src = bgUrl;
     }
 
-    // Carga de Spritesheet y texturas para P1 y Bot según su facción seleccionada
+    // Configuración de hojas clásicas: los 3 protagonistas y 15 bots canónicos usan 100% Rigby2D,
+    // así que evitamos descargar las ~220 hojas legacy muertas que bloqueaban la cola HTTP del navegador.
     const p1Cfg = getCharacterSpritesheetDef(effectiveP1Faction);
     const botCfg = getCharacterSpritesheetDef(effectiveP2Faction);
+    const isP1Rigby = toPlayerRigbySlug(effectiveP1Faction) !== null || getBotSpriteSlug(effectiveP1Faction) !== null;
+    const isP2Rigby = toPlayerRigbySlug(effectiveP2Faction) !== null || getBotSpriteSlug(effectiveP2Faction) !== null;
 
     const loadSheet = (url?: string, _name?: string, _faction?: string): HTMLImageElement | null => {
       if (!url) return null;
@@ -3522,40 +3541,31 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       return img;
     };
 
-    const p1WalkSheet = p1Cfg.hasWalkSheet ? loadSheet(p1Cfg.walkSheetUrl, 'walk', effectiveP1Faction) : null;
-    const p1RunSheet = p1Cfg.hasRunSheet ? loadSheet(p1Cfg.runSheetUrl, 'run', effectiveP1Faction) : null;
-    const p1RollSheet = p1Cfg.hasRollSheet ? loadSheet(p1Cfg.rollSheetUrl, 'roll', effectiveP1Faction) : null;
-    const p1JumpSheet = p1Cfg.hasJumpSheet ? loadSheet(p1Cfg.jumpSheetUrl, 'jump', effectiveP1Faction) : null;
-    const p1MeleeSheet = p1Cfg.hasMeleeSheet ? loadSheet(p1Cfg.meleeSheetUrl, 'melee', effectiveP1Faction) : null;
-    const p1OneHandSheet = p1Cfg.hasOneHandAttackSheet ? loadSheet(p1Cfg.oneHandAttackSheetUrl, 'oneHandAttack', effectiveP1Faction) : null;
-    const p1TwoHandSheet = p1Cfg.hasTwoHandAttackSheet ? loadSheet(p1Cfg.twoHandAttackSheetUrl, 'twoHandAttack', effectiveP1Faction) : null;
-    const p1PistolSheet = p1Cfg.hasPistolShootSheet ? loadSheet(p1Cfg.pistolShootSheetUrl, 'pistolShoot', effectiveP1Faction) : null;
-    const p1RifleSheet = p1Cfg.hasRifleShootSheet ? loadSheet(p1Cfg.rifleShootSheetUrl, 'rifleShoot', effectiveP1Faction) : null;
-    const p1ThrowUpSheet = p1Cfg.hasThrowUpSheet ? loadSheet(p1Cfg.throwUpSheetUrl, 'throwUp', effectiveP1Faction) : null;
+    const p1WalkSheet = !isP1Rigby && p1Cfg.hasWalkSheet ? loadSheet(p1Cfg.walkSheetUrl, 'walk', effectiveP1Faction) : null;
+    const p1RunSheet = !isP1Rigby && p1Cfg.hasRunSheet ? loadSheet(p1Cfg.runSheetUrl, 'run', effectiveP1Faction) : null;
+    const p1RollSheet = !isP1Rigby && p1Cfg.hasRollSheet ? loadSheet(p1Cfg.rollSheetUrl, 'roll', effectiveP1Faction) : null;
+    const p1JumpSheet = !isP1Rigby && p1Cfg.hasJumpSheet ? loadSheet(p1Cfg.jumpSheetUrl, 'jump', effectiveP1Faction) : null;
+    const p1MeleeSheet = !isP1Rigby && p1Cfg.hasMeleeSheet ? loadSheet(p1Cfg.meleeSheetUrl, 'melee', effectiveP1Faction) : null;
+    const p1OneHandSheet = !isP1Rigby && p1Cfg.hasOneHandAttackSheet ? loadSheet(p1Cfg.oneHandAttackSheetUrl, 'oneHandAttack', effectiveP1Faction) : null;
+    const p1TwoHandSheet = !isP1Rigby && p1Cfg.hasTwoHandAttackSheet ? loadSheet(p1Cfg.twoHandAttackSheetUrl, 'twoHandAttack', effectiveP1Faction) : null;
+    const p1PistolSheet = !isP1Rigby && p1Cfg.hasPistolShootSheet ? loadSheet(p1Cfg.pistolShootSheetUrl, 'pistolShoot', effectiveP1Faction) : null;
+    const p1RifleSheet = !isP1Rigby && p1Cfg.hasRifleShootSheet ? loadSheet(p1Cfg.rifleShootSheetUrl, 'rifleShoot', effectiveP1Faction) : null;
+    const p1ThrowUpSheet = !isP1Rigby && p1Cfg.hasThrowUpSheet ? loadSheet(p1Cfg.throwUpSheetUrl, 'throwUp', effectiveP1Faction) : null;
 
-    const p1IdleSprite = new Image();
-    p1IdleSprite.src = p1Cfg.idleUrl || pArch.spriteUrl || '/assets/sprites/player/ninja.png';
+    const p1IdleSprite = !isP1Rigby ? loadSheet(p1Cfg.idleUrl || pArch.spriteUrl || '/assets/sprites/player/ninja.png') : null;
 
-    // Los 15 bots canónicos usan 100% Rigby2D (cero descargas de bot/sheets/); solo precargar hojas clásicas si P2 es protagonista
-    const isP2RigbyBot = getBotSpriteSlug(effectiveP2Faction) !== null;
-    const botWalkSheet = !isP2RigbyBot && botCfg.hasWalkSheet ? loadSheet(botCfg.walkSheetUrl, 'walk', effectiveP2Faction) : null;
-    const botRunSheet = !isP2RigbyBot && botCfg.hasRunSheet ? loadSheet(botCfg.runSheetUrl, 'run', effectiveP2Faction) : null;
-    const botRollSheet = !isP2RigbyBot && botCfg.hasRollSheet ? loadSheet(botCfg.rollSheetUrl, 'roll', effectiveP2Faction) : null;
-    const botJumpSheet = !isP2RigbyBot && botCfg.hasJumpSheet ? loadSheet(botCfg.jumpSheetUrl, 'jump', effectiveP2Faction) : null;
-    const botMeleeSheet = !isP2RigbyBot && botCfg.hasMeleeSheet ? loadSheet(botCfg.meleeSheetUrl, 'melee', effectiveP2Faction) : null;
-    const botOneHandSheet = !isP2RigbyBot && botCfg.hasOneHandAttackSheet ? loadSheet(botCfg.oneHandAttackSheetUrl, 'oneHandAttack', effectiveP2Faction) : null;
-    const botTwoHandSheet = !isP2RigbyBot && botCfg.hasTwoHandAttackSheet ? loadSheet(botCfg.twoHandAttackSheetUrl, 'twoHandAttack', effectiveP2Faction) : null;
-    const botPistolSheet = !isP2RigbyBot && botCfg.hasPistolShootSheet ? loadSheet(botCfg.pistolShootSheetUrl, 'pistolShoot', effectiveP2Faction) : null;
-    const botRifleSheet = !isP2RigbyBot && botCfg.hasRifleShootSheet ? loadSheet(botCfg.rifleShootSheetUrl, 'rifleShoot', effectiveP2Faction) : null;
-    const botThrowUpSheet = !isP2RigbyBot && botCfg.hasThrowUpSheet ? loadSheet(botCfg.throwUpSheetUrl, 'throwUp', effectiveP2Faction) : null;
+    const botWalkSheet = !isP2Rigby && botCfg.hasWalkSheet ? loadSheet(botCfg.walkSheetUrl, 'walk', effectiveP2Faction) : null;
+    const botRunSheet = !isP2Rigby && botCfg.hasRunSheet ? loadSheet(botCfg.runSheetUrl, 'run', effectiveP2Faction) : null;
+    const botRollSheet = !isP2Rigby && botCfg.hasRollSheet ? loadSheet(botCfg.rollSheetUrl, 'roll', effectiveP2Faction) : null;
+    const botJumpSheet = !isP2Rigby && botCfg.hasJumpSheet ? loadSheet(botCfg.jumpSheetUrl, 'jump', effectiveP2Faction) : null;
+    const botMeleeSheet = !isP2Rigby && botCfg.hasMeleeSheet ? loadSheet(botCfg.meleeSheetUrl, 'melee', effectiveP2Faction) : null;
+    const botOneHandSheet = !isP2Rigby && botCfg.hasOneHandAttackSheet ? loadSheet(botCfg.oneHandAttackSheetUrl, 'oneHandAttack', effectiveP2Faction) : null;
+    const botTwoHandSheet = !isP2Rigby && botCfg.hasTwoHandAttackSheet ? loadSheet(botCfg.twoHandAttackSheetUrl, 'twoHandAttack', effectiveP2Faction) : null;
+    const botPistolSheet = !isP2Rigby && botCfg.hasPistolShootSheet ? loadSheet(botCfg.pistolShootSheetUrl, 'pistolShoot', effectiveP2Faction) : null;
+    const botRifleSheet = !isP2Rigby && botCfg.hasRifleShootSheet ? loadSheet(botCfg.rifleShootSheetUrl, 'rifleShoot', effectiveP2Faction) : null;
+    const botThrowUpSheet = !isP2Rigby && botCfg.hasThrowUpSheet ? loadSheet(botCfg.throwUpSheetUrl, 'throwUp', effectiveP2Faction) : null;
 
-    initialBots.forEach((bInst) => {
-      const slug = getBotSpriteSlug(bInst.faction);
-      if (slug) preloadBotRigbySheet(slug);
-    });
-
-    const botIdleSprite = new Image();
-    botIdleSprite.src = botCfg.idleUrl || arch.spriteUrl || '/assets/sprites/bot/agent.png';
+    const botIdleSprite = !isP2Rigby ? loadSheet(botCfg.idleUrl || arch.spriteUrl || '/assets/sprites/bot/agent.png') : null;
 
     // Preload weapon sprites from WeaponData.ts (Fuente Única de Verdad)
     const weaponImages: Record<string, HTMLImageElement> = {};
@@ -3567,12 +3577,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       }
     });
 
-    const swordComboSheet = new Image();
-    swordComboSheet.src = '/assets/sprites/player/ninja_steel_sword_combo.png';
-
-    const ninjaKatanaAttackSheet = new Image();
-    ninjaKatanaAttackSheet.src = '/assets/sprites/player/ninja_katana_attack.png';
-
+    // Hojas legacy desactivadas cuando los personajes usan Rigby2D (cero congestión HTTP y cero mezcla de sprites)
+    const swordComboSheet: HTMLImageElement | null = null;
+    const ninjaKatanaAttackSheet: HTMLImageElement | null = null;
     const layeredFirearmImages: Record<
       string,
       {
@@ -3581,197 +3588,36 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         arms: Record<string, HTMLImageElement>;
       }
     > = {};
-    for (const [cid, pack] of Object.entries(LAYERED_FIREARM_PACKS)) {
-      const body = new Image();
-      body.src = pack.bodyMeta.image;
-      const body2h = new Image();
-      body2h.src = pack.body2hMeta.image;
-      const arms: Record<string, HTMLImageElement> = {};
-      for (const [wKey, meta] of Object.entries(pack.armsMeta)) {
-        const img = new Image();
-        img.src = meta.image;
-        arms[wKey] = img;
-      }
-      layeredFirearmImages[cid] = { body, body2h, arms };
-    }
-
-    const gymratGrabSheet = new Image();
-    gymratGrabSheet.src = '/assets/sprites/player/gymrat_grab.png';
-
-    const santacloGrabSheet = new Image();
-    santacloGrabSheet.src = '/assets/sprites/player/santaclo_grab.png';
-
-    const santacloSwordComboSheet = new Image();
-    santacloSwordComboSheet.src = '/assets/sprites/player/santaclo_steel_sword_combo.png';
-
+    const gymratGrabSheet: HTMLImageElement | null = null;
+    const santacloGrabSheet: HTMLImageElement | null = null;
+    const santacloSwordComboSheet: HTMLImageElement | null = null;
     const santacloOneHandSheets: Record<string, HTMLImageElement> = {};
-    for (const [wType, slug] of [
-      [WeaponType.Katana, 'katana'],
-      [WeaponType.Machete, 'machete'],
-      [WeaponType.Knife, 'knife'],
-      [WeaponType.Baton, 'baton'],
-      [WeaponType.ShockBaton, 'shockbaton'],
-      [WeaponType.Whip, 'whip'],
-      [WeaponType.CueStick, 'cuestick'],
-    ] as const) {
-      const img = new Image();
-      img.src = `/assets/sprites/player/santaclo_${slug}_attack.png`;
-      santacloOneHandSheets[wType] = img;
-    }
-
     const santacloTwoHandSheets: Record<string, HTMLImageElement> = {};
-    for (const [wType, slug] of [
-      [WeaponType.Axe, 'axe'],
-      [WeaponType.Bat, 'bat'],
-      [WeaponType.LeadPipe, 'leadpipe'],
-      [WeaponType.Hammer, 'hammer'],
-      [WeaponType.Chainsaw, 'chainsaw'],
-      [WeaponType.Chain, 'chain'],
-      [WeaponType.Flagpole, 'flagpole'],
-      [WeaponType.Chair, 'chair'],
-      [WeaponType.Pipe, 'pipe'],
-      [WeaponType.Bottle, 'bottle'],
-      [WeaponType.Teapot, 'teapot'],
-      [WeaponType.Pillow, 'pillow'],
-    ] as const) {
-      const img = new Image();
-      img.src = `/assets/sprites/player/santaclo_${slug}_attack.png`;
-      santacloTwoHandSheets[wType] = img;
-    }
-
     const santacloThrowSheets: Record<string, HTMLImageElement> = {};
-    for (const [wType, slug] of [
-      [WeaponType.Grenade, 'grenade'],
-      [WeaponType.Molotov, 'molotov'],
-      [WeaponType.C4, 'c4'],
-      [WeaponType.Baseball, 'baseball'],
-      [WeaponType.Mine, 'mine'],
-    ] as const) {
-      const img = new Image();
-      img.src = `/assets/sprites/player/santaclo_throw_${slug}.png`;
-      santacloThrowSheets[wType] = img;
-    }
-
-    const gymratSwordComboSheet = new Image();
-    gymratSwordComboSheet.src = '/assets/sprites/player/gymrat_steel_sword_combo.png';
-
+    const gymratSwordComboSheet: HTMLImageElement | null = null;
     const gymratOneHandSheets: Record<string, HTMLImageElement> = {};
-    for (const [wType, slug] of [
-      [WeaponType.Katana, 'katana'],
-      [WeaponType.Machete, 'machete'],
-      [WeaponType.Knife, 'knife'],
-      [WeaponType.Baton, 'baton'],
-      [WeaponType.ShockBaton, 'shockbaton'],
-      [WeaponType.Whip, 'whip'],
-      [WeaponType.CueStick, 'cuestick'],
-    ] as const) {
-      const img = new Image();
-      img.src = `/assets/sprites/player/gymrat_${slug}_attack.png`;
-      gymratOneHandSheets[wType] = img;
-    }
-
     const gymratTwoHandSheets: Record<string, HTMLImageElement> = {};
-    for (const [wType, slug] of [
-      [WeaponType.Axe, 'axe'],
-      [WeaponType.Bat, 'bat'],
-      [WeaponType.LeadPipe, 'leadpipe'],
-      [WeaponType.Hammer, 'hammer'],
-      [WeaponType.Chainsaw, 'chainsaw'],
-      [WeaponType.Chain, 'chain'],
-      [WeaponType.Flagpole, 'flagpole'],
-      [WeaponType.Chair, 'chair'],
-      [WeaponType.Pipe, 'pipe'],
-      [WeaponType.Bottle, 'bottle'],
-      [WeaponType.Teapot, 'teapot'],
-      [WeaponType.Pillow, 'pillow'],
-    ] as const) {
-      const img = new Image();
-      img.src = `/assets/sprites/player/gymrat_${slug}_attack.png`;
-      gymratTwoHandSheets[wType] = img;
-    }
-
     const gymratThrowSheets: Record<string, HTMLImageElement> = {};
-    for (const [wType, slug] of [
-      [WeaponType.Grenade, 'grenade'],
-      [WeaponType.Molotov, 'molotov'],
-      [WeaponType.C4, 'c4'],
-      [WeaponType.Baseball, 'baseball'],
-      [WeaponType.Mine, 'mine'],
-    ] as const) {
-      const img = new Image();
-      img.src = `/assets/sprites/player/gymrat_throw_${slug}.png`;
-      gymratThrowSheets[wType] = img;
-    }
-
     const ninjaThrowSheets: Record<string, HTMLImageElement> = {};
-    for (const [wType, slug] of [
-      [WeaponType.Grenade, 'grenade'],
-      [WeaponType.Molotov, 'molotov'],
-      [WeaponType.C4, 'c4'],
-      [WeaponType.Baseball, 'baseball'],
-      [WeaponType.Mine, 'mine'],
-    ] as const) {
-      const img = new Image();
-      img.src = `/assets/sprites/player/ninja_throw_${slug}.png`;
-      ninjaThrowSheets[wType] = img;
-    }
-
-    const ninjaMacheteAttackSheet = new Image();
-    ninjaMacheteAttackSheet.src = NINJA_MACHETE_SHEET_URL;
-
-    const ninjaKnifeAttackSheet = new Image();
-    ninjaKnifeAttackSheet.src = NINJA_KNIFE_SHEET_URL;
-
-    const ninjaBatonAttackSheet = new Image();
-    ninjaBatonAttackSheet.src = NINJA_BATON_SHEET_URL;
-
-    const ninjaShockBatonAttackSheet = new Image();
-    ninjaShockBatonAttackSheet.src = NINJA_SHOCKBATON_SHEET_URL;
-
-    const ninjaWhipAttackSheet = new Image();
-    ninjaWhipAttackSheet.src = NINJA_WHIP_SHEET_URL;
-
-    const ninjaCueStickAttackSheet = new Image();
-    ninjaCueStickAttackSheet.src = NINJA_CUESTICK_SHEET_URL;
-
-    const ninjaUnarmedAttackSheet = new Image();
-    ninjaUnarmedAttackSheet.src = NINJA_UNARMED_SHEET_URL;
-
-    const ninjaAxeAttackSheet = new Image();
-    ninjaAxeAttackSheet.src = NINJA_AXE_SHEET_URL;
-
-    const ninjaBatAttackSheet = new Image();
-    ninjaBatAttackSheet.src = NINJA_BAT_SHEET_URL;
-
-    const ninjaLeadPipeAttackSheet = new Image();
-    ninjaLeadPipeAttackSheet.src = NINJA_LEADPIPE_SHEET_URL;
-
-    const ninjaHammerAttackSheet = new Image();
-    ninjaHammerAttackSheet.src = NINJA_HAMMER_SHEET_URL;
-
-    const ninjaChainsawAttackSheet = new Image();
-    ninjaChainsawAttackSheet.src = NINJA_CHAINSAW_SHEET_URL;
-
-    const ninjaChainAttackSheet = new Image();
-    ninjaChainAttackSheet.src = NINJA_CHAIN_SHEET_URL;
-
-    const ninjaFlagpoleAttackSheet = new Image();
-    ninjaFlagpoleAttackSheet.src = NINJA_FLAGPOLE_SHEET_URL;
-
-    const ninjaChairAttackSheet = new Image();
-    ninjaChairAttackSheet.src = NINJA_CHAIR_SHEET_URL;
-
-    const ninjaPipeAttackSheet = new Image();
-    ninjaPipeAttackSheet.src = NINJA_PIPE_SHEET_URL;
-
-    const ninjaBottleAttackSheet = new Image();
-    ninjaBottleAttackSheet.src = NINJA_BOTTLE_SHEET_URL;
-
-    const ninjaTeapotAttackSheet = new Image();
-    ninjaTeapotAttackSheet.src = NINJA_TEAPOT_SHEET_URL;
-
-    const ninjaPillowAttackSheet = new Image();
-    ninjaPillowAttackSheet.src = NINJA_PILLOW_SHEET_URL;
+    const ninjaMacheteAttackSheet: HTMLImageElement | null = null;
+    const ninjaKnifeAttackSheet: HTMLImageElement | null = null;
+    const ninjaBatonAttackSheet: HTMLImageElement | null = null;
+    const ninjaShockBatonAttackSheet: HTMLImageElement | null = null;
+    const ninjaWhipAttackSheet: HTMLImageElement | null = null;
+    const ninjaCueStickAttackSheet: HTMLImageElement | null = null;
+    const ninjaUnarmedAttackSheet: HTMLImageElement | null = null;
+    const ninjaAxeAttackSheet: HTMLImageElement | null = null;
+    const ninjaBatAttackSheet: HTMLImageElement | null = null;
+    const ninjaLeadPipeAttackSheet: HTMLImageElement | null = null;
+    const ninjaHammerAttackSheet: HTMLImageElement | null = null;
+    const ninjaChainsawAttackSheet: HTMLImageElement | null = null;
+    const ninjaChainAttackSheet: HTMLImageElement | null = null;
+    const ninjaFlagpoleAttackSheet: HTMLImageElement | null = null;
+    const ninjaChairAttackSheet: HTMLImageElement | null = null;
+    const ninjaPipeAttackSheet: HTMLImageElement | null = null;
+    const ninjaBottleAttackSheet: HTMLImageElement | null = null;
+    const ninjaTeapotAttackSheet: HTMLImageElement | null = null;
+    const ninjaPillowAttackSheet: HTMLImageElement | null = null;
 
     // Preload grenade sprites
     const grenadeImages = {} as Record<GrenadeType, HTMLImageElement>;
@@ -14759,9 +14605,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               (charId === 'bot' && botSlug && renderDeadBotRigby(ctx, botSlug, p.facingRight)) ||
               (deadPlayerRigbySlug && renderDeadPlayerRigby(ctx, deadPlayerRigbySlug, p.facingRight));
             ctx.restore();
-            if (renderedDead) {
-              return;
-            }
+            // Jamás caer al busto de retrato rotado si el luchador pertenece al pipeline Rigby2D
+            return;
           }
 
           // Fallback para sprites legacy no-Rigby2D
@@ -14864,8 +14709,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             : p.facingRight;
         ctx.scale(visualFacingRight ? 1 : -1, 1);
 
-        // Rama exclusiva 100% Rigby2D para los 15 bots canónicos (cero mezcla con bot/sheets/ y cero impacto en protagonistas)
+        // Rama exclusiva 100% Rigby2D para los 15 bots canónicos y los 3 protagonistas (cero mezcla con sprites legacy ni retratos)
         let renderedByBotRigby = false;
+        const playerRigbySlug = charId !== 'bot' ? toPlayerRigbySlug(charId) : null;
+        const isRigbyFighter = Boolean((charId === 'bot' && botSlug) || playerRigbySlug);
         if (charId === 'bot' && botSlug) {
           const rigbyRollProgress = isP1
             ? s.p1Controller.rollProgress
@@ -14893,36 +14740,33 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             rollProgress: rigbyRollProgress,
             isHolstered: isHumanHolstered,
           });
-        } else {
-          const playerRigbySlug = toPlayerRigbySlug(charId);
-          if (playerRigbySlug) {
-            preloadAllPlayerRigbySheets();
-            const heroRollProgress = isP1
-              ? s.p1Controller.rollProgress
-              : isP2Human
-              ? s.p2Controller.rollProgress
-              : Math.min(1, Math.max(0, 1 - p.rollTicks / (GameConstants.RollDurationTicks || 18)));
-            const isHeroHolstered =
-              (p.equipState === 'holstered' || p.equipState === 'holstering') &&
-              !p.isAiming &&
-              !p.isPistolShooting &&
-              !p.isRifleShooting &&
-              !p.isOneHandAttacking &&
-              !p.isTwoHandAttacking &&
-              !p.isSwordAttacking &&
-              !p.isThrowing &&
-              (p.weaponGuardTicks || 0) <= 0;
-            renderedByBotRigby = renderPlayerRigby({
-              ctx,
-              slug: playerRigbySlug,
-              player: p,
-              weaponImages: s.weaponImages,
-              worldTick: s.worldTick,
-              isRolling: Boolean(isRolling),
-              rollProgress: heroRollProgress,
-              isHolstered: isHeroHolstered,
-            });
-          }
+        } else if (playerRigbySlug) {
+          preloadPlayerRigbySheet(playerRigbySlug);
+          const heroRollProgress = isP1
+            ? s.p1Controller.rollProgress
+            : isP2Human
+            ? s.p2Controller.rollProgress
+            : Math.min(1, Math.max(0, 1 - p.rollTicks / (GameConstants.RollDurationTicks || 18)));
+          const isHeroHolstered =
+            (p.equipState === 'holstered' || p.equipState === 'holstering') &&
+            !p.isAiming &&
+            !p.isPistolShooting &&
+            !p.isRifleShooting &&
+            !p.isOneHandAttacking &&
+            !p.isTwoHandAttacking &&
+            !p.isSwordAttacking &&
+            !p.isThrowing &&
+            (p.weaponGuardTicks || 0) <= 0;
+          renderedByBotRigby = renderPlayerRigby({
+            ctx,
+            slug: playerRigbySlug,
+            player: p,
+            weaponImages: s.weaponImages,
+            worldTick: s.worldTick,
+            isRolling: Boolean(isRolling),
+            rollProgress: heroRollProgress,
+            isHolstered: isHeroHolstered,
+          });
         }
 
         // Estado de caminata activo sobre el suelo
@@ -14941,8 +14785,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           !p.isTwoHandAttacking &&
           (p.fsm === PlayerFSMState.MeleeAttack || p.isSliding || p.isChargingHeavy);
 
-        if (renderedByBotRigby) {
-          // Ya renderizado completamente por el pipeline Rigby2D + weapon_socket + puño pixel-art
+        if (renderedByBotRigby || isRigbyFighter) {
+          // 100% Rigby2D: nunca caer al retrato de busto ni a hojas legacy entrelazadas
         } else if (
           ((isGymratFighter && s.gymratGrabSheet?.complete && s.gymratGrabSheet.naturalWidth > 0) ||
             (isSantaFighter && s.santacloGrabSheet?.complete && s.santacloGrabSheet.naturalWidth > 0)) &&
@@ -16073,7 +15917,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         // Arma equipada en mano anclada al perfil único de cada protagonista (Ninja, Gymrat, Santa)
         // Si ya fue renderizado por Rigby2D o está ejecutando ataque/apuntado por capas, omitir este overlay
         const isLayeredNinjaAiming = isLayeredNinjaFirearm(charId, p.equippedWeapon) && Boolean(p.isAiming);
-        if (!renderedByBotRigby && p.equippedWeapon !== WeaponType.Fists && !isBladeAttacking && !p.isMeleeComboAttacking && !p.isOneHandAttacking && !p.isTwoHandAttacking && !p.isPistolShooting && !p.isRifleShooting && !isLayeredNinjaAiming) {
+        if (!renderedByBotRigby && !isRigbyFighter && p.equippedWeapon !== WeaponType.Fists && !isBladeAttacking && !p.isMeleeComboAttacking && !p.isOneHandAttacking && !p.isTwoHandAttacking && !p.isPistolShooting && !p.isRifleShooting && !isLayeredNinjaAiming) {
           const wImg = s.weaponImages[p.equippedWeapon];
           if (wImg && wImg.complete && wImg.naturalWidth > 0) {
             const isCrouching =

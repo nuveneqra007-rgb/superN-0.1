@@ -10,6 +10,13 @@ import { MobileOrientationGuard } from './components/MobileOrientationGuard';
 import { PracticeProtagonistSelect } from './components/PracticeProtagonistSelect';
 import { CampaignSelectScreen } from './components/CampaignSelectScreen';
 import { getCampaignWorldByIndex, loadCampaignProgress } from './game/CampaignData';
+import {
+  preloadAllPlayerRigbySheets,
+  preloadPlayerRigbySheet,
+  toPlayerRigbySlug,
+} from './game/fighter/playerRigbyRenderer';
+import { preloadBotRigbySheet } from './game/fighter/botRigbyRenderer';
+import { getBotSpriteSlug } from './game/fighter/botSpritePack';
 
 export type Screen = 'landing' | 'mode' | 'practice-select' | 'campaign-select' | 'select' | 'world' | 'arena';
 export type { GameMode };
@@ -42,6 +49,33 @@ export const App: React.FC = () => {
   const [campaignRunKey, setCampaignRunKey] = useState<number>(0);
 
   useEffect(() => {
+    // Precargar los 3 protagonistas Rigby2D desde los menús para aparición instantánea en frame 0
+    preloadAllPlayerRigbySheets();
+  }, []);
+
+  useEffect(() => {
+    const preloadByFaction = (f: BotFaction | 'RANDOM' | undefined) => {
+      if (!f || f === 'RANDOM') return;
+      const pSlug = toPlayerRigbySlug(f);
+      if (pSlug) {
+        preloadPlayerRigbySheet(pSlug);
+        return;
+      }
+      const bSlug = getBotSpriteSlug(f);
+      if (bSlug) preloadBotRigbySheet(bSlug);
+    };
+    preloadByFaction(playerFaction);
+    preloadByFaction(p2Faction);
+    preloadByFaction(botFaction);
+    botSlots.forEach((slot) => preloadByFaction(slot.faction));
+    if (gameMode === 'campaign' || gameMode === 'campaignCoop') {
+      const world = getCampaignWorldByIndex(campaignWorldIndex);
+      world.stageEnemies.slice(0, world.maxSimultaneous).forEach((spec) => preloadByFaction(spec.faction));
+      preloadByFaction(world.boss.faction);
+    }
+  }, [playerFaction, p2Faction, botFaction, botSlots, gameMode, campaignWorldIndex]);
+
+  useEffect(() => {
     if (screen !== 'arena' || showArsenal) {
       document.body.dataset.state = 'title';
     } else if (!document.body.dataset.state || document.body.dataset.state === 'title') {
@@ -50,6 +84,12 @@ export const App: React.FC = () => {
   }, [screen, showArsenal]);
 
   const transitionTo = (nextScreen: Screen) => {
+    if (nextScreen === 'arena') {
+      // Entrada instantánea a la arena: sin espera artificial de 300ms bloqueando el control
+      setIsTransitioning(false);
+      setScreen('arena');
+      return;
+    }
     setIsTransitioning(true);
     setTimeout(() => {
       setScreen(nextScreen);

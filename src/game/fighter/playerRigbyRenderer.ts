@@ -95,11 +95,15 @@ export const PLAYER_RIGBY_BASE_SCALE = 0.78;
 
 const imageUrlCache: Record<string, HTMLImageElement> = {};
 
-function loadCachedImage(url: string | undefined): HTMLImageElement | null {
+function loadCachedImage(url: string | undefined, highPriority = false): HTMLImageElement | null {
   if (!url || typeof Image === 'undefined') return null;
   const cached = imageUrlCache[url];
   if (cached) return cached;
   const img = new Image();
+  if (highPriority) {
+    (img as HTMLImageElement & { fetchPriority?: string }).fetchPriority = 'high';
+  }
+  img.decoding = 'async';
   img.src = url;
   imageUrlCache[url] = img;
   return img;
@@ -110,30 +114,49 @@ function isImgReady(img: HTMLImageElement | null): img is HTMLImageElement {
 }
 
 export function toPlayerRigbySlug(charId: string | null | undefined): PlayerRigbySlug | null {
-  if (charId === 'ninja' || charId === 'gymrat' || charId === 'santaclo') {
-    return charId;
-  }
+  if (!charId) return null;
+  const key = String(charId).toLowerCase();
+  if (key === 'ninja') return 'ninja';
+  if (key === 'gymrat') return 'gymrat';
+  if (key === 'santaclo' || key === 'santa') return 'santaclo';
   return null;
 }
 
 export function getPlayerRigbySheetImage(slug: PlayerRigbySlug | null): HTMLImageElement | null {
   if (!slug) return null;
-  return loadCachedImage(PLAYER_RIGBY_META.players[slug]?.sheetUrl);
+  return loadCachedImage(PLAYER_RIGBY_META.players[slug]?.sheetUrl, true);
+}
+
+export function isPlayerRigbyCoreReady(slug: PlayerRigbySlug | null): boolean {
+  if (!slug) return false;
+  return isImgReady(getPlayerRigbySheetImage(slug));
+}
+
+export function preloadPlayerRigbySheet(slug: PlayerRigbySlug | null): void {
+  if (!slug) return;
+  const e = PLAYER_RIGBY_META.players[slug];
+  if (!e) return;
+  // Prioridad máxima al atlas base para renderizado instantáneo en frame 0
+  loadCachedImage(e.sheetUrl, true);
+  loadCachedImage(e.armlessSheetUrl);
+  loadCachedImage(e.legsSheetUrl);
+  loadCachedImage(e.torsoUrl);
+  loadCachedImage(e.headUrl);
+  loadCachedImage(e.upperArmRUrl);
+  loadCachedImage(e.upperArmLUrl);
+  loadCachedImage(e.forearmRUrl);
+  loadCachedImage(e.forearmLUrl);
 }
 
 export function preloadAllPlayerRigbySheets(): void {
-  (['ninja', 'gymrat', 'santaclo'] as PlayerRigbySlug[]).forEach((slug) => {
+  // Primero los 3 atlas base en alta prioridad, luego piezas articuladas/IK
+  const slugs: PlayerRigbySlug[] = ['ninja', 'gymrat', 'santaclo'];
+  slugs.forEach((slug) => {
     const e = PLAYER_RIGBY_META.players[slug];
-    if (!e) return;
-    loadCachedImage(e.sheetUrl);
-    loadCachedImage(e.armlessSheetUrl);
-    loadCachedImage(e.legsSheetUrl);
-    loadCachedImage(e.torsoUrl);
-    loadCachedImage(e.headUrl);
-    loadCachedImage(e.upperArmRUrl);
-    loadCachedImage(e.upperArmLUrl);
-    loadCachedImage(e.forearmRUrl);
-    loadCachedImage(e.forearmLUrl);
+    if (e) loadCachedImage(e.sheetUrl, true);
+  });
+  slugs.forEach((slug) => {
+    preloadPlayerRigbySheet(slug);
   });
 }
 

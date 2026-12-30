@@ -4,8 +4,14 @@
 // =============================================================
 
 import React from 'react';
-import { GameSettings, createDefaultGameSettings } from '../game/GameSettings';
+import { GameSettings, GraphicsQuality, createDefaultGameSettings } from '../game/GameSettings';
 import { CONTROLS_TEXT } from '../game/Controls';
+
+const GRAPHICS_QUALITY_OPTIONS: Array<{ id: GraphicsQuality; label: string; hint: string }> = [
+  { id: 'classic', label: 'CLÁSICO 2D', hint: 'Canvas 2D puro (máxima compatibilidad)' },
+  { id: 'tactical', label: 'TÁCTICO', hint: 'WebGL2 luces + rim + reflejos sin bloom' },
+  { id: 'ultra', label: 'ULTRA WEBGL2', hint: 'Pixel-Locked completo + Dual-Kawase Bloom' },
+];
 
 interface SettingsModalProps {
   settings: GameSettings;
@@ -228,6 +234,58 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </>
             )}
+          </div>
+        </div>
+
+        {/* Sección 2B: Gráficos y Shaders WebGL2 */}
+        <div className="space-y-1.5">
+          <div className="text-[8px] text-[#9ca3af] uppercase tracking-widest">
+            GRÁFICOS Y SHADERS
+          </div>
+          <div className="bg-[#0d0f12] border-2 border-[#2f3640] p-2.5 space-y-2">
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-[8px] sm:text-[9px] text-[#e5e7eb]">
+                <span>CALIDAD GRÁFICA</span>
+                <span className="font-mono-code text-[7px] text-[#fbbf24]">60 FPS</span>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5" data-testid="graphics-quality-selector">
+                {GRAPHICS_QUALITY_OPTIONS.map((opt) => {
+                  const active = settings.graphicsQuality === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      data-testid={`graphics-quality-${opt.id}`}
+                      title={opt.hint}
+                      onClick={() => updateField('graphicsQuality', opt.id)}
+                      className={`min-h-[34px] px-1.5 py-1 border-2 text-[6.5px] sm:text-[7px] font-pixel uppercase cursor-pointer active:translate-y-[2px] shadow-[2px_2px_0_#000] transition-colors text-center ${
+                        active
+                          ? 'border-[#e5e7eb] bg-[#f59e0b] text-[#0d0f12] font-black'
+                          : 'border-[#2f3640] bg-[#161a20] text-[#d1d5db] hover:border-[#9ca3af]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between pt-1.5 border-t border-[#2f3640] gap-2">
+              <span className="text-[8px] sm:text-[9px] text-[#e5e7eb]">REDUCIR FLASHES</span>
+              <button
+                type="button"
+                data-testid="toggle-reduce-impact-flashes"
+                onClick={() => updateField('reduceImpactFlashes', !settings.reduceImpactFlashes)}
+                className={`min-h-[34px] px-3 py-1 border-2 text-[7.5px] font-pixel uppercase cursor-pointer active:translate-y-[2px] shadow-[2px_2px_0_#000] transition-colors whitespace-nowrap ${
+                  settings.reduceImpactFlashes
+                    ? 'border-[#e5e7eb] bg-[#f59e0b] text-[#0d0f12] font-bold'
+                    : 'border-[#2f3640] bg-[#161a20] text-[#9ca3af]'
+                }`}
+              >
+                {settings.reduceImpactFlashes ? 'ACTIVO' : 'NORMAL'}
+              </button>
+            </div>
           </div>
         </div>
 

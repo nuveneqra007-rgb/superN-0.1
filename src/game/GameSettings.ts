@@ -35,6 +35,8 @@ export interface MobileHudSettings {
   };
 }
 
+export type GraphicsQuality = 'classic' | 'tactical' | 'ultra';
+
 export interface GameSettings {
   aimSensitivity: number;        // 0.40 .. 2.20 (defecto 1.0)
   joystickSensitivity: number;   // 0.60 .. 1.80 (defecto 1.0)
@@ -44,6 +46,8 @@ export interface GameSettings {
   screenShakeIntensity: number;  // 0.00 .. 1.50 (defecto 1.00)
   mobileCameraZoom: number;      // 1.00 .. 1.55 (defecto 1.35)
   mobileCornerMargin: boolean;   // despeje de esquinas en bordes móvil (defecto true)
+  graphicsQuality: GraphicsQuality; // 'classic' (2D) | 'tactical' (WebGL2 ligero) | 'ultra' (WebGL2 + Bloom)
+  reduceImpactFlashes: boolean;  // accesibilidad: atenúa flashes/aberración reactiva (defecto false)
   mobileHud: MobileHudSettings;
 }
 
@@ -58,6 +62,8 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   screenShakeIntensity: 1.0,
   mobileCameraZoom: 1.35,
   mobileCornerMargin: true,
+  graphicsQuality: 'ultra',
+  reduceImpactFlashes: false,
   mobileHud: {
     mode: 'safe',
     buttonArrangement: 'individual',
@@ -128,6 +134,16 @@ export function clampGameSettings(partial?: Partial<GameSettings> | null): GameS
       partial.mobileCornerMargin === undefined
         ? def.mobileCornerMargin
         : Boolean(partial.mobileCornerMargin),
+    graphicsQuality:
+      partial.graphicsQuality === 'classic' ||
+      partial.graphicsQuality === 'tactical' ||
+      partial.graphicsQuality === 'ultra'
+        ? partial.graphicsQuality
+        : def.graphicsQuality,
+    reduceImpactFlashes:
+      partial.reduceImpactFlashes === undefined
+        ? def.reduceImpactFlashes
+        : Boolean(partial.reduceImpactFlashes),
     mobileHud: {
       mode: rawHud?.mode === 'custom' ? 'custom' : 'safe',
       buttonArrangement: rawHud?.buttonArrangement === 'grouped' ? 'grouped' : 'individual',

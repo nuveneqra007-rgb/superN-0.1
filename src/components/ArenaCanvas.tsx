@@ -122,6 +122,11 @@ import {
 } from '../game/render/WeaponAtlas';
 import { RenderSurface } from '../game/render/RenderSurface';
 import {
+  buildCompositorFramePayload,
+  WorldPointLight,
+  WorldSmokeCircle,
+} from '../game/render/webgl/BiomeLighting';
+import {
   GrenadeType,
   GrenadeConfig,
   GRENADE_DATABASE,
@@ -849,6 +854,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   const lastHudSigRef = useRef<string>('');
   const p1NearRackRef = useRef<boolean>(false);
   const renderSurfaceRef = useRef<RenderSurface | null>(null);
+  const glCanvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    return () => {
+      renderSurfaceRef.current?.dispose();
+      renderSurfaceRef.current = null;
+    };
+  }, []);
 
   const cameraStateRef = useRef<{ camX: number; camY: number; zoom: number }>({
     camX: ARENA_WIDTH / 2,
@@ -14253,6 +14266,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       const targetViewW = mobileActive ? mobileViewportRef.current.w : ARENA_WIDTH;
       const targetViewH = mobileActive ? mobileViewportRef.current.h : ARENA_HEIGHT;
 
+      const gSet = gameSettingsRef.current;
+
       if (!renderSurfaceRef.current) {
         renderSurfaceRef.current = new RenderSurface({
           useOffscreen: false,
@@ -14260,9 +14275,19 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         });
       }
       const surface = renderSurfaceRef.current;
-      const frame = surface.beginFrame(canvas, targetViewW, targetViewH);
+      const frame = surface.beginFrame(
+        canvas,
+        targetViewW,
+        targetViewH,
+        gSet.graphicsQuality,
+        glCanvasRef.current
+      );
       if (!frame) return;
-      const { ctx, viewW, viewH } = frame;
+      const worldCtx = frame.ctx;
+      const fighterCtx = frame.fighterCtx;
+      const emissiveCtx = frame.emissiveCtx;
+      let ctx = worldCtx;
+      const { viewW, viewH } = frame;
 
       // Fondo exterior limpio para zonas de margen de esquinas (overscroll móvil)
       ctx.fillStyle = '#05050a';
@@ -14271,7 +14296,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       ctx.save();
 
       // Cámara dinámica: en móvil aplica zoom cercano cómodo + margen extra en esquinas
-      const gSet = gameSettingsRef.current;
       const p1CamAim = resolveEffectiveAimState(s.p1);
       const camAimAngle = p1CamAim.isAimVisualActive ? p1CamAim.aimAngle : (s.p1.aimAngle || 0);
       const camAimFacing = p1CamAim.isAimVisualActive ? p1CamAim.aimFacingRight : (s.p1.aimFacingRight ?? s.p1.facingRight);
@@ -14313,12 +14337,26 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         shakeY = (Math.random() - 0.5) * shakeAmt * 2;
       }
 
+      const camOffsetX = shakeX + s.camKickX * gSet.screenShakeIntensity;
+      const camOffsetY = shakeY + s.camKickY * gSet.screenShakeIntensity;
+
       ctx.translate(viewW / 2, viewH / 2);
       ctx.scale(nextCam.zoom, nextCam.zoom);
-      ctx.translate(
-        -nextCam.camX + shakeX + s.camKickX * gSet.screenShakeIntensity,
-        -nextCam.camY + shakeY + s.camKickY * gSet.screenShakeIntensity
-      );
+      ctx.translate(-nextCam.camX + camOffsetX, -nextCam.camY + camOffsetY);
+
+      if (fighterCtx) {
+        fighterCtx.save();
+        fighterCtx.translate(viewW / 2, viewH / 2);
+        fighterCtx.scale(nextCam.zoom, nextCam.zoom);
+        fighterCtx.translate(-nextCam.camX + camOffsetX, -nextCam.camY + camOffsetY);
+      }
+      if (emissiveCtx) {
+        emissiveCtx.save();
+        emissiveCtx.scale(0.5, 0.5);
+        emissiveCtx.translate(viewW / 2, viewH / 2);
+        emissiveCtx.scale(nextCam.zoom, nextCam.zoom);
+        emissiveCtx.translate(-nextCam.camX + camOffsetX, -nextCam.camY + camOffsetY);
+      }
 
       // Marco arquitectónico sutil fuera de los límites físicos de la arena (visible en overscroll de esquinas)
       if (mobileActive) {
@@ -14747,6 +14785,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           return;
         }
 
+        if (fighterCtx) {
+          ctx = fighterCtx;
+        }
         ctx.save();
         ctx.translate(p.x, p.y);
 
@@ -16066,6 +16107,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         }
 
         ctx.restore();
+        ctx = worldCtx;
 
         // Lote 10 - Parte 5: Nametags sin solapamiento (desplazamiento vertical de 10px por solape a < 40px)
         let overlapOffset = 0;
@@ -16212,10 +16254,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         renderGroundedShadow(inst.state);
       }
 
-      renderFighter(s.p1, s.p1Sprite, '#38bdf8', 1, false);
-      for (const inst of s.bots) {
-        const isDuplicateFaction = gameMode !== 'local1v1' && s.bots.filter((b) => b.faction === inst.faction).length > 1;
-        renderFighter(inst.state, inst.sprite || s.botSprite, inst.color, inst.id, isDuplicateFaction);
+      try {
+        renderFighter(s.p1, s.p1Sprite, '#38bdf8', 1, false);
+        for (const inst of s.bots) {
+          const isDuplicateFaction = gameMode !== 'local1v1' && s.bots.filter((b) => b.faction === inst.faction).length > 1;
+          renderFighter(inst.state, inst.sprite || s.botSprite, inst.color, inst.id, isDuplicateFaction);
+        }
+      } finally {
+        ctx = worldCtx;
       }
 
       // 10.8. FOGONAZOS DEL CAÑÓN REALISTAS (1–2 frames cálidos, sin shadowBlur)
@@ -16444,6 +16490,13 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
       // 14. ANUNCIO CENTRAL (siempre centrado en el viewport real)
       if (s.announcement) {
+        if (fighterCtx) {
+          // Despejar siluetas dentro de la franja del anuncio para que ¡PELEA! siempre quede delante
+          fighterCtx.save();
+          fighterCtx.setTransform(1, 0, 0, 1, 0, 0);
+          fighterCtx.clearRect(0, viewH / 2 - 33, viewW, 66);
+          fighterCtx.restore();
+        }
         ctx.save();
         ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
         ctx.fillRect(0, viewH / 2 - 32, viewW, 64);
@@ -16461,7 +16514,207 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         renderDebugOverlayBanner(ctx);
       }
 
-      surface.presentFrame(canvas);
+      if (fighterCtx) {
+        fighterCtx.restore();
+      }
+
+      if (frame.usingWebGL) {
+        // Recolectar luces dinámicas de combate (máx. 8) y pintar emisivos en emissiveCtx (1/2 res)
+        const dynLights: WorldPointLight[] = [];
+        let explosionHeat = 0;
+
+        if (emissiveCtx) {
+          // 1) Fogonazos de cañón -> bloom cálido + luz puntual de impacto
+          renderMuzzleFlashes(emissiveCtx, s.muzzleFlashes);
+        }
+        for (let i = 0; i < s.muzzleFlashes.length; i++) {
+          const mf = s.muzzleFlashes[i];
+          const lifeRatio = Math.max(0.25, mf.lifeTicks / Math.max(1, mf.maxLifeTicks));
+          const isHeavyMuzzle =
+            mf.weaponType === WeaponType.Shotgun ||
+            mf.weaponType === WeaponType.SawedOff ||
+            mf.weaponType === WeaponType.DarkShotgun ||
+            mf.weaponType === WeaponType.Sniper ||
+            mf.weaponType === WeaponType.Bazooka ||
+            mf.weaponType === WeaponType.GLauncher;
+          dynLights.push({
+            x: mf.x,
+            y: mf.y,
+            radiusPx: isHeavyMuzzle ? 195 : 135,
+            intensity: (isHeavyMuzzle ? 1.35 : 1.05) * lifeRatio,
+            color: mf.weaponType === WeaponType.Lazer ? [0.22, 0.92, 1.0] : [1.0, 0.78, 0.36],
+          });
+          explosionHeat = Math.max(explosionHeat, (isHeavyMuzzle ? 0.38 : 0.22) * lifeRatio);
+        }
+
+        // 2) Zonas de fuego activo (Molotov / explosiones incendiarias)
+        for (let i = 0; i < s.fireZones.length; i++) {
+          const fz = s.fireZones[i];
+          const flicker = 0.85 + 0.15 * Math.sin(s.worldTick * 0.45 + i * 2.1);
+          dynLights.push({
+            x: fz.x,
+            y: fz.y - 6,
+            radiusPx: fz.radius * 2.1,
+            intensity: 0.92 * flicker,
+            color: [1.0, 0.48, 0.12],
+          });
+          explosionHeat = Math.max(explosionHeat, 0.45 * flicker);
+          if (emissiveCtx) {
+            emissiveCtx.fillStyle = 'rgba(255, 130, 32, 0.85)';
+            emissiveCtx.beginPath();
+            emissiveCtx.arc(fz.x, fz.y, fz.radius * 0.85, 0, Math.PI * 2);
+            emissiveCtx.fill();
+          }
+        }
+
+        // 3) Proyectiles luminosos (Láser, Lanzallamas, Bazooka, Bengala, balas trazadoras)
+        for (let i = 0; i < s.projectiles.length; i++) {
+          const pr = s.projectiles[i];
+          const isSpecialGlow =
+            pr.weaponType === WeaponType.Lazer ||
+            pr.weaponType === WeaponType.Flamethrower ||
+            pr.weaponType === WeaponType.Bazooka ||
+            pr.weaponType === WeaponType.FlareGun ||
+            pr.weaponType === WeaponType.GLauncher;
+          if (emissiveCtx) {
+            if (!pr.isGrenade) {
+              renderBallisticProjectile(emissiveCtx, pr);
+            } else if (pr.grenadeType === GrenadeType.Molotov || pr.weaponType === WeaponType.Molotov) {
+              emissiveCtx.fillStyle = '#fb923c';
+              emissiveCtx.beginPath();
+              emissiveCtx.arc(pr.x, pr.y, 7, 0, Math.PI * 2);
+              emissiveCtx.fill();
+            }
+          }
+          if (isSpecialGlow) {
+            const isLaser = pr.weaponType === WeaponType.Lazer;
+            const isFlare = pr.weaponType === WeaponType.FlareGun;
+            dynLights.push({
+              x: pr.x,
+              y: pr.y,
+              radiusPx: isLaser ? 135 : 150,
+              intensity: isLaser ? 1.1 : 0.95,
+              color: isLaser
+                ? [0.22, 0.92, 1.0]
+                : isFlare
+                ? [1.0, 0.25, 0.4]
+                : [1.0, 0.56, 0.16],
+            });
+            if (pr.weaponType === WeaponType.Flamethrower || pr.weaponType === WeaponType.Bazooka) {
+              explosionHeat = Math.max(explosionHeat, 0.35);
+            }
+          }
+        }
+
+        // 4) Luchadores en llamas + barriles explosivos dañados (alerta incandescente)
+        const allFighters = [s.p1, ...s.bots.map((b) => b.state)];
+        for (let i = 0; i < allFighters.length; i++) {
+          const f = allFighters[i];
+          if (f.isAlive && (f.isOnFire || f.fireTicks > 0)) {
+            dynLights.push({
+              x: f.x,
+              y: f.y - 8,
+              radiusPx: 115,
+              intensity: 0.85,
+              color: [1.0, 0.46, 0.1],
+            });
+            if (emissiveCtx) {
+              emissiveCtx.fillStyle = 'rgba(255, 118, 28, 0.72)';
+              emissiveCtx.beginPath();
+              emissiveCtx.arc(f.x, f.y - 4, 22, 0, Math.PI * 2);
+              emissiveCtx.fill();
+            }
+          }
+        }
+        for (let i = 0; i < s.barrels.length; i++) {
+          const b = s.barrels[i];
+          if (b.health <= 0) continue;
+          const isDamaged = b.health < b.maxHealth * 0.6;
+          if (isDamaged && emissiveCtx) {
+            const pulse = 0.55 + 0.45 * Math.sin(s.worldTick * 0.4 + i);
+            emissiveCtx.fillStyle = `rgba(255, 72, 36, ${pulse})`;
+            emissiveCtx.fillRect(b.x + 4, b.y + 4, b.w - 8, b.h - 8);
+            dynLights.push({
+              x: b.x + b.w / 2,
+              y: b.y + b.h / 2,
+              radiusPx: 90,
+              intensity: 0.72 * pulse,
+              color: [1.0, 0.28, 0.1],
+            });
+          }
+        }
+
+        // 5) Partículas calientes de explosión/chispas -> bloom y pulso cálido
+        let hotParticleCount = 0;
+        for (let i = 0; i < s.particles.length; i++) {
+          const pt = s.particles[i];
+          const isHot =
+            pt.color === '#f97316' ||
+            pt.color === '#fb923c' ||
+            pt.color === '#facc15' ||
+            pt.color === '#fde047' ||
+            pt.color === '#ef4444' ||
+            pt.color === '#22d3ee' ||
+            pt.color === '#ffffff';
+          if (!isHot) continue;
+          hotParticleCount++;
+          if (emissiveCtx) {
+            emissiveCtx.fillStyle = pt.color;
+            emissiveCtx.globalAlpha = Math.max(0, Math.min(1, pt.life / Math.max(1, pt.maxLife)));
+            const sz = Math.max(3, Math.round(pt.size * 2.2));
+            emissiveCtx.fillRect(Math.round(pt.x - sz / 2), Math.round(pt.y - sz / 2), sz, sz);
+            emissiveCtx.globalAlpha = 1;
+          }
+        }
+        if (hotParticleCount >= 6) {
+          explosionHeat = Math.max(explosionHeat, Math.min(1, hotParticleCount / 22));
+        }
+
+        if (emissiveCtx) {
+          emissiveCtx.restore();
+        }
+
+        const smokeList: WorldSmokeCircle[] = s.smokeClouds.map((sc) => ({
+          x: sc.x,
+          y: sc.y,
+          radiusPx: sc.radius,
+          alpha: Math.min(1, sc.remainingTicks / Math.max(1, sc.maxTicks)),
+        }));
+
+        const payload = buildCompositorFramePayload({
+          worldId: worldCfg.id,
+          quality: gSet.graphicsQuality,
+          timeSec: s.worldTick / 60,
+          camera: {
+            camX: nextCam.camX,
+            camY: nextCam.camY,
+            zoom: nextCam.zoom,
+            offsetX: camOffsetX,
+            offsetY: camOffsetY,
+            viewW,
+            viewH,
+          },
+          lights: dynLights,
+          platforms: s.platforms,
+          smokeClouds: smokeList,
+          impactInput: {
+            hitStopTicks: s.hitStopTicks || 0,
+            koSlowMoTicks: s.koSlowMoTicks || 0,
+            screenShake: s.screenShake || 0,
+            flashbangFlash: s.flashbangFlash || 0,
+            explosionHeat,
+            p1HpRatio: s.p1.maxHealth > 0 ? s.p1.health / s.p1.maxHealth : 1,
+            reduceImpactFlashes: gSet.reduceImpactFlashes,
+          },
+        });
+
+        surface.presentFrame(canvas, payload, glCanvasRef.current);
+      } else {
+        if (emissiveCtx) {
+          emissiveCtx.restore();
+        }
+        surface.presentFrame(canvas, null, glCanvasRef.current);
+      }
     };
 
     let lastTime = performance.now();
@@ -16751,6 +17004,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               tabIndex={0}
               className="w-full h-full block focus:outline-none"
               style={{ imageRendering: 'pixelated' }}
+            />
+            <canvas
+              ref={glCanvasRef}
+              data-testid="arena-webgl-canvas"
+              width={ARENA_WIDTH}
+              height={ARENA_HEIGHT}
+              className="pointer-events-none absolute inset-0 w-full h-full"
+              style={{ imageRendering: 'pixelated', display: 'none' }}
             />
 
             {/* Rachas discretas de combate y Killfeed compacto */}

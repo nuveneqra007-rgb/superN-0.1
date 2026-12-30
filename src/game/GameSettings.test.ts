@@ -258,3 +258,20 @@ test('resetSingleMobileHudControl restablece solo la pieza solicitada sin altera
   assert.deepEqual(afterCircleReset.individualButtons.roll, customized.individualButtons.roll);
 });
 
+test('graphicsQuality y reduceImpactFlashes tienen valores por defecto seguros y retrocompatibilidad legacy', () => {
+  assert.equal(DEFAULT_GAME_SETTINGS.graphicsQuality, 'ultra');
+  assert.equal(DEFAULT_GAME_SETTINGS.reduceImpactFlashes, false);
+
+  const legacy = clampGameSettings({ aimSensitivity: 1.1 });
+  assert.equal(legacy.graphicsQuality, 'ultra');
+  assert.equal(legacy.reduceImpactFlashes, false);
+
+  assert.equal(clampGameSettings({ graphicsQuality: 'classic' }).graphicsQuality, 'classic');
+  assert.equal(clampGameSettings({ graphicsQuality: 'tactical' }).graphicsQuality, 'tactical');
+  assert.equal(
+    clampGameSettings({ graphicsQuality: 'invalid' as unknown as 'ultra' }).graphicsQuality,
+    'ultra'
+  );
+  assert.equal(clampGameSettings({ reduceImpactFlashes: true }).reduceImpactFlashes, true);
+});
+

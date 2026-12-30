@@ -22,6 +22,12 @@ const isAutostartRequested = (): boolean => {
   return new URLSearchParams(window.location.search).get('autostart') === '1';
 };
 
+const getAutostartWorldId = (): string => {
+  if (typeof window === 'undefined') return 'classic';
+  const raw = new URLSearchParams(window.location.search).get('world');
+  return raw && /^[a-z0-9_-]{1,32}$/i.test(raw) ? raw : 'classic';
+};
+
 export const App: React.FC = () => {
   const autostart = isAutostartRequested();
   const [screen, setScreen] = useState<Screen>(autostart ? 'arena' : 'landing');
@@ -38,7 +44,9 @@ export const App: React.FC = () => {
       : [{ faction: 'RANDOM', difficulty: 'normal', team: 'independent' }]
   );
   const [rounds, setRounds] = useState<number>(5);
-  const [selectedWorldId, setSelectedWorldId] = useState<string | null>(autostart ? 'classic' : null);
+  const [selectedWorldId, setSelectedWorldId] = useState<string | null>(
+    autostart ? getAutostartWorldId() : null
+  );
   const [campaignWorldIndex, setCampaignWorldIndex] = useState<number>(
     () => loadCampaignProgress().unlockedWorldIndex
   );

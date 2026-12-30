@@ -15195,7 +15195,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
             // Arma pesada equipada con cinemática IK 2-Bone sincronizada al fotograma
             const wImg = s.weaponImages[p.equippedWeapon] || null;
-            if (wImg && wImg.complete && wImg.naturalWidth > 0) {
+            if (isWeaponSpriteDrawable(p.equippedWeapon, wImg)) {
               renderWeaponWithKinematics(
                 ctx,
                 wImg,
@@ -15438,7 +15438,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
             // Arma equipada en la mano con cinemática IK 2-Bone sincronizada al swing
             const wImg = s.weaponImages[p.equippedWeapon] || null;
-            if (wImg && wImg.complete && wImg.naturalWidth > 0) {
+            if (isWeaponSpriteDrawable(p.equippedWeapon, wImg)) {
               const totalOneHandFrames = cfg?.oneHandTotalFrames || 5;
               const attackProgress = Math.min(
                 1,
@@ -15503,7 +15503,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
             if (isOneHandBluntWeapon(p.equippedWeapon)) {
               const wImg = s.weaponImages[p.equippedWeapon] || null;
-              if (wImg && wImg.complete && wImg.naturalWidth > 0) {
+              if (isWeaponSpriteDrawable(p.equippedWeapon, wImg)) {
                 renderWeaponWithKinematics(
                   ctx,
                   wImg,
@@ -15541,7 +15541,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
             if (isOneHandBluntWeapon(p.equippedWeapon)) {
               const wImg = s.weaponImages[p.equippedWeapon] || null;
-              if (wImg && wImg.complete && wImg.naturalWidth > 0) {
+              if (isWeaponSpriteDrawable(p.equippedWeapon, wImg)) {
                 renderWeaponWithKinematics(
                   ctx,
                   wImg,
@@ -15635,7 +15635,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
             if (isOneHandBluntWeapon(p.equippedWeapon)) {
               const wImg = s.weaponImages[p.equippedWeapon] || null;
-              if (wImg && wImg.complete && wImg.naturalWidth > 0) {
+              if (isWeaponSpriteDrawable(p.equippedWeapon, wImg)) {
                 renderWeaponWithKinematics(
                   ctx,
                   wImg,

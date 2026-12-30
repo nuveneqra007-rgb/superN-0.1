@@ -137,6 +137,8 @@ export interface PlayerState {
   // Modificadores
   speedModifier: number;
   damageDealtModifier: number;
+  baseDamageDealtModifier?: number;
+  strengthTicks?: number;
   damageTakenModifier: number;
   meleeForceModifier: number;
   lifestealOnHit?: number;

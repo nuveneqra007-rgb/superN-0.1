@@ -348,8 +348,8 @@ export function getBotRigbyAnimFramesForSlug(
   return perBot?.[anim] || BOT_RIGBY_META.animations[anim] || BOT_RIGBY_META.animations.idle;
 }
 
-export function getBotRigbyAnimDurationSec(anim: BotRigbyAnimName): number {
-  const frames = getBotRigbyAnimFrames(anim);
+export function getBotRigbyAnimDurationSec(anim: BotRigbyAnimName, slug?: BotSpriteSlug): number {
+  const frames = slug ? getBotRigbyAnimFramesForSlug(slug, anim) : getBotRigbyAnimFrames(anim);
   return frames.length / BOT_RIGBY_META.fps;
 }
 
@@ -363,9 +363,12 @@ export function selectBotRigbyFrameIndex(
   options?: {
     rollProgress?: number;
     velocityY?: number;
+    slug?: BotSpriteSlug;
   }
 ): number {
-  const frames = getBotRigbyAnimFrames(anim);
+  const frames = options?.slug
+    ? getBotRigbyAnimFramesForSlug(options.slug, anim)
+    : getBotRigbyAnimFrames(anim);
   const count = frames.length;
   if (count <= 1) return 0;
 
@@ -421,9 +424,10 @@ export function stepBotRigbyAction(
   anim: BotRigbyAnimName,
   prevElapsedSec: number,
   dtSec: number,
-  alreadyTriggeredEvent: boolean
+  alreadyTriggeredEvent: boolean,
+  slug?: BotSpriteSlug
 ): { nextElapsedSec: number } & StepBotRigbyActionResult {
-  const frames = getBotRigbyAnimFrames(anim);
+  const frames = slug ? getBotRigbyAnimFramesForSlug(slug, anim) : getBotRigbyAnimFrames(anim);
   const fps = BOT_RIGBY_META.fps;
   const nextElapsedSec = prevElapsedSec + dtSec;
   const rawFrame = Math.floor(nextElapsedSec * fps);
@@ -977,7 +981,7 @@ export function computeBotRigbyMuzzleWorld(params: {
     ? (params.bot.rigbyActionElapsed ?? 0)
     : (params.bot.rigbyAnimTime ?? 0);
   const frames = getBotRigbyAnimFramesForSlug(params.slug, anim);
-  const frameIdx = selectBotRigbyFrameIndex(anim, elapsed);
+  const frameIdx = selectBotRigbyFrameIndex(anim, elapsed, { slug: params.slug });
   const frame = frames[frameIdx];
 
   const weaponType = params.weaponType ?? params.bot.equippedWeapon;
@@ -1048,6 +1052,7 @@ export function renderBotRigby(params: RenderBotRigbyParams): boolean {
   const frameIdx = selectBotRigbyFrameIndex(anim, elapsedSec, {
     rollProgress,
     velocityY: bot.velocityY,
+    slug,
   });
   const frame = frames[frameIdx];
 

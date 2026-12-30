@@ -43,6 +43,37 @@ export const PlayerFSM = {
     return true;
   },
 
+  revive(player: PlayerState, next: PlayerFSMState = PlayerFSMState.Idle): void {
+    player.isAlive = true;
+    player.fsm = next;
+    player.stateTicks = 0;
+    player.isOnFire = false;
+    player.fireTicks = 0;
+    player.burnDamagePerTick = 0;
+    player.bleedTicks = 0;
+    player.bleedDamagePerTick = 0;
+    player.paralysisTicks = 0;
+    player.hitstunTicks = 0;
+    player.knockdownTicks = 0;
+    player.getUpTicks = 0;
+    player.isGrappling = false;
+    player.grabbedTargetId = null;
+    player.isGrabbed = false;
+    player.isSliding = false;
+    player.isMeleeComboAttacking = false;
+    player.isOneHandAttacking = false;
+    player.isTwoHandAttacking = false;
+    player.isSwordAttacking = false;
+    player.isPistolShooting = false;
+    player.isRifleShooting = false;
+    player.isThrowing = false;
+    player.isChargingHeavy = false;
+    player.isChargingBow = false;
+    player.bowChargeTicks = 0;
+    player.bowChargeRatio = 0;
+    this.onEnterState(player, next);
+  },
+
   canTransition(current: PlayerFSMState, next: PlayerFSMState, player?: PlayerState): boolean {
     if (current === PlayerFSMState.Dead) return false;
 

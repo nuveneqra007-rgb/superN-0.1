@@ -198,10 +198,10 @@ const puertoWorld: WorldConfig = {
   platforms: [
     // Suelo muelle y almacén derecho
     { x: 510, y: 410, w: 450, h: 130, isOneWay: false, theme: 'warehouse' },
-    // Muelle central de pilotes
-    { x: 405, y: 420, w: 105, h: 20, isOneWay: true, theme: 'warehouse' },
-    // Cubierta del barco carguero
-    { x: 45, y: 400, w: 340, h: 140, isOneWay: false, theme: 'warehouse' },
+    // Muelle central de pilotes (sólido para evitar caída accidental al pulsar abajo sobre agua)
+    { x: 405, y: 420, w: 105, h: 20, isOneWay: false, theme: 'warehouse' },
+    // Cubierta del barco carguero (pegada al muro izquierdo x=20 sin hueco mortal)
+    { x: 20, y: 400, w: 365, h: 140, isOneWay: false, theme: 'warehouse' },
     // Cabina superior del barco
     { x: 120, y: 320, w: 160, h: 16, isOneWay: true, theme: 'warehouse' },
     // Pasarela media del almacén derecho

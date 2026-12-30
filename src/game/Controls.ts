@@ -30,14 +30,14 @@ export const CONTROLS = {
     run: ['ShiftLeft', 'ShiftRight', 'KeyQ', 'Period', 'shift', 'q', '.'],
     melee: ['KeyN', 'KeyF', 'KeyJ', 'n', 'f', 'j'],
     fire: ['KeyM', 'KeyG', 'KeyK', 'm', 'g', 'k'],
-    grenade: ['Comma', 'KeyH', 'KeyL', ',', 'comma', 'h', 'l'],
+    grenade: ['Comma', 'KeyL', ',', 'comma', 'l'],
     weaponSlot1: ['Digit1', '1'],
     weaponSlot2: ['Digit2', '2'],
     weaponSlot3: ['Digit3', '3'],
     weaponSlot4: ['Digit4', '4'],
   } as ControlBinding,
 
-  // Modo 1v1 Local — Jugador 1 (WASD + F / G / H / L / Coma)
+  // Modo 1v1 Local — Jugador 1 (WASD + F / G / H)
   LOCAL_1V1_P1: {
     left: ['KeyA', 'a'],
     right: ['KeyD', 'd'],
@@ -46,7 +46,7 @@ export const CONTROLS = {
     run: ['ShiftLeft', 'KeyQ', 'shift', 'q'],
     melee: ['KeyF', 'f'],
     fire: ['KeyG', 'g'],
-    grenade: ['KeyH', 'KeyL', 'Comma', 'h', 'l', ','],
+    grenade: ['KeyH', 'h'],
     weaponSlot1: ['Digit1', '1'],
     weaponSlot2: ['Digit2', '2'],
     weaponSlot3: ['Digit3', '3'],

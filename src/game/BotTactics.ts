@@ -743,15 +743,44 @@ export function segmentIntersectsRect(
   return t0 <= t1;
 }
 
+export interface SmokeCloudLike {
+  x: number;
+  y: number;
+  radius: number;
+}
+
+function segmentIntersectsCircle(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  cx: number,
+  cy: number,
+  r: number
+): boolean {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq <= 0.0001) {
+    return Math.hypot(cx - x1, cy - y1) <= r;
+  }
+  const t = Math.max(0, Math.min(1, ((cx - x1) * dx + (cy - y1) * dy) / lenSq));
+  const nearX = x1 + t * dx;
+  const nearY = y1 + t * dy;
+  return Math.hypot(cx - nearX, cy - nearY) <= r;
+}
+
 /**
- * Evalúa si el bot tiene línea de visión libre contra plataformas sólidas (!isOneWay).
+ * Evalúa si el bot tiene línea de visión libre contra plataformas sólidas (!isOneWay)
+ * y nubes de humo táctico activas.
  */
 export function hasLineOfSight(
   fromX: number,
   fromY: number,
   toX: number,
   toY: number,
-  platforms: PhysicsRect[]
+  platforms: PhysicsRect[],
+  smokeClouds?: ReadonlyArray<SmokeCloudLike>
 ): boolean {
   for (let i = 0; i < platforms.length; i++) {
     const p = platforms[i];
@@ -761,7 +790,38 @@ export function hasLineOfSight(
       return false;
     }
   }
+  if (smokeClouds && smokeClouds.length > 0) {
+    for (let i = 0; i < smokeClouds.length; i++) {
+      const sc = smokeClouds[i];
+      if (segmentIntersectsCircle(fromX, fromY, toX, toY, sc.x, sc.y, sc.radius * 0.85)) {
+        return false;
+      }
+    }
+  }
   return true;
+}
+
+/**
+ * Verifica si existe suelo/plataforma bajo una posición futura al caminar para evitar caídas a abismos.
+ */
+export function hasGroundAhead(
+  x: number,
+  y: number,
+  dirX: number,
+  platforms: PhysicsRect[],
+  probeDist: number = 28
+): boolean {
+  if (!platforms || platforms.length === 0 || dirX === 0) return true;
+  const probeX = x + (dirX > 0 ? probeDist : -probeDist);
+  const feetY = y + 32;
+  for (let i = 0; i < platforms.length; i++) {
+    const p = platforms[i];
+    if (p.w <= 32 && p.h > 160) continue; // ignorar muros laterales verticales
+    if (probeX >= p.x + 4 && probeX <= p.x + p.w - 4 && p.y >= feetY - 12 && p.y <= 535) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export interface BotAimSolution {

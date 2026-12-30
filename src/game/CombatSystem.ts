@@ -6,7 +6,15 @@
 import { GameConstants } from './GameConstants';
 import { PlayerFSM } from './PlayerFSM';
 import { PlayerFSMState, PlayerState } from './PlayerState';
-import { WeaponDatabase, WeaponType } from './WeaponData';
+import { WeaponDatabase, WeaponType, isTwoHandWeapon } from './WeaponData';
+
+const getDefenderHitboxHeight = (defender: PlayerState): number => {
+  const isLow =
+    defender.fsm === PlayerFSMState.Crouch ||
+    defender.fsm === PlayerFSMState.Roll ||
+    defender.fsm === PlayerFSMState.CrouchSlide;
+  return isLow ? GameConstants.HitboxCrouch.y : GameConstants.HitboxStand.y;
+};
 
 export interface HitResult {
   didHit: boolean;
@@ -43,7 +51,7 @@ export const CombatSystem = {
         defender.x,
         defender.y,
         GameConstants.HitboxStand.x,
-        GameConstants.HitboxStand.y
+        getDefenderHitboxHeight(defender)
       )
     ) {
       return this.miss();
@@ -61,11 +69,9 @@ export const CombatSystem = {
       baseDmg = GameConstants.SwordCombo[step];
     }
 
-    const dmg = this.applyModifiers(
-      baseDmg,
-      attacker.damageDealtModifier,
-      defender.damageTakenModifier
-    );
+    // Solo aplica damageDealtModifier aquí; damageTakenModifier se aplica una sola vez en applyHit
+    const dealtDmg = baseDmg * attacker.damageDealtModifier;
+    const expectedTaken = defender.damageTakenModifier ?? 1.0;
 
     // Knockback
     const kbX = attacker.facingRight
@@ -76,7 +82,7 @@ export const CombatSystem = {
     // Hitstun
     const hitstun =
       step === 2 ? GameConstants.HitstunTicksStrong : GameConstants.HitstunTicksLight;
-    const knockdown = step === 2 || defender.health - dmg <= 0.01;
+    const knockdown = step === 2 || defender.health - dealtDmg * expectedTaken <= 0.01;
 
     // Desarme al 3er golpe con poca salud
     if (step === 2 && defender.health < GameConstants.DisarmHPThreshold) {
@@ -95,15 +101,23 @@ export const CombatSystem = {
       attacker.health = Math.min(attacker.maxHealth, attacker.health + 5);
     }
 
-    this.applyDamage(defender, dmg, hitstun, kbX, kbY, knockdown);
+    const hitRes = this.applyHit(defender, {
+      damage: dealtDmg,
+      kbX,
+      kbY,
+      stunTicks: hitstun,
+      causedKnockdown: knockdown,
+      attacker,
+      weaponType: attacker.equippedWeapon,
+    });
 
     return {
       didHit: true,
-      damageDealt: dmg,
+      damageDealt: hitRes.finalDamage,
       knockbackX: kbX,
       knockbackY: kbY,
       hitstunTicks: hitstun,
-      causedKnockdown: knockdown,
+      causedKnockdown: hitRes.causedKnockdown,
       ignitedTarget: false,
     };
   },
@@ -128,18 +142,14 @@ export const CombatSystem = {
         defender.x,
         defender.y,
         GameConstants.HitboxStand.x,
-        GameConstants.HitboxStand.y
+        getDefenderHitboxHeight(defender)
       )
     ) {
       return this.miss();
     }
 
     const baseDmg = 24 + 18 * Math.min(1, Math.max(0, chargeRatio));
-    const dmg = this.applyModifiers(
-      baseDmg,
-      attacker.damageDealtModifier,
-      defender.damageTakenModifier
-    );
+    const dealtDmg = baseDmg * attacker.damageDealtModifier;
 
     const forceMult = attacker.meleeForceModifier || 1.0;
     const kbX = dirX * (440 + 260 * chargeRatio) * forceMult;
@@ -148,11 +158,19 @@ export const CombatSystem = {
     // Desarme forzado por golpe demoledor
     this.disarmPlayer(defender);
 
-    this.applyDamage(defender, dmg, GameConstants.HitstunTicksStrong, kbX, kbY, true);
+    const hitRes = this.applyHit(defender, {
+      damage: dealtDmg,
+      kbX,
+      kbY,
+      stunTicks: GameConstants.HitstunTicksStrong,
+      causedKnockdown: true,
+      attacker,
+      weaponType: attacker.equippedWeapon,
+    });
 
     return {
       didHit: true,
-      damageDealt: dmg,
+      damageDealt: hitRes.finalDamage,
       knockbackX: kbX,
       knockbackY: kbY,
       hitstunTicks: GameConstants.HitstunTicksStrong,
@@ -173,20 +191,24 @@ export const CombatSystem = {
 
     const dirX = attacker.facingRight ? 1 : -1;
     const baseDmg = 14;
-    const dmg = this.applyModifiers(
-      baseDmg,
-      attacker.damageDealtModifier,
-      defender.damageTakenModifier
-    );
+    const dealtDmg = baseDmg * attacker.damageDealtModifier;
 
     const kbX = dirX * 220;
     const kbY = -120;
 
-    this.applyDamage(defender, dmg, GameConstants.HitstunTicksStrong, kbX, kbY, true);
+    const hitRes = this.applyHit(defender, {
+      damage: dealtDmg,
+      kbX,
+      kbY,
+      stunTicks: GameConstants.HitstunTicksStrong,
+      causedKnockdown: true,
+      attacker,
+      weaponType: attacker.equippedWeapon,
+    });
 
     return {
       didHit: true,
-      damageDealt: dmg,
+      damageDealt: hitRes.finalDamage,
       knockbackX: kbX,
       knockbackY: kbY,
       hitstunTicks: GameConstants.HitstunTicksStrong,
@@ -202,21 +224,24 @@ export const CombatSystem = {
 
     const dirX = throwDirectionX !== 0 ? throwDirectionX : (attacker.facingRight ? 1 : -1);
     const baseDmg = 18;
-    const dmg = this.applyModifiers(
-      baseDmg,
-      attacker.damageDealtModifier,
-      defender.damageTakenModifier
-    );
+    const dealtDmg = baseDmg * attacker.damageDealtModifier;
 
     const forceMult = attacker.meleeForceModifier || 1.0;
     const kbX = dirX * 450 * forceMult;
     const kbY = throwUp ? -320 : -160;
 
-    this.applyDamage(defender, dmg, GameConstants.HitstunTicksStrong, kbX, kbY, true);
+    const hitRes = this.applyHit(defender, {
+      damage: dealtDmg,
+      kbX,
+      kbY,
+      stunTicks: GameConstants.HitstunTicksStrong,
+      causedKnockdown: true,
+      attacker,
+    });
 
     return {
       didHit: true,
-      damageDealt: dmg,
+      damageDealt: hitRes.finalDamage,
       knockbackX: kbX,
       knockbackY: kbY,
       hitstunTicks: GameConstants.HitstunTicksStrong,
@@ -251,7 +276,7 @@ export const CombatSystem = {
         defender.x,
         defender.y,
         GameConstants.HitboxStand.x,
-        GameConstants.HitboxStand.y
+        getDefenderHitboxHeight(defender)
       )
     ) {
       return this.miss();
@@ -260,11 +285,8 @@ export const CombatSystem = {
     // Progresión de daño combo con filo
     const bladeComboDamages = [18, 26, 36];
     const baseDmg = bladeComboDamages[step];
-    const dmg = this.applyModifiers(
-      baseDmg,
-      attacker.damageDealtModifier,
-      defender.damageTakenModifier
-    );
+    const dealtDmg = baseDmg * attacker.damageDealtModifier;
+    const expectedTaken = defender.damageTakenModifier ?? 1.0;
 
     // Impulso y knockback lacerante
     const forceMult = attacker.meleeForceModifier || 1.0;
@@ -274,7 +296,7 @@ export const CombatSystem = {
     const kbY = kbYSteps[step];
 
     const hitstun = step === 2 ? GameConstants.HitstunTicksStrong + 4 : GameConstants.HitstunTicksLight + 2;
-    const knockdown = step === 2 || defender.health - dmg <= 0.01;
+    const knockdown = step === 2 || defender.health - dealtDmg * expectedTaken <= 0.01;
 
     // Desarme en el 3er golpe del combo de filo (desarma con 65% de probabilidad o si rival tiene < 50 HP)
     if (step === 2 && (defender.health < 50 || Math.random() < 0.65)) {
@@ -290,15 +312,23 @@ export const CombatSystem = {
       attacker.health = Math.min(attacker.maxHealth, attacker.health + 5);
     }
 
-    this.applyDamage(defender, dmg, hitstun, kbX, kbY, knockdown);
+    const hitRes = this.applyHit(defender, {
+      damage: dealtDmg,
+      kbX,
+      kbY,
+      stunTicks: hitstun,
+      causedKnockdown: knockdown,
+      attacker,
+      weaponType: attacker.equippedWeapon,
+    });
 
     return {
       didHit: true,
-      damageDealt: dmg,
+      damageDealt: hitRes.finalDamage,
       knockbackX: kbX,
       knockbackY: kbY,
       hitstunTicks: hitstun,
-      causedKnockdown: knockdown,
+      causedKnockdown: hitRes.causedKnockdown,
       ignitedTarget: false,
     };
   },
@@ -324,18 +354,14 @@ export const CombatSystem = {
         defender.x,
         defender.y,
         GameConstants.HitboxStand.x,
-        GameConstants.HitboxStand.y
+        getDefenderHitboxHeight(defender)
       )
     ) {
       return this.miss();
     }
 
     const baseDmg = 34 + 28 * Math.min(1, Math.max(0, chargeRatio));
-    const dmg = this.applyModifiers(
-      baseDmg,
-      attacker.damageDealtModifier,
-      defender.damageTakenModifier
-    );
+    const dealtDmg = baseDmg * attacker.damageDealtModifier;
 
     const forceMult = attacker.meleeForceModifier || 1.0;
     const kbX = dirX * (480 + 300 * chargeRatio) * forceMult;
@@ -344,11 +370,19 @@ export const CombatSystem = {
     // Corte crítico siempre desarma
     this.disarmPlayer(defender);
 
-    this.applyDamage(defender, dmg, GameConstants.HitstunTicksStrong + 6, kbX, kbY, true);
+    const hitRes = this.applyHit(defender, {
+      damage: dealtDmg,
+      kbX,
+      kbY,
+      stunTicks: GameConstants.HitstunTicksStrong + 6,
+      causedKnockdown: true,
+      attacker,
+      weaponType: attacker.equippedWeapon,
+    });
 
     return {
       didHit: true,
-      damageDealt: dmg,
+      damageDealt: hitRes.finalDamage,
       knockbackX: kbX,
       knockbackY: kbY,
       hitstunTicks: GameConstants.HitstunTicksStrong + 6,
@@ -369,20 +403,24 @@ export const CombatSystem = {
 
     const dirX = attacker.facingRight ? 1 : -1;
     const baseDmg = 22;
-    const dmg = this.applyModifiers(
-      baseDmg,
-      attacker.damageDealtModifier,
-      defender.damageTakenModifier
-    );
+    const dealtDmg = baseDmg * attacker.damageDealtModifier;
 
     const kbX = dirX * 280;
     const kbY = -140;
 
-    this.applyDamage(defender, dmg, GameConstants.HitstunTicksStrong, kbX, kbY, true);
+    const hitRes = this.applyHit(defender, {
+      damage: dealtDmg,
+      kbX,
+      kbY,
+      stunTicks: GameConstants.HitstunTicksStrong,
+      causedKnockdown: true,
+      attacker,
+      weaponType: attacker.equippedWeapon,
+    });
 
     return {
       didHit: true,
-      damageDealt: dmg,
+      damageDealt: hitRes.finalDamage,
       knockbackX: kbX,
       knockbackY: kbY,
       hitstunTicks: GameConstants.HitstunTicksStrong,
@@ -403,7 +441,7 @@ export const CombatSystem = {
     }
 
     const hw = GameConstants.HitboxStand.x / 2;
-    const hh = GameConstants.HitboxStand.y / 2;
+    const hh = getDefenderHitboxHeight(defender) / 2;
     if (
       projX < defender.x - hw ||
       projX > defender.x + hw ||
@@ -414,17 +452,13 @@ export const CombatSystem = {
     }
 
     const wpn = WeaponDatabase[weaponType] || WeaponDatabase[WeaponType.Pistol];
-    let dmg = this.applyModifiers(
-      wpn.damage,
-      attacker.damageDealtModifier,
-      defender.damageTakenModifier
-    );
+    let dealtDmg = wpn.damage * attacker.damageDealtModifier;
 
     // Habilidades de proyectil por arquetipo (BotExtended)
     const upperAttackerName = attacker.name.toUpperCase();
     if (upperAttackerName.includes('FRANCOTIRADOR') || upperAttackerName.includes('SNIPER')) {
       if (Math.random() < 0.25) {
-        dmg = Math.round(dmg * 1.5);
+        dealtDmg = Math.round(dealtDmg * 1.5);
       }
     }
     if (upperAttackerName.includes('PISTOLERO') || upperAttackerName.includes('COWBOY')) {
@@ -441,15 +475,23 @@ export const CombatSystem = {
 
     const kbX = projX > defender.x ? -100 : 100;
     const kbY = -80;
-    this.applyDamage(defender, dmg, GameConstants.HitstunTicksLight, kbX, kbY, false);
+    const hitRes = this.applyHit(defender, {
+      damage: dealtDmg,
+      kbX,
+      kbY,
+      stunTicks: GameConstants.HitstunTicksLight,
+      causedKnockdown: false,
+      attacker,
+      weaponType,
+    });
 
     return {
       didHit: true,
-      damageDealt: dmg,
+      damageDealt: hitRes.finalDamage,
       knockbackX: kbX,
       knockbackY: kbY,
       hitstunTicks: GameConstants.HitstunTicksLight,
-      causedKnockdown: false,
+      causedKnockdown: hitRes.causedKnockdown,
       ignitedTarget: ignited,
     };
   },
@@ -471,15 +513,21 @@ export const CombatSystem = {
     if (dist > radius) return this.miss();
 
     const factor = 1 - dist / radius;
-    const dmg = damage * factor * defender.damageTakenModifier;
+    const rawDmg = damage * factor;
     const kbX = defender.x > epicenterX ? 320 : -320;
     const kbY = -420;
 
-    this.applyDamage(defender, dmg, GameConstants.HitstunTicksStrong, kbX, kbY, true);
+    const hitRes = this.applyHit(defender, {
+      damage: rawDmg,
+      kbX,
+      kbY,
+      stunTicks: GameConstants.HitstunTicksStrong,
+      causedKnockdown: true,
+    });
 
     return {
       didHit: true,
-      damageDealt: dmg,
+      damageDealt: hitRes.finalDamage,
       knockbackX: kbX,
       knockbackY: kbY,
       hitstunTicks: GameConstants.HitstunTicksStrong,
@@ -491,15 +539,16 @@ export const CombatSystem = {
   tickFireDamage(p: PlayerState): number {
     if (!p.isOnFire || p.fireTicks <= 0) return 0;
 
+    const takenMod = p.damageTakenModifier ?? 1.0;
     let dmg = 0;
     if (p.burnDamagePerTick && p.burnDamagePerTick > 0) {
-      dmg = p.burnDamagePerTick * (p.damageTakenModifier || 1.0);
+      dmg = p.burnDamagePerTick * takenMod;
       if (p.fireTicks <= 1) {
         p.burnDamagePerTick = 0;
       }
     } else {
       if (p.stateTicks % 2 !== 0) return 0;
-      dmg = (GameConstants.FlameDmgPerTick / 8) * (p.damageTakenModifier || 1.0);
+      dmg = (GameConstants.FlameDmgPerTick / 8) * takenMod;
     }
 
     p.health = Math.max(0, p.health - dmg);
@@ -514,7 +563,7 @@ export const CombatSystem = {
   tickBleedDamage(p: PlayerState): number {
     if (!p.isAlive || !(p.bleedTicks && p.bleedTicks > 0)) return 0;
     p.bleedTicks--;
-    const dmg = (p.bleedDamagePerTick || 0) * (p.damageTakenModifier || 1.0);
+    const dmg = (p.bleedDamagePerTick || 0) * (p.damageTakenModifier ?? 1.0);
     if (dmg > 0) {
       p.health = Math.max(0, p.health - dmg);
       if (p.health <= 0) {
@@ -551,14 +600,16 @@ export const CombatSystem = {
     hitStop: number;
     screenShake: number;
   } {
-    const rawTaken = target.damageTakenModifier || 1.0;
+    const rawTaken = target.damageTakenModifier ?? 1.0;
     const effectiveTaken =
       rawTaken < 1 && params.armorPierceRatio
         ? rawTaken + (1 - rawTaken) * Math.max(0, Math.min(1, params.armorPierceRatio))
         : rawTaken;
     const computedDamage = params.damage * effectiveTaken;
     const finalDamage =
-      params.allowZeroDamage && params.damage <= 0 ? 0 : Math.max(1, computedDamage);
+      effectiveTaken <= 0 || (params.allowZeroDamage && params.damage <= 0)
+        ? 0
+        : Math.max(1, computedDamage);
     target.health = Math.max(0, target.health - finalDamage);
     target.hitFlashTicks = 2; // 2 frames de destello blanco retro
 
@@ -577,7 +628,7 @@ export const CombatSystem = {
       target.lastHitTicks = 0;
     }
 
-    // Limpiar estados de ataque/carga/buffer activos para evitar acciones colgadas tras recibir impacto
+    // Limpiar estados de ataque/carga/buffer/agarre/Rigby activos para evitar acciones colgadas tras recibir impacto
     target.isMeleeComboAttacking = false;
     target.comboStep = 0;
     target.meleeComboStep = 0;
@@ -586,6 +637,7 @@ export const CombatSystem = {
     target.isOneHandAttacking = false;
     target.oneHandHasHit = false;
     target.isTwoHandAttacking = false;
+    target.twoHandAttackWeapon = undefined;
     target.twoHandHasHit = false;
     target.isSwordAttacking = false;
     target.swordComboBuffered = false;
@@ -595,7 +647,16 @@ export const CombatSystem = {
     target.isThrowing = false;
     target.isChargingHeavy = false;
     target.heavyChargeTicks = 0;
+    target.isChargingBow = false;
+    target.bowChargeTicks = 0;
+    target.bowChargeRatio = 0;
+    target.burstRemaining = 0;
+    target.burstTickTimer = 0;
     target.isSliding = false;
+    target.rigbyActionAnim = null;
+    target.rigbyActionElapsed = 0;
+    target.rigbyPendingAction = null;
+    target.rigbyThrowWeaponType = null;
 
     if (target.health <= 0) {
       target.health = 0;
@@ -608,8 +669,8 @@ export const CombatSystem = {
     } else {
       if (causedKnockdown) {
         target.onGround = false;
-        target.knockdownTicks = 45;
         PlayerFSM.tryTransition(target, PlayerFSMState.KnockedDown);
+        target.knockdownTicks = 45;
       } else {
         target.hitstunTicks = stunTicks;
         PlayerFSM.tryTransition(target, PlayerFSMState.Hitstun);
@@ -671,8 +732,14 @@ export const CombatSystem = {
         p.equippedWeapon = p.inventory.melee;
         p.ammo = 0;
       }
-      p.characterState = p.equippedWeapon === WeaponType.Fists ? 'desarmado' : 'arma_una_mano';
-      p.weaponState = p.equippedWeapon === WeaponType.Fists ? 'desarmado' : 'arma_una_mano';
+      const nextState =
+        p.equippedWeapon === WeaponType.Fists
+          ? 'desarmado'
+          : isTwoHandWeapon(p.equippedWeapon)
+          ? 'arma_dos_manos'
+          : 'arma_una_mano';
+      p.characterState = nextState;
+      p.weaponState = nextState;
     } else {
       p.equippedWeapon = WeaponType.Fists;
       p.ammo = 0;

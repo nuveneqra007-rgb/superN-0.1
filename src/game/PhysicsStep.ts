@@ -232,11 +232,24 @@ export const PhysicsStep = {
 export function separateOverlappingFighters(
   fighters: PlayerState[],
   arenaWidth: number = 960,
-  minSpacing: number = 22
+  minSpacing: number = 22,
+  platforms?: PhysicsRect[]
 ): void {
   const hw = GameConstants.HitboxStand.x / 2;
-  const minX = hw + 10;
-  const maxX = arenaWidth - hw - 10;
+  const minX = hw + 20;
+  const maxX = arenaWidth - hw - 20;
+
+  const hitsSolidWall = (x: number, y: number): boolean => {
+    if (!platforms || platforms.length === 0) return false;
+    const hh = GameConstants.HitboxStand.y / 2;
+    for (let k = 0; k < platforms.length; k++) {
+      const p = platforms[k];
+      if (p.isOneWay) continue;
+      if (y + hh <= p.y + 4 || y - hh >= p.y + p.h - 4) continue;
+      if (x + hw > p.x && x - hw < p.x + p.w) return true;
+    }
+    return false;
+  };
 
   for (let i = 0; i < fighters.length; i++) {
     const a = fighters[i];

@@ -53,7 +53,6 @@ describe('Fuego Automático Continuo Real (60 Hz)', () => {
     [WeaponType.MP50, 5],
     [WeaponType.TommyGun, 5],
     [WeaponType.Assault, 6],
-    [WeaponType.Rifle, 6],
     [WeaponType.M60, 6],
     [WeaponType.Carbine, 7],
   ];
@@ -64,6 +63,7 @@ describe('Fuego Automático Continuo Real (60 Hz)', () => {
     WeaponType.SilencedPistol,
     WeaponType.Revolver,
     WeaponType.Magnum,
+    WeaponType.Rifle,
     WeaponType.Shotgun,
     WeaponType.SawedOff,
     WeaponType.DarkShotgun,

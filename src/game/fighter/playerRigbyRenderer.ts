@@ -1165,7 +1165,7 @@ export function renderPlayerRigby(params: RenderPlayerRigbyParams): boolean {
     ctx.translate(0, feetLocalY);
     ctx.scale(1.04, 0.84);
     ctx.translate(0, -feetLocalY);
-  } else if ((player.gymratLandingTicks || 0) > 0 && player.onGround) {
+  } else if (((player.gymratLandingTicks || 0) > 0 || (player.santaLandingTicks || 0) > 0) && player.onGround) {
     ctx.translate(0, feetLocalY);
     ctx.scale(1.06, 0.93);
     ctx.translate(0, -feetLocalY);

@@ -316,7 +316,7 @@ export function renderAimPointer(
     const speed = wpn.projectileSpeed || (ballistic === 'arrow' ? 760 : 540);
     const grav = ballistic === 'grenade_launcher' ? 540 : ballistic === 'arrow' ? 300 : 220;
     const elev = ballistic === 'grenade_launcher' ? -0.28 : ballistic === 'arrow' ? -0.06 : -0.08;
-    const launchAngle = aimAngle + elev;
+    const launchAngle = Math.max(-Math.PI / 2 + 0.05, Math.min(Math.PI / 2 - 0.05, aimAngle + elev));
     const t = 0.24;
     targetX = muzzleX + speed * Math.cos(launchAngle) * t;
     targetY = muzzleY + speed * Math.sin(launchAngle) * t + 0.5 * grav * t * t;

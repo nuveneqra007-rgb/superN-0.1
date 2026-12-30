@@ -362,12 +362,13 @@ export class PlayerController {
 
       // Ventana inicial de invulnerabilidad
       const elapsed = PLAYER_CONFIG.ROLL_DURATION - this.rollTimer;
-      this.isInvulnerable = elapsed <= PLAYER_CONFIG.ROLL_INVULNERABLE_DURATION;
+      this.isInvulnerable =
+        this.invulnerableTicks > 0 || elapsed <= PLAYER_CONFIG.ROLL_INVULNERABLE_DURATION;
 
       if (this.rollTimer <= 0) {
         // Roll completado: aplicar cooldown y restaurar altura del hitbox manteniendo los pies
         this.rollTimer = 0;
-        this.isInvulnerable = false;
+        this.isInvulnerable = this.invulnerableTicks > 0;
         this.rollCooldownTimer = PLAYER_CONFIG.ROLL_COOLDOWN;
         this.setHitboxHeight(PLAYER_CONFIG.HITBOX_HEIGHT_STAND);
 
@@ -405,7 +406,7 @@ export class PlayerController {
       return true;
     }
 
-    this.isInvulnerable = false;
+    this.isInvulnerable = this.invulnerableTicks > 0;
     return false;
   }
 

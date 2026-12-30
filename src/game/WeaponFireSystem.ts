@@ -136,9 +136,12 @@ export function fireWeaponProjectiles(params: FireWeaponParams): FireWeaponResul
     };
   }
 
+  const clampForwardAngle = (rad: number): number =>
+    Math.max(-Math.PI / 2 + 0.05, Math.min(Math.PI / 2 - 0.05, rad));
+
   if (ballisticType === 'grenade_launcher') {
     const speed = wpn.projectileSpeed || 540;
-    const launchAngle = baseAim - 0.28;
+    const launchAngle = clampForwardAngle(baseAim - 0.28);
     projectiles.push({
       id: nextEntityId(),
       x: muzzleX,
@@ -179,7 +182,7 @@ export function fireWeaponProjectiles(params: FireWeaponParams): FireWeaponResul
     for (let i = 0; i < flameCount; i++) {
       const coneNorm = flameCount > 1 ? i / (flameCount - 1) - 0.5 : 0;
       const jitter = (Math.random() - 0.5) * 0.08;
-      const angle = baseAim + coneNorm * 0.16 + jitter;
+      const angle = clampForwardAngle(baseAim + coneNorm * 0.16 + jitter);
       const spd = speed * (0.9 + Math.random() * 0.18);
       projectiles.push({
         id: nextEntityId(),
@@ -248,7 +251,7 @@ export function fireWeaponProjectiles(params: FireWeaponParams): FireWeaponResul
   if (ballisticType === 'arrow') {
     const bowMetrics = computeBowChargeMetrics(params.bowChargeTicks ?? 10);
     const speed = bowMetrics.projectileSpeed;
-    const arrowAngle = baseAim - 0.06;
+    const arrowAngle = clampForwardAngle(baseAim - 0.06);
     projectiles.push({
       id: nextEntityId(),
       x: muzzleX,
@@ -284,7 +287,7 @@ export function fireWeaponProjectiles(params: FireWeaponParams): FireWeaponResul
   // Pistola de bengalas: proyectil luminoso en arco que incendia (10 DMG/s × 5s = 300f)
   if (ballisticType === 'flare') {
     const speed = wpn.projectileSpeed || 540;
-    const flareAngle = baseAim - 0.08;
+    const flareAngle = clampForwardAngle(baseAim - 0.08);
     projectiles.push({
       id: nextEntityId(),
       x: muzzleX,
@@ -330,7 +333,7 @@ export function fireWeaponProjectiles(params: FireWeaponParams): FireWeaponResul
     for (let i = 0; i < count; i++) {
       const t = count > 1 ? i / (count - 1) - 0.5 : 0;
       const jitter = ((Math.random() - 0.5) * 3 * Math.PI) / 180;
-      const angle = baseAim + t * spreadRad + jitter;
+      const angle = clampForwardAngle(baseAim + t * spreadRad + jitter);
       const spd = baseSpeed * (0.92 + Math.random() * 0.16);
 
       projectiles.push({
@@ -402,7 +405,7 @@ export function fireWeaponProjectiles(params: FireWeaponParams): FireWeaponResul
 
   for (let i = 0; i < count; i++) {
     const spreadAngle = ((Math.random() - 0.5) * ((wpn.accuracyDeg || 3) * Math.PI)) / 180;
-    const finalAngle = baseAim + spreadAngle;
+    const finalAngle = clampForwardAngle(baseAim + spreadAngle);
     projectiles.push({
       id: nextEntityId(),
       x: muzzleX,

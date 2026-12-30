@@ -67,7 +67,7 @@ export const CHARACTERS: CharacterDef[] = [
     tag: 'SIGILO / HOJA',
     accentColor: '#38bdf8',
     idleUrl: '/assets/characters/ninja/idle.png',
-    portraitUrl: '/assets/characters/ninja/idle.png',
+    portraitUrl: '/assets/sprites/player/ninja.png',
     playable: true,
     drawScale: 1.0,
     stats: {
@@ -176,13 +176,13 @@ export const CHARACTERS: CharacterDef[] = [
     tag: 'FUERZA BRUTA',
     accentColor: '#f97316',
     idleUrl: '/assets/characters/gymrat/idle.png',
-    portraitUrl: '/assets/characters/gymrat/idle.png',
+    portraitUrl: '/assets/sprites/player/gymrat.png',
     playable: true,
     drawScale: 1.08,
     stats: {
-      hp: 125,
-      speedMult: 0.92,
-      meleeDamageMult: 1.25,
+      hp: 120,
+      speedMult: 1.05,
+      meleeDamageMult: 1.15,
     },
     startWeapon: 'Fist',
     sheets: {
@@ -284,7 +284,7 @@ export const CHARACTERS: CharacterDef[] = [
     tag: 'SUPERVIVIENTE',
     accentColor: '#ef4444',
     idleUrl: '/assets/characters/santaclo/idle.png',
-    portraitUrl: '/assets/characters/santaclo/idle.png',
+    portraitUrl: '/assets/sprites/player/santaclo.png',
     playable: true,
     drawScale: 1.08,
     stats: {

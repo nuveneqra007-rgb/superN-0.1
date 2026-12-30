@@ -108,6 +108,13 @@ import {
 } from '../game/WeaponKinematics';
 import { fireWeaponProjectiles, FiredProjectileSpec } from '../game/WeaponFireSystem';
 import {
+  drawWeaponSprite,
+  hasWeaponAtlasFrame,
+  isWeaponSpriteDrawable,
+  preloadWeaponsAtlas,
+} from '../game/render/WeaponAtlas';
+import { RenderSurface } from '../game/render/RenderSurface';
+import {
   GrenadeType,
   GrenadeConfig,
   GRENADE_DATABASE,
@@ -834,6 +841,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   });
   const lastHudSigRef = useRef<string>('');
   const p1NearRackRef = useRef<boolean>(false);
+  const renderSurfaceRef = useRef<RenderSurface | null>(null);
 
   const cameraStateRef = useRef<{ camX: number; camY: number; zoom: number }>({
     camX: ARENA_WIDTH / 2,
@@ -987,7 +995,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     grenadePickups: GrenadePickupEntity[];
     smokeClouds: SmokeCloudEntity[];
     flashbangFlash: number;
-    grenadeImages: Record<GrenadeType, HTMLImageElement>;
+    grenadeImages: Partial<Record<GrenadeType, HTMLImageElement>>;
     medkits: MedkitEntity[];
     crates: DestructibleCrateEntity[];
     barrels: ExplosiveBarrelEntity[];
@@ -3567,10 +3575,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
     const botIdleSprite = !isP2Rigby ? loadSheet(botCfg.idleUrl || arch.spriteUrl || '/assets/sprites/bot/agent.png') : null;
 
-    // Preload weapon sprites from WeaponData.ts (Fuente Única de Verdad)
+    // Precarga única del Atlas de Armas (51 PNGs en 1 sola textura) + fallback solo para assets no empacados (SVGs)
+    preloadWeaponsAtlas();
     const weaponImages: Record<string, HTMLImageElement> = {};
     Object.values(WeaponDatabase).forEach((w) => {
-      if (w.iconUrl) {
+      if (w.iconUrl && !hasWeaponAtlasFrame(w.type)) {
         const wImg = new Image();
         wImg.src = w.iconUrl;
         weaponImages[w.type] = wImg;
@@ -3619,12 +3628,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     const ninjaTeapotAttackSheet: HTMLImageElement | null = null;
     const ninjaPillowAttackSheet: HTMLImageElement | null = null;
 
-    // Preload grenade sprites
-    const grenadeImages = {} as Record<GrenadeType, HTMLImageElement>;
+    // Preload grenade sprites no empacados en el atlas PNG (Flashbang.svg, Smoke.svg)
+    const grenadeImages: Partial<Record<GrenadeType, HTMLImageElement>> = {};
     Object.values(GRENADE_DATABASE).forEach((g) => {
-      const gImg = new Image();
-      gImg.src = g.iconUrl;
-      grenadeImages[g.type] = gImg;
+      if (!hasWeaponAtlasFrame(g.iconUrl)) {
+        const gImg = new Image();
+        gImg.src = g.iconUrl;
+        grenadeImages[g.type] = gImg;
+      }
     });
 
     // Inicialización de slots de spawn y armas en el mundo
@@ -14141,31 +14152,29 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       const s = stateRef.current;
       const canvas = canvasRef.current;
       if (!s || !canvas) return;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
 
       // En escritorio mantenemos 16:9 clásico; en móvil adaptamos el lienzo al aspect ratio real
       // para llenar toda la pantalla sin franjas negras y con pixel-art nítido.
       const mobileActive = isMobileRef.current;
-      const viewW = mobileActive ? mobileViewportRef.current.w : ARENA_WIDTH;
-      const viewH = mobileActive ? mobileViewportRef.current.h : ARENA_HEIGHT;
-      if (canvas.width !== viewW || canvas.height !== viewH) {
-        canvas.width = viewW;
-        canvas.height = viewH;
+      const targetViewW = mobileActive ? mobileViewportRef.current.w : ARENA_WIDTH;
+      const targetViewH = mobileActive ? mobileViewportRef.current.h : ARENA_HEIGHT;
+
+      if (!renderSurfaceRef.current) {
+        renderSurfaceRef.current = new RenderSurface({
+          useOffscreen: false,
+          enableEmissiveBuffer: false,
+        });
       }
+      const surface = renderSurfaceRef.current;
+      const frame = surface.beginFrame(canvas, targetViewW, targetViewH);
+      if (!frame) return;
+      const { ctx, viewW, viewH } = frame;
 
       // Fondo exterior limpio para zonas de margen de esquinas (overscroll móvil)
       ctx.fillStyle = '#05050a';
       ctx.fillRect(0, 0, viewW, viewH);
 
       ctx.save();
-
-      ctx.imageSmoothingEnabled = false;
-      (ctx as any).webkitImageSmoothingEnabled = false;
-      (ctx as any).mozImageSmoothingEnabled = false;
-      (ctx as any).msImageSmoothingEnabled = false;
 
       // Cámara dinámica: en móvil aplica zoom cercano cómodo + margen extra en esquinas
       const gSet = gameSettingsRef.current;
@@ -14442,9 +14451,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         ctx.arc(w.x, w.y + bobY, 18, 0, Math.PI * 2);
         ctx.fill();
 
-        if (wImg && wImg.complete && wImg.naturalWidth > 0) {
-          ctx.drawImage(wImg, w.x - 16, w.y - 12 + bobY, 32, 16);
-        } else {
+        if (!drawWeaponSprite(ctx, w.weaponType, wImg ?? null, w.x - 16, w.y - 12 + bobY, 32, 16)) {
           ctx.fillStyle = '#1e293b';
           ctx.strokeStyle = wData.color;
           ctx.lineWidth = 1.5;
@@ -14489,9 +14496,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         ctx.fillRect(gp.x - 12, gp.y - 10 + bobY, 24, 20);
         ctx.strokeRect(gp.x - 12, gp.y - 10 + bobY, 24, 20);
 
-        if (gImg && gImg.complete && gImg.naturalWidth > 0) {
-          ctx.drawImage(gImg, gp.x - 9, gp.y - 8 + bobY, 18, 16);
-        } else {
+        if (!drawWeaponSprite(ctx, gCfg.iconUrl, gImg ?? null, gp.x - 9, gp.y - 8 + bobY, 18, 16)) {
           ctx.fillStyle = gCfg.color;
           ctx.beginPath();
           ctx.arc(gp.x, gp.y + bobY, 5, 0, Math.PI * 2);
@@ -14847,8 +14852,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           const releaseF = isSantaFighter ? 3 : 2;
 
           if (!useDedicatedNinjaThrow && currentF < releaseF && !p.throwHasReleased) {
-            const wImg = s.weaponImages[throwDisplayWeapon] || s.weaponImages[WeaponType.Grenade];
-            if (wImg && wImg.complete && wImg.naturalWidth > 0) {
+            const wImg = s.weaponImages[throwDisplayWeapon] || s.weaponImages[WeaponType.Grenade] || null;
+            if (isWeaponSpriteDrawable(throwDisplayWeapon, wImg)) {
               const poseHand = getThrowUpHandPose(currentF);
               const tRot = currentF === 0 ? -0.35 : currentF === 1 ? -0.65 : currentF === 2 ? -0.85 : 0.25;
               renderWeaponAtHand(ctx, wImg, throwDisplayWeapon, fighterHandProfile, poseHand.x, poseHand.y, tRot, {
@@ -15918,8 +15923,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         // Si ya fue renderizado por Rigby2D o está ejecutando ataque/apuntado por capas, omitir este overlay
         const isLayeredNinjaAiming = isLayeredNinjaFirearm(charId, p.equippedWeapon) && Boolean(p.isAiming);
         if (!renderedByBotRigby && !isRigbyFighter && p.equippedWeapon !== WeaponType.Fists && !isBladeAttacking && !p.isMeleeComboAttacking && !p.isOneHandAttacking && !p.isTwoHandAttacking && !p.isPistolShooting && !p.isRifleShooting && !isLayeredNinjaAiming) {
-          const wImg = s.weaponImages[p.equippedWeapon];
-          if (wImg && wImg.complete && wImg.naturalWidth > 0) {
+          const wImg = s.weaponImages[p.equippedWeapon] || null;
+          if (isWeaponSpriteDrawable(p.equippedWeapon, wImg)) {
             const isCrouching =
               p.fsm === PlayerFSMState.Crouch ||
               p.fsm === PlayerFSMState.CrouchSlide;
@@ -16121,7 +16126,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       for (const pr of s.projectiles) {
         if (pr.isGrenade) {
           const gType = pr.grenadeType || GrenadeType.Frag;
-          const wImg = (pr.weaponType && s.weaponImages[pr.weaponType]) || s.grenadeImages[gType];
+          const gCfg = GRENADE_DATABASE[gType];
+          const projSpriteKey: WeaponType | string = pr.weaponType ?? gCfg.iconUrl;
+          const wImg = (pr.weaponType && s.weaponImages[pr.weaponType]) || s.grenadeImages[gType] || null;
           ctx.save();
           ctx.translate(pr.x, pr.y);
 
@@ -16138,14 +16145,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             ctx.rotate(pr.rotation || 0);
           }
 
-          if (wImg && wImg.complete && wImg.naturalWidth > 0) {
+          if (isWeaponSpriteDrawable(projSpriteKey, wImg)) {
             // Respaldo y contorno oscuro seco 1px (#09090b) para legibilidad sobre fondos Pixel-Art HD
             ctx.fillStyle = '#09090b';
             ctx.beginPath();
             ctx.arc(0, 0, 7.5, 0, Math.PI * 2);
             ctx.fill();
             // Renderizado físico preciso con la imagen/modelo de la granada o arrojadizo equipado
-            ctx.drawImage(wImg, -11, -11, 22, 22);
+            drawWeaponSprite(ctx, projSpriteKey, wImg, -11, -11, 22, 22);
             ctx.strokeStyle = '#09090b';
             ctx.lineWidth = 1;
             ctx.beginPath();
@@ -16354,6 +16361,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       if (showDebugOverlayRef.current) {
         renderDebugOverlayBanner(ctx);
       }
+
+      surface.presentFrame(canvas);
     };
 
     let lastTime = performance.now();

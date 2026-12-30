@@ -17,6 +17,7 @@ import { renderAimPointer } from '../WeaponRenderer';
 import { PlayerFSMState, PlayerState } from '../PlayerState';
 import { PLAYER_CONFIG } from '../PlayerController';
 import { GameConstants } from '../GameConstants';
+import { drawWeaponSprite, isWeaponSpriteDrawable } from '../render/WeaponAtlas';
 
 export type PlayerRigbySlug = 'ninja' | 'gymrat' | 'santaclo';
 
@@ -925,9 +926,10 @@ function drawPaintedIKArm(
   const ik = solveTwoBoneArmIK(shoulderX, shoulderY, targetX, targetY, upperLen, foreLen, bendDir);
   const segScale = scale * 0.5; // Art drawn at RES=2
 
+  const prevMatrix = ctx.getTransform();
+
   // Upper arm: exact per-hero shoulder pivot in PNG pixels
   const uaAng = Math.atan2(ik.elbowY - ik.shoulderY, ik.elbowX - ik.shoulderX);
-  ctx.save();
   ctx.translate(ik.shoulderX, ik.shoulderY);
   ctx.rotate(uaAng);
   ctx.drawImage(
@@ -937,11 +939,10 @@ function drawPaintedIKArm(
     uaImg.width * segScale,
     uaImg.height * segScale
   );
-  ctx.restore();
+  ctx.setTransform(prevMatrix);
 
   // Forearm + fist: exact per-hero elbow pivot in PNG pixels
   const faAng = Math.atan2(ik.handY - ik.elbowY, ik.handX - ik.elbowX);
-  ctx.save();
   ctx.translate(ik.elbowX, ik.elbowY);
   ctx.rotate(faAng);
   ctx.drawImage(
@@ -951,7 +952,7 @@ function drawPaintedIKArm(
     faImg.width * segScale,
     faImg.height * segScale
   );
-  ctx.restore();
+  ctx.setTransform(prevMatrix);
 }
 
 export function computePlayerRigbyMuzzleWorld(params: {
@@ -1261,7 +1262,7 @@ export function renderPlayerRigby(params: RenderPlayerRigbyParams): boolean {
   }
 
   // 2. Arma real + bolita amarilla renderAimPointer + brazo delantero IK empuñándola
-  if (wt && wt.showWeapon && isImgReady(weaponImg)) {
+  if (wt && wt.showWeapon && isWeaponSpriteDrawable(player.equippedWeapon, weaponImg)) {
     if (Boolean(player.isAiming) && isPlayerRigbyAimableWeapon(player.equippedWeapon)) {
       renderAimPointer(
         ctx,
@@ -1287,7 +1288,7 @@ export function renderPlayerRigby(params: RenderPlayerRigbyParams): boolean {
       ctx.save();
       ctx.translate(wt.handX, wt.handY);
       ctx.rotate(wt.angleRad);
-      ctx.drawImage(weaponImg, wt.offsetX, wt.offsetY, wt.drawW, wt.drawH);
+      drawWeaponSprite(ctx, player.equippedWeapon, weaponImg, wt.offsetX, wt.offsetY, wt.drawW, wt.drawH);
       ctx.restore();
     };
 

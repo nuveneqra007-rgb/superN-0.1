@@ -15,6 +15,7 @@ import {
   WeaponKinematicsResult,
   computeWeaponKinematics,
 } from './WeaponKinematics';
+import { drawWeaponSprite, isWeaponSpriteDrawable } from './render/WeaponAtlas';
 
 export interface WeaponRenderPose {
   fsm: PlayerFSMState;
@@ -206,7 +207,7 @@ export function drawIKArmSegment(
  */
 export function renderWeaponAtHand(
   ctx: CanvasRenderingContext2D,
-  weaponImg: HTMLImageElement,
+  weaponImg: HTMLImageElement | null,
   weaponType: WeaponType,
   profile: CharacterHandProfile,
   handX: number,
@@ -264,8 +265,8 @@ export function renderWeaponAtHand(
     ctx.fill();
   }
 
-  // Capa 2: Sprite del arma alineado por su empuñadura
-  ctx.drawImage(weaponImg, offsetX, offsetY, grip.drawW, grip.drawH);
+  // Capa 2: Sprite del arma alineado por su empuñadura (Atlas único con fallback)
+  drawWeaponSprite(ctx, weaponType, weaponImg, offsetX, offsetY, grip.drawW, grip.drawH);
 
   // Capa 3a: Mano principal envolviendo la empuñadura
   if (drawHands) {
@@ -438,7 +439,7 @@ export function renderWeaponWithKinematics(
     renderAimReticle(ctx, weaponType, kin.muzzleLocal.x, kin.muzzleLocal.y, kin.clampedAimAngle);
   }
 
-  if (weaponImg) {
+  if (isWeaponSpriteDrawable(weaponType, weaponImg)) {
     renderWeaponAtHand(
       ctx,
       weaponImg,
@@ -485,7 +486,7 @@ export function renderWeaponWithKinematics(
  */
 export function renderEquippedWeaponIdle(
   ctx: CanvasRenderingContext2D,
-  weaponImg: HTMLImageElement,
+  weaponImg: HTMLImageElement | null,
   weaponType: WeaponType,
   profile: CharacterHandProfile,
   pose: WeaponRenderPose

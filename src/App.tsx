@@ -1,22 +1,18 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import { BotFaction, BotSlotConfig, getBotArchetype } from './game/BotData';
 import { LandingScreen } from './components/LandingScreen';
 import { ModeSelectScreen, GameMode } from './components/ModeSelectScreen';
 import { MainMenu } from './components/MainMenu';
 import { WorldSelectScreen } from './components/WorldSelectScreen';
-import { ArenaCanvas } from './components/ArenaCanvas';
 import { ArsenalView } from './components/ArsenalView';
 import { MobileOrientationGuard } from './components/MobileOrientationGuard';
 import { PracticeProtagonistSelect } from './components/PracticeProtagonistSelect';
 import { CampaignSelectScreen } from './components/CampaignSelectScreen';
 import { getCampaignWorldByIndex, loadCampaignProgress } from './game/CampaignData';
-import {
-  preloadAllPlayerRigbySheets,
-  preloadPlayerRigbySheet,
-  toPlayerRigbySlug,
-} from './game/fighter/playerRigbyRenderer';
-import { preloadBotRigbySheet } from './game/fighter/botRigbyRenderer';
-import { getBotSpriteSlug } from './game/fighter/botSpritePack';
+
+const ArenaCanvas = React.lazy(() =>
+  import('./components/ArenaCanvas').then((m) => ({ default: m.ArenaCanvas }))
+);
 
 export type Screen = 'landing' | 'mode' | 'practice-select' | 'campaign-select' | 'select' | 'world' | 'arena';
 export type { GameMode };
@@ -48,32 +44,51 @@ export const App: React.FC = () => {
   );
   const [campaignRunKey, setCampaignRunKey] = useState<number>(0);
 
-  useEffect(() => {
-    // Precargar los 3 protagonistas Rigby2D desde los menús para aparición instantánea en frame 0
-    preloadAllPlayerRigbySheets();
-  }, []);
+  const preloadedAllPlayersRef = useRef(false);
 
   useEffect(() => {
-    const preloadByFaction = (f: BotFaction | 'RANDOM' | undefined) => {
-      if (!f || f === 'RANDOM') return;
-      const pSlug = toPlayerRigbySlug(f);
-      if (pSlug) {
-        preloadPlayerRigbySheet(pSlug);
-        return;
+    if (screen === 'landing' && !autostart) return;
+    if (preloadedAllPlayersRef.current) return;
+    preloadedAllPlayersRef.current = true;
+    // Precargar los 3 protagonistas Rigby2D desde los menús sin arrastrar JSON al LandingScreen
+    void import('./game/fighter/playerRigbyRenderer').then(({ preloadAllPlayerRigbySheets }) => {
+      preloadAllPlayerRigbySheets();
+    });
+  }, [screen, autostart]);
+
+  useEffect(() => {
+    if (screen === 'landing' && !autostart) return;
+    let cancelled = false;
+    void Promise.all([
+      import('./game/fighter/playerRigbyRenderer'),
+      import('./game/fighter/botRigbyRenderer'),
+      import('./game/fighter/botSpritePack'),
+    ]).then(([playerMod, botMod, packMod]) => {
+      if (cancelled) return;
+      const preloadByFaction = (f: BotFaction | 'RANDOM' | undefined) => {
+        if (!f || f === 'RANDOM') return;
+        const pSlug = playerMod.toPlayerRigbySlug(f);
+        if (pSlug) {
+          playerMod.preloadPlayerRigbySheet(pSlug);
+          return;
+        }
+        const bSlug = packMod.getBotSpriteSlug(f);
+        if (bSlug) botMod.preloadBotRigbySheet(bSlug);
+      };
+      preloadByFaction(playerFaction);
+      preloadByFaction(p2Faction);
+      preloadByFaction(botFaction);
+      botSlots.forEach((slot) => preloadByFaction(slot.faction));
+      if (gameMode === 'campaign' || gameMode === 'campaignCoop') {
+        const world = getCampaignWorldByIndex(campaignWorldIndex);
+        world.stageEnemies.slice(0, world.maxSimultaneous).forEach((spec) => preloadByFaction(spec.faction));
+        preloadByFaction(world.boss.faction);
       }
-      const bSlug = getBotSpriteSlug(f);
-      if (bSlug) preloadBotRigbySheet(bSlug);
+    });
+    return () => {
+      cancelled = true;
     };
-    preloadByFaction(playerFaction);
-    preloadByFaction(p2Faction);
-    preloadByFaction(botFaction);
-    botSlots.forEach((slot) => preloadByFaction(slot.faction));
-    if (gameMode === 'campaign' || gameMode === 'campaignCoop') {
-      const world = getCampaignWorldByIndex(campaignWorldIndex);
-      world.stageEnemies.slice(0, world.maxSimultaneous).forEach((spec) => preloadByFaction(spec.faction));
-      preloadByFaction(world.boss.faction);
-    }
-  }, [playerFaction, p2Faction, botFaction, botSlots, gameMode, campaignWorldIndex]);
+  }, [screen, autostart, playerFaction, p2Faction, botFaction, botSlots, gameMode, campaignWorldIndex]);
 
   useEffect(() => {
     if (screen !== 'arena' || showArsenal) {
@@ -297,19 +312,21 @@ export const App: React.FC = () => {
             onBackToLanding={handleBackToMode}
           />
         ) : (
-          <ArenaCanvas
-            key={isCampaignMode ? `${gameMode}-${campaignWorldIndex}-${campaignRunKey}` : 'arena'}
-            gameMode={gameMode}
-            playerFaction={playerFaction}
-            p2Faction={gameMode === 'campaignCoop' ? p2Faction : undefined}
-            botFaction={gameMode === 'campaignCoop' ? p2Faction : botFaction}
-            botSlots={botSlots}
-            maxRounds={rounds}
-            worldId={selectedWorldId || 'classic'}
-            campaignWorldIndex={isCampaignMode ? campaignWorldIndex : undefined}
-            onCampaignNextWorld={handleAdvanceCampaignWorld}
-            onExitToMenu={handleExitToWorldSelect}
-          />
+          <Suspense fallback={<div className="w-full h-full bg-[#05050a]" />}>
+            <ArenaCanvas
+              key={isCampaignMode ? `${gameMode}-${campaignWorldIndex}-${campaignRunKey}` : 'arena'}
+              gameMode={gameMode}
+              playerFaction={playerFaction}
+              p2Faction={gameMode === 'campaignCoop' ? p2Faction : undefined}
+              botFaction={gameMode === 'campaignCoop' ? p2Faction : botFaction}
+              botSlots={botSlots}
+              maxRounds={rounds}
+              worldId={selectedWorldId || 'classic'}
+              campaignWorldIndex={isCampaignMode ? campaignWorldIndex : undefined}
+              onCampaignNextWorld={handleAdvanceCampaignWorld}
+              onExitToMenu={handleExitToWorldSelect}
+            />
+          </Suspense>
         )}
       </div>
     </div>

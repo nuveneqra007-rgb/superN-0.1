@@ -15,6 +15,7 @@ import { renderAimPointer } from '../WeaponRenderer';
 import { PlayerFSMState, PlayerState } from '../PlayerState';
 import { PLAYER_CONFIG } from '../PlayerController';
 import { GameConstants } from '../GameConstants';
+import { drawWeaponSprite, isWeaponSpriteDrawable } from '../render/WeaponAtlas';
 import { BotSpriteSlug } from './botSpritePack';
 
 export type BotRigbyAnimName =
@@ -932,8 +933,9 @@ function drawBotPaintedIKArm(
   const ik = solveTwoBoneArmIK(shoulderX, shoulderY, targetX, targetY, upperLen, foreLen, bendDir);
   const segScale = scale * 0.5;
 
+  const prevMatrix = ctx.getTransform();
+
   const uaAng = Math.atan2(ik.elbowY - ik.shoulderY, ik.elbowX - ik.shoulderX);
-  ctx.save();
   ctx.translate(ik.shoulderX, ik.shoulderY);
   ctx.rotate(uaAng);
   ctx.drawImage(
@@ -943,10 +945,9 @@ function drawBotPaintedIKArm(
     uaImg.width * segScale,
     uaImg.height * segScale
   );
-  ctx.restore();
+  ctx.setTransform(prevMatrix);
 
   const faAng = Math.atan2(ik.handY - ik.elbowY, ik.handX - ik.elbowX);
-  ctx.save();
   ctx.translate(ik.elbowX, ik.elbowY);
   ctx.rotate(faAng);
   ctx.drawImage(
@@ -956,7 +957,7 @@ function drawBotPaintedIKArm(
     faImg.width * segScale,
     faImg.height * segScale
   );
-  ctx.restore();
+  ctx.setTransform(prevMatrix);
 }
 
 /**
@@ -1214,12 +1215,12 @@ export function renderBotRigby(params: RenderBotRigbyParams): boolean {
   }
 
   // 2. Arma real + brazo delantero 2-Bone IK + puntero táctico unificado
-  if (wt && wt.showWeapon && isBotImgReady(weaponImg)) {
+  if (wt && wt.showWeapon && isWeaponSpriteDrawable(displayWeapon, weaponImg)) {
     const drawEquippedWeapon = () => {
       ctx.save();
       ctx.translate(wt.handX, wt.handY);
       ctx.rotate(wt.angleRad);
-      ctx.drawImage(weaponImg, wt.offsetX, wt.offsetY, wt.drawW, wt.drawH);
+      drawWeaponSprite(ctx, displayWeapon, weaponImg, wt.offsetX, wt.offsetY, wt.drawW, wt.drawH);
       ctx.restore();
     };
 

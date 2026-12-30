@@ -4,8 +4,9 @@
 // transparentes con los mismos iconos de lucide-react):
 //  - Abre directamente en modo INDIVIDUAL con las 7 piezas editables
 //    por separado (Stick Mov, Fuego·Mira, Melee, Salto, Bomba, Roll, Arma).
-//  - Bloqueo de aislamiento ("SOLO ESTA PIEZA") activo por defecto
-//    para mover/ajustar una sola pieza sin tocar accidentalmente vecinas.
+//  - Todas las piezas inician tocables y arrastrables directamente en
+//    pantalla (toque rápido < 4px selecciona sin mover; arrastre mueve),
+//    manteniendo el bloqueo opcional ("SOLO ESTA PIEZA") en la barra superior.
 //  - Empuje fino X/Y (±1%), escala, opacidad, sensibilidad del stick
 //    seleccionado y botones "RESTABLECER PIEZA" / "RESTABLECER TODO".
 // =============================================================
@@ -103,12 +104,12 @@ export const MobileHudEditor: React.FC<MobileHudEditorProps> = ({
   onResetSafe,
   onCancel,
 }) => {
-  // Abrir directamente en modo 'individual' para edición pieza por pieza
+  // Abrir directamente en modo 'individual' con todas las piezas tocables y arrastrables en pantalla
   const [draft, setDraft] = useState<MobileHudSettings>(() =>
     hydrateLayout(initialLayout, true)
   );
   const [selectedId, setSelectedId] = useState<MobileHudControlId>('joystick');
-  const [isolateSelected, setIsolateSelected] = useState<boolean>(true);
+  const [isolateSelected, setIsolateSelected] = useState<boolean>(false);
   const [draftJoystickSens, setDraftJoystickSens] = useState<number>(initialJoystickSensitivity);
   const [draftAimStickSens, setDraftAimStickSens] = useState<number>(initialAimStickSensitivity);
 
@@ -119,6 +120,7 @@ export const MobileHudEditor: React.FC<MobileHudEditorProps> = ({
     startY: number;
     origXPct: number;
     origYPct: number;
+    hasMoved: boolean;
   } | null>(null);
 
   const isIsolationActive = isolateSelected && draft.buttonArrangement === 'individual';
@@ -168,7 +170,11 @@ export const MobileHudEditor: React.FC<MobileHudEditorProps> = ({
       }
       e.preventDefault();
       e.stopPropagation();
-      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      try {
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      } catch {
+        // Algunos WebViews móviles o eventos sintéticos no soportan pointer capture
+      }
       setSelectedId(id);
       const t = getTransform(id);
       dragStateRef.current = {
@@ -178,16 +184,24 @@ export const MobileHudEditor: React.FC<MobileHudEditorProps> = ({
         startY: e.clientY,
         origXPct: t.xPct,
         origYPct: t.yPct,
+        hasMoved: false,
       };
     },
     onPointerMove: (e: React.PointerEvent) => {
       const ds = dragStateRef.current;
       if (!ds || ds.id !== id || ds.pointerId !== e.pointerId) return;
       e.preventDefault();
+      const rawDx = e.clientX - ds.startX;
+      const rawDy = e.clientY - ds.startY;
+      // Umbral mínimo de 4px para que un toque rápido seleccione la pieza sin desplazarla por error
+      if (!ds.hasMoved && Math.hypot(rawDx, rawDy) < 4) {
+        return;
+      }
+      ds.hasMoved = true;
       const vw = Math.max(320, window.innerWidth);
       const vh = Math.max(240, window.innerHeight);
-      const dxPct = ((e.clientX - ds.startX) / vw) * 100;
-      const dyPct = ((e.clientY - ds.startY) / vh) * 100;
+      const dxPct = (rawDx / vw) * 100;
+      const dyPct = (rawDy / vh) * 100;
       updateTransform(id, {
         xPct: Math.round(clampPct(ds.origXPct + dxPct, 5, 95) * 10) / 10,
         yPct: Math.round(clampPct(ds.origYPct + dyPct, 14, 92) * 10) / 10,
@@ -559,7 +573,7 @@ export const MobileHudEditor: React.FC<MobileHudEditorProps> = ({
       <div className="fixed bottom-1.5 left-1/2 -translate-x-1/2 pointer-events-none text-[6.5px] sm:text-[7px] text-[#e5e7eb] bg-[#0d0f12]/90 px-2.5 py-1 border-2 border-[#2f3640] whitespace-nowrap">
         {isIsolationActive
           ? `EDITANDO: ${CONTROL_LABELS[selectedId]} · ARRASTRA O USA FLECHAS ±1% (OTRAS PIEZAS BLOQUEADAS)`
-          : 'ARRASTRA CUALQUIER PIEZA PARA REUBICARLA · SELECCIONA UNA ARRIBA PARA AJUSTE FINO'}
+          : `EDITANDO: ${CONTROL_LABELS[selectedId]} · TOCA Y ARRASTRA CUALQUIER BOTÓN EN PANTALLA · AJUSTA TAMAÑO U OPACIDAD ARRIBA`}
       </div>
 
       {/* Control Izquierdo: Stick Movimiento (+ Roll cuando está en modo Agrupado) */}
@@ -574,10 +588,10 @@ export const MobileHudEditor: React.FC<MobileHudEditorProps> = ({
         }}
         className={`fixed touch-none p-1.5 border-2 border-dashed ${
           selectedId === 'joystick'
-            ? 'border-[#fbbf24] z-40 cursor-move'
+            ? 'border-[#fbbf24] shadow-[0_0_0_2px_rgba(251,191,36,0.35)] z-40 cursor-move'
             : isJoystickDimmed
             ? 'border-white/15 z-20 pointer-events-none'
-            : 'border-white/25 z-30 cursor-move'
+            : 'border-white/30 z-30 cursor-move'
         }`}
       >
         {renderMoveStickVisual(draft.buttonArrangement === 'grouped')}
@@ -644,10 +658,10 @@ export const MobileHudEditor: React.FC<MobileHudEditorProps> = ({
               }}
               className={`fixed touch-none rounded-full p-1 border-2 border-dashed ${
                 isSelected
-                  ? 'border-[#fbbf24] z-40 cursor-move'
+                  ? 'border-[#fbbf24] shadow-[0_0_0_2px_rgba(251,191,36,0.35)] z-40 cursor-move'
                   : isDimmed
                   ? 'border-white/15 z-20 pointer-events-none'
-                  : 'border-white/25 z-30 cursor-move'
+                  : 'border-white/30 z-30 cursor-move'
               }`}
             >
               {btn.isFireStick ? (

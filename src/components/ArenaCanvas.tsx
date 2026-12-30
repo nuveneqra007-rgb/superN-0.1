@@ -6987,7 +6987,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           p1LaserPulse ||
           p1AutoFirePulse ||
           p1ReleaseFire ||
-          (clickFireJust && Boolean(p1.isAiming) && canClickAutoP1) ||
+          (clickFireJust && !isMobileRef.current && Boolean(p1.isAiming || p1.hasLockedAim) && canClickAutoP1) ||
           (!p1HasThrowableInHand && fireJustPressed && !isFirearm);
 
         if (

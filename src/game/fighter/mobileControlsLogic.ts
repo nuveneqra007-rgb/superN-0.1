@@ -79,9 +79,11 @@ export function computeMobileAimFromStick(
   dx: number,
   dy: number,
   maxRadius: number,
-  currentFacingRight = true
+  currentFacingRight = true,
+  sensitivity = 1.0
 ): MobileAimStickOutput {
   const safeMax = Math.max(16, maxRadius);
+  const sens = Math.max(0.6, Math.min(1.8, Number.isFinite(sensitivity) ? sensitivity : 1.0));
   const dist = Math.hypot(dx, dy);
   let clampedX = dx;
   let clampedY = dy;
@@ -91,7 +93,7 @@ export function computeMobileAimFromStick(
     clampedY *= sc;
   }
 
-  const normDist = Math.min(1, dist / safeMax);
+  const normDist = Math.min(1, (dist / safeMax) * sens);
   if (normDist < 0.18) {
     return {
       isDraggingAim: false,
@@ -105,7 +107,8 @@ export function computeMobileAimFromStick(
   }
 
   const facingRight = clampedX === 0 ? currentFacingRight : clampedX > 0;
-  const aimAngle = clampAimAngle(Math.atan2(clampedY, Math.abs(clampedX)));
+  const verticalGain = 0.65 + 0.35 * sens;
+  const aimAngle = clampAimAngle(Math.atan2(clampedY * verticalGain, Math.abs(clampedX)));
 
   return {
     isDraggingAim: true,

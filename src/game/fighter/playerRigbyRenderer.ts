@@ -10,6 +10,7 @@
 // =============================================================
 
 import playerRigbyMetaRaw from '../../data/playerRigbyMeta.json';
+import { resolveEffectiveAimState } from '../AimPersistence';
 import { clampAimAngle, computeBowChargeMetrics, solveTwoBoneArmIK } from '../WeaponKinematics';
 import { getWeaponGripConfig, WeaponGripConfig } from '../WeaponGripData';
 import { WeaponDatabase, WeaponType } from '../WeaponData';
@@ -276,14 +277,12 @@ export function resolvePlayerRigbyAnim(
 
   const speedX = Math.abs(p.velocityX);
   const isMoving = p.onGround && (Boolean(p.isMovingHorizontally) || speedX > 12);
+  const effAim = resolveEffectiveAimState(p);
 
-  if (
-    Boolean(p.isAiming) &&
-    p.fsm !== PlayerFSMState.KnockedDown &&
-    p.fsm !== PlayerFSMState.GetUp &&
-    p.fsm !== PlayerFSMState.Dead &&
-    isPlayerRigbyAimableWeapon(p.equippedWeapon)
-  ) {
+  if (effAim.isAimVisualActive) {
+    if (!p.onGround) {
+      return 'jump';
+    }
     if (isMoving) {
       if (
         speedX >= PLAYER_CONFIG.RUN_THRESHOLD ||
@@ -347,7 +346,7 @@ function selectPlayerRigbyFrameIndex(
     return Math.min(count - 1, Math.max(0, p.rifleAnimFrame || 0));
   }
 
-  if ((anim === 'shoot1h' || anim === 'shoot2h' || anim === 'heavy_hold') && p.isAiming) {
+  if ((anim === 'shoot1h' || anim === 'shoot2h' || anim === 'heavy_hold') && (p.isAiming || p.hasLockedAim)) {
     return Math.min(count - 1, 1);
   }
 
@@ -977,6 +976,7 @@ export function computePlayerRigbyMuzzleWorld(params: {
       ? Math.min(1, Math.max(0, params.player.visualRecoilTicks / params.player.visualRecoilMaxTicks))
       : 0;
 
+  const effAim = resolveEffectiveAimState(params.player);
   const wt = computePlayerRigbyWeaponTransform({
     slug: params.slug,
     anim,
@@ -985,14 +985,16 @@ export function computePlayerRigbyMuzzleWorld(params: {
     swordComboStep: params.player.swordComboStep ?? 0,
     weaponType: params.player.equippedWeapon,
     fsm: params.player.fsm,
-    aimAngle: params.player.aimAngle ?? 0,
-    isAiming: Boolean(params.player.isAiming),
+    aimAngle: effAim.isAimVisualActive ? effAim.aimAngle : (params.player.aimAngle ?? 0),
+    isAiming: effAim.isAimVisualActive,
     recoilProgress,
     bowChargeTicks: params.player.bowChargeTicks ?? 0,
     worldTick: params.worldTick,
   });
 
-  const facingRight = params.player.aimFacingRight ?? params.player.facingRight;
+  const facingRight = effAim.isAimVisualActive
+    ? effAim.aimFacingRight
+    : (params.player.aimFacingRight ?? params.player.facingRight);
   const dir = facingRight ? 1 : -1;
 
   return {
@@ -1048,6 +1050,7 @@ export function renderPlayerRigby(params: RenderPlayerRigbyParams): boolean {
   const weaponImg =
     player.equippedWeapon !== WeaponType.Fists ? (weaponImages[player.equippedWeapon] ?? null) : null;
 
+  const effAim = resolveEffectiveAimState(player);
   const wt =
     player.equippedWeapon !== WeaponType.Fists
       ? computePlayerRigbyWeaponTransform({
@@ -1058,8 +1061,8 @@ export function renderPlayerRigby(params: RenderPlayerRigbyParams): boolean {
           swordComboStep: player.swordComboStep ?? 0,
           weaponType: player.equippedWeapon,
           fsm: player.fsm,
-          aimAngle: player.aimAngle ?? 0,
-          isAiming: Boolean(player.isAiming),
+          aimAngle: effAim.isAimVisualActive ? effAim.aimAngle : (player.aimAngle ?? 0),
+          isAiming: effAim.isAimVisualActive,
           recoilProgress,
           bowChargeTicks: player.bowChargeTicks ?? 0,
           worldTick,
@@ -1263,13 +1266,13 @@ export function renderPlayerRigby(params: RenderPlayerRigbyParams): boolean {
 
   // 2. Arma real + bolita amarilla renderAimPointer + brazo delantero IK empuñándola
   if (wt && wt.showWeapon && isWeaponSpriteDrawable(player.equippedWeapon, weaponImg)) {
-    if (Boolean(player.isAiming) && isPlayerRigbyAimableWeapon(player.equippedWeapon)) {
+    if (effAim.isAimVisualActive && isPlayerRigbyAimableWeapon(player.equippedWeapon)) {
       renderAimPointer(
         ctx,
         player.equippedWeapon,
         wt.muzzleLocalX,
         wt.muzzleLocalY,
-        clampAimAngle(player.aimAngle ?? 0)
+        effAim.aimAngle
       );
     }
 

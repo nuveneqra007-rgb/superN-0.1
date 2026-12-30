@@ -130,10 +130,11 @@ export const FighterBar: React.FC<FighterBarProps> = ({ fighters, compactMobile 
 
   return (
     <div
-      className={`w-full max-w-[1240px] flex items-center justify-between font-pixel overflow-x-auto select-none ${
+      data-testid="fighter-bar"
+      className={`w-full max-w-[1240px] shrink-0 flex items-center justify-between font-pixel overflow-hidden select-none ${
         compactMobile
           ? 'bg-transparent border-0 px-0 py-0 gap-1.5 shadow-none'
-          : 'bg-[#0d0f12] border-2 border-[#2f3640] px-2.5 py-2 gap-2 shadow-[4px_4px_0_#000]'
+          : 'bg-[#0d0f12] border-2 border-[#2f3640] px-2.5 py-1.5 gap-2 shadow-[4px_4px_0_#000]'
       }`}
     >
       {fighters.map((f, idx) => {

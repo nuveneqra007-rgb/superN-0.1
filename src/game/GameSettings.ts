@@ -38,6 +38,7 @@ export interface MobileHudSettings {
 export interface GameSettings {
   aimSensitivity: number;        // 0.40 .. 2.20 (defecto 1.0)
   joystickSensitivity: number;   // 0.60 .. 1.80 (defecto 1.0)
+  aimStickSensitivity: number;   // 0.60 .. 1.80 (defecto 1.0)
   cameraFollowStrength: number;  // 0.00 .. 1.00 (defecto 0.35)
   aimZoomAmount: number;         // 1.00 .. 1.25 (defecto 1.00)
   screenShakeIntensity: number;  // 0.00 .. 1.50 (defecto 1.00)
@@ -51,6 +52,7 @@ export const GAME_SETTINGS_STORAGE_KEY = 'supern_game_settings_v1';
 export const DEFAULT_GAME_SETTINGS: GameSettings = {
   aimSensitivity: 1.0,
   joystickSensitivity: 1.0,
+  aimStickSensitivity: 1.0,
   cameraFollowStrength: 0.35,
   aimZoomAmount: 1.0,
   screenShakeIntensity: 1.0,
@@ -58,7 +60,7 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   mobileCornerMargin: true,
   mobileHud: {
     mode: 'safe',
-    buttonArrangement: 'grouped',
+    buttonArrangement: 'individual',
     joystick: { xPct: 12, yPct: 76, scale: 1.0, opacity: 0.78 },
     buttonsGroup: { xPct: 86, yPct: 73, scale: 1.0, opacity: 0.78 },
     individualButtons: {
@@ -117,6 +119,7 @@ export function clampGameSettings(partial?: Partial<GameSettings> | null): GameS
   return {
     aimSensitivity: clamp(partial.aimSensitivity ?? def.aimSensitivity, 0.4, 2.2),
     joystickSensitivity: clamp(partial.joystickSensitivity ?? def.joystickSensitivity, 0.6, 1.8),
+    aimStickSensitivity: clamp(partial.aimStickSensitivity ?? def.aimStickSensitivity, 0.6, 1.8),
     cameraFollowStrength: clamp(partial.cameraFollowStrength ?? def.cameraFollowStrength, 0, 1),
     aimZoomAmount: clamp(partial.aimZoomAmount ?? def.aimZoomAmount, 1.0, 1.25),
     screenShakeIntensity: clamp(partial.screenShakeIntensity ?? def.screenShakeIntensity, 0, 1.5),
@@ -127,7 +130,7 @@ export function clampGameSettings(partial?: Partial<GameSettings> | null): GameS
         : Boolean(partial.mobileCornerMargin),
     mobileHud: {
       mode: rawHud?.mode === 'custom' ? 'custom' : 'safe',
-      buttonArrangement: rawHud?.buttonArrangement === 'individual' ? 'individual' : 'grouped',
+      buttonArrangement: rawHud?.buttonArrangement === 'grouped' ? 'grouped' : 'individual',
       joystick: sanitizeTransform(rawHud?.joystick, def.mobileHud.joystick),
       buttonsGroup: sanitizeTransform(rawHud?.buttonsGroup, def.mobileHud.buttonsGroup),
       individualButtons: {
@@ -140,6 +143,40 @@ export function clampGameSettings(partial?: Partial<GameSettings> | null): GameS
       },
     },
   };
+}
+
+/**
+ * Restablece únicamente la pieza `id` del HUD móvil a sus valores por defecto,
+ * conservando intactas todas las demás piezas y el modo actual.
+ */
+export function resetSingleMobileHudControl(
+  hud: MobileHudSettings,
+  id: MobileHudControlId
+): MobileHudSettings {
+  const defHud = DEFAULT_GAME_SETTINGS.mobileHud;
+  const next: MobileHudSettings = {
+    mode: hud.mode,
+    buttonArrangement: hud.buttonArrangement,
+    joystick: { ...hud.joystick },
+    buttonsGroup: { ...hud.buttonsGroup },
+    individualButtons: {
+      triangle: { ...hud.individualButtons.triangle },
+      square: { ...hud.individualButtons.square },
+      circle: { ...hud.individualButtons.circle },
+      cross: { ...hud.individualButtons.cross },
+      roll: { ...(hud.individualButtons.roll ?? defHud.individualButtons.roll!) },
+      swap: { ...(hud.individualButtons.swap ?? defHud.individualButtons.swap!) },
+    },
+  };
+
+  if (id === 'joystick') {
+    next.joystick = { ...defHud.joystick };
+  } else if (id === 'buttonsGroup') {
+    next.buttonsGroup = { ...defHud.buttonsGroup };
+  } else {
+    next.individualButtons[id] = { ...defHud.individualButtons[id]! };
+  }
+  return next;
 }
 
 export function loadGameSettings(): GameSettings {

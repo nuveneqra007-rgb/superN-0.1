@@ -30,6 +30,7 @@ export interface WeaponRenderPose {
   pickupAnimTicks?: number;
   isUsingWeapon?: boolean;
   isAiming?: boolean;
+  hasLockedAim?: boolean;
   aimAngle?: number;
   weaponGuardTicks?: number;
   equipState?: WeaponEquipState;
@@ -61,14 +62,16 @@ export function resolveHandAnchor(
     return null;
   }
 
+  const effectiveAiming = Boolean(pose.isAiming || pose.hasLockedAim);
+
   // Enfunde táctico: si no está usando, apuntando ni en guardia post-ataque,
   // el arma permanece guardada en el inventario (HUD) sin flotar en la mano.
-  if (!pose.isUsingWeapon && !pose.isAiming && (pose.weaponGuardTicks || 0) <= 0) {
+  if (!pose.isUsingWeapon && !effectiveAiming && (pose.weaponGuardTicks || 0) <= 0) {
     return null;
   }
 
   // Al correr (sprint), el arma se enfunda/oculta; reaparece al detenerse, caminar lento o disparar
-  if (pose.isRunning && !pose.isUsingWeapon && !pose.isAiming) {
+  if (pose.isRunning && !pose.isUsingWeapon && !effectiveAiming) {
     return null;
   }
 
@@ -418,12 +421,13 @@ export function renderWeaponWithKinematics(
     isAttacking?: boolean;
   }
 ): WeaponKinematicsResult {
+  const effectiveAiming = Boolean(pose.isAiming || pose.hasLockedAim);
   const kin = computeWeaponKinematics({
     characterId: pose.characterId ?? profile.characterId,
     characterName: pose.characterName,
     weaponType,
     aimAngle: pose.aimAngle ?? 0,
-    isAiming: Boolean(pose.isAiming),
+    isAiming: effectiveAiming,
     isAttacking: options?.isAttacking,
     attackProgress: pose.attackProgress,
     recoilProgress: pose.recoilProgress ?? 0,
@@ -435,7 +439,7 @@ export function renderWeaponWithKinematics(
     overrideWeaponAngle: options?.overrideWeaponAngle,
   });
 
-  if (pose.isAiming && !options?.hideReticle) {
+  if (effectiveAiming && !options?.hideReticle) {
     renderAimReticle(ctx, weaponType, kin.muzzleLocal.x, kin.muzzleLocal.y, kin.clampedAimAngle);
   }
 
@@ -491,10 +495,11 @@ export function renderEquippedWeaponIdle(
   profile: CharacterHandProfile,
   pose: WeaponRenderPose
 ): void {
+  const effectiveAiming = Boolean(pose.isAiming || pose.hasLockedAim);
   const isHolstered =
     pose.equipState === 'holstered' ||
     pose.equipState === 'holstering' ||
-    (!pose.isUsingWeapon && !pose.isAiming && (pose.weaponGuardTicks || 0) <= 0);
+    (!pose.isUsingWeapon && !effectiveAiming && (pose.weaponGuardTicks || 0) <= 0);
 
   if (isHolstered) {
     return;
@@ -511,7 +516,7 @@ export function renderEquippedWeaponIdle(
   const pickupScale = 1 + 0.18 * pickupT;
   const pickupAngle = -0.32 * pickupT;
 
-  const isAiming = Boolean(pose.isAiming);
+  const isAiming = effectiveAiming;
   const aimAngle = pose.aimAngle || 0;
 
   if (isAiming) {

@@ -5,6 +5,7 @@ import {
   clampGameSettings,
   computeArenaCameraTransform,
   createDefaultGameSettings,
+  resetSingleMobileHudControl,
 } from './GameSettings';
 import { PlayerFSM } from './PlayerFSM';
 import { createPlayerState, PlayerFSMState } from './PlayerState';
@@ -201,3 +202,59 @@ test('computeArenaCameraTransform en móvil aplica zoom cercano y margen de esqu
     `El borde inferior quedó demasiado bajo: ${(playerScreenY / viewH).toFixed(3)}`
   );
 });
+
+test('DEFAULT_GAME_SETTINGS usa modo individual por defecto y acota aimStickSensitivity con compatibilidad legacy', () => {
+  assert.equal(DEFAULT_GAME_SETTINGS.mobileHud.buttonArrangement, 'individual');
+  assert.equal(DEFAULT_GAME_SETTINGS.aimStickSensitivity, 1.0);
+
+  // Legacy JSON sin aimStickSensitivity hidrata a 1.0
+  const legacyHydrated = clampGameSettings({
+    aimSensitivity: 1.2,
+    joystickSensitivity: 1.1,
+  });
+  assert.equal(legacyHydrated.aimStickSensitivity, 1.0);
+  assert.equal(legacyHydrated.mobileHud.buttonArrangement, 'individual');
+
+  // Acotación en extremos [0.60, 1.80]
+  assert.equal(clampGameSettings({ aimStickSensitivity: 0.1 }).aimStickSensitivity, 0.6);
+  assert.equal(clampGameSettings({ aimStickSensitivity: 3.5 }).aimStickSensitivity, 1.8);
+  assert.equal(clampGameSettings({ aimStickSensitivity: 1.35 }).aimStickSensitivity, 1.35);
+});
+
+test('resetSingleMobileHudControl restablece solo la pieza solicitada sin alterar las demás', () => {
+  const base = createDefaultGameSettings().mobileHud;
+  const customized = {
+    ...base,
+    mode: 'custom' as const,
+    buttonArrangement: 'individual' as const,
+    joystick: { xPct: 22, yPct: 68, scale: 1.25, opacity: 0.7 },
+    buttonsGroup: { xPct: 80, yPct: 62, scale: 1.2, opacity: 0.65 },
+    individualButtons: {
+      ...base.individualButtons,
+      circle: { xPct: 77, yPct: 66, scale: 1.3, opacity: 0.6 },
+      square: { xPct: 65, yPct: 72, scale: 0.9, opacity: 0.8 },
+      roll: { xPct: 60, yPct: 85, scale: 1.15, opacity: 0.75 },
+    },
+  };
+
+  // Restablecer solo el joystick deja intactos circle, square, roll y buttonsGroup
+  const afterJoystickReset = resetSingleMobileHudControl(customized, 'joystick');
+  assert.deepEqual(afterJoystickReset.joystick, DEFAULT_GAME_SETTINGS.mobileHud.joystick);
+  assert.deepEqual(afterJoystickReset.individualButtons.circle, customized.individualButtons.circle);
+  assert.deepEqual(afterJoystickReset.individualButtons.square, customized.individualButtons.square);
+  assert.deepEqual(afterJoystickReset.individualButtons.roll, customized.individualButtons.roll);
+  assert.deepEqual(afterJoystickReset.buttonsGroup, customized.buttonsGroup);
+  assert.equal(afterJoystickReset.mode, 'custom');
+  assert.equal(afterJoystickReset.buttonArrangement, 'individual');
+
+  // Restablecer solo circle deja intacto el joystick y square
+  const afterCircleReset = resetSingleMobileHudControl(customized, 'circle');
+  assert.deepEqual(
+    afterCircleReset.individualButtons.circle,
+    DEFAULT_GAME_SETTINGS.mobileHud.individualButtons.circle
+  );
+  assert.deepEqual(afterCircleReset.joystick, customized.joystick);
+  assert.deepEqual(afterCircleReset.individualButtons.square, customized.individualButtons.square);
+  assert.deepEqual(afterCircleReset.individualButtons.roll, customized.individualButtons.roll);
+});
+

@@ -1,11 +1,13 @@
 // =============================================================
-// MobileHudEditor.tsx — Editor visual arrastrable en vivo (Móvil)
+// MobileHudEditor.tsx — Editor visual pieza por pieza en vivo (Móvil)
 // Paridad 1:1 con los controles Twin-Thumb Minimal (monocromos y
 // transparentes con los mismos iconos de lucide-react):
-//  - Izquierda: Stick de Movimiento + botón Roll
-//  - Derecha: Stick Fuego · Mira 360° + Melee, Salto, Bomba y Arma
-// Soporta arrastre libre, escala, opacidad, modo Agrupado o
-// Individual y restablecimiento por defecto.
+//  - Abre directamente en modo INDIVIDUAL con las 7 piezas editables
+//    por separado (Stick Mov, Fuego·Mira, Melee, Salto, Bomba, Roll, Arma).
+//  - Bloqueo de aislamiento ("SOLO ESTA PIEZA") activo por defecto
+//    para mover/ajustar una sola pieza sin tocar accidentalmente vecinas.
+//  - Empuje fino X/Y (±1%), escala, opacidad, sensibilidad del stick
+//    seleccionado y botones "RESTABLECER PIEZA" / "RESTABLECER TODO".
 // =============================================================
 
 import React, { useRef, useState } from 'react';
@@ -18,7 +20,10 @@ import {
   Repeat,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   ChevronDown,
+  Lock,
+  Unlock,
 } from 'lucide-react';
 import {
   DEFAULT_GAME_SETTINGS,
@@ -26,11 +31,19 @@ import {
   MobileHudControlId,
   MobileHudSettings,
   createDefaultGameSettings,
+  resetSingleMobileHudControl,
 } from '../game/GameSettings';
+
+export interface MobileHudEditorSensitivities {
+  joystickSensitivity: number;
+  aimStickSensitivity: number;
+}
 
 interface MobileHudEditorProps {
   initialLayout: MobileHudSettings;
-  onSave: (layout: MobileHudSettings) => void;
+  initialJoystickSensitivity?: number;
+  initialAimStickSensitivity?: number;
+  onSave: (layout: MobileHudSettings, sensitivities?: MobileHudEditorSensitivities) => void;
   onResetSafe: () => void;
   onCancel: () => void;
 }
@@ -38,9 +51,9 @@ interface MobileHudEditorProps {
 type IndividualControlKey = 'triangle' | 'square' | 'circle' | 'cross' | 'roll' | 'swap';
 
 const CONTROL_LABELS: Record<MobileHudControlId, string> = {
-  joystick: 'STICK MOVIMIENTO',
-  buttonsGroup: 'BLOQUE DERECHO',
-  circle: 'FUEGO · MIRA 360°',
+  joystick: 'STICK MOV',
+  buttonsGroup: 'BLOQUE DER',
+  circle: 'FUEGO · MIRA',
   square: 'MELEE',
   cross: 'SALTO',
   triangle: 'BOMBA',
@@ -48,15 +61,27 @@ const CONTROL_LABELS: Record<MobileHudControlId, string> = {
   swap: 'ARMA',
 };
 
+const INDIVIDUAL_SELECTOR_ORDER: MobileHudControlId[] = [
+  'joystick',
+  'circle',
+  'square',
+  'cross',
+  'triangle',
+  'roll',
+  'swap',
+];
+
+const GROUPED_SELECTOR_ORDER: MobileHudControlId[] = ['joystick', 'buttonsGroup'];
+
 function clampPct(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
 }
 
-function hydrateLayout(layout: MobileHudSettings): MobileHudSettings {
+function hydrateLayout(layout: MobileHudSettings, forceIndividual = false): MobileHudSettings {
   const defInd = DEFAULT_GAME_SETTINGS.mobileHud.individualButtons;
   return {
     mode: 'custom',
-    buttonArrangement: layout.buttonArrangement,
+    buttonArrangement: forceIndividual ? 'individual' : layout.buttonArrangement,
     joystick: { ...layout.joystick },
     buttonsGroup: { ...layout.buttonsGroup },
     individualButtons: {
@@ -72,12 +97,21 @@ function hydrateLayout(layout: MobileHudSettings): MobileHudSettings {
 
 export const MobileHudEditor: React.FC<MobileHudEditorProps> = ({
   initialLayout,
+  initialJoystickSensitivity = DEFAULT_GAME_SETTINGS.joystickSensitivity,
+  initialAimStickSensitivity = DEFAULT_GAME_SETTINGS.aimStickSensitivity,
   onSave,
   onResetSafe,
   onCancel,
 }) => {
-  const [draft, setDraft] = useState<MobileHudSettings>(() => hydrateLayout(initialLayout));
+  // Abrir directamente en modo 'individual' para edición pieza por pieza
+  const [draft, setDraft] = useState<MobileHudSettings>(() =>
+    hydrateLayout(initialLayout, true)
+  );
   const [selectedId, setSelectedId] = useState<MobileHudControlId>('joystick');
+  const [isolateSelected, setIsolateSelected] = useState<boolean>(true);
+  const [draftJoystickSens, setDraftJoystickSens] = useState<number>(initialJoystickSensitivity);
+  const [draftAimStickSens, setDraftAimStickSens] = useState<number>(initialAimStickSensitivity);
+
   const dragStateRef = useRef<{
     id: MobileHudControlId;
     pointerId: number;
@@ -86,6 +120,8 @@ export const MobileHudEditor: React.FC<MobileHudEditorProps> = ({
     origXPct: number;
     origYPct: number;
   } | null>(null);
+
+  const isIsolationActive = isolateSelected && draft.buttonArrangement === 'individual';
 
   const getTransform = (id: MobileHudControlId): HudElementTransform => {
     if (id === 'joystick') return draft.joystick;
@@ -117,8 +153,19 @@ export const MobileHudEditor: React.FC<MobileHudEditorProps> = ({
     });
   };
 
+  const nudgeSelected = (dxPct: number, dyPct: number) => {
+    const cur = getTransform(selectedId);
+    updateTransform(selectedId, {
+      xPct: Math.round(clampPct(cur.xPct + dxPct, 5, 95) * 10) / 10,
+      yPct: Math.round(clampPct(cur.yPct + dyPct, 14, 92) * 10) / 10,
+    });
+  };
+
   const startDrag = (id: MobileHudControlId) => ({
     onPointerDown: (e: React.PointerEvent) => {
+      if (isIsolationActive && selectedId !== id) {
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -170,9 +217,20 @@ export const MobileHudEditor: React.FC<MobileHudEditorProps> = ({
     });
   };
 
-  const handleResetDefault = () => {
-    const def = createDefaultGameSettings().mobileHud;
-    setDraft(hydrateLayout({ ...def, buttonArrangement: draft.buttonArrangement }));
+  const handleResetPiece = () => {
+    setDraft((prev) => resetSingleMobileHudControl(prev, selectedId));
+    if (selectedId === 'joystick') {
+      setDraftJoystickSens(DEFAULT_GAME_SETTINGS.joystickSensitivity);
+    } else if (selectedId === 'circle') {
+      setDraftAimStickSens(DEFAULT_GAME_SETTINGS.aimStickSensitivity);
+    }
+  };
+
+  const handleResetAll = () => {
+    const def = createDefaultGameSettings();
+    setDraft(hydrateLayout({ ...def.mobileHud, buttonArrangement: draft.buttonArrangement }));
+    setDraftJoystickSens(def.joystickSensitivity);
+    setDraftAimStickSens(def.aimStickSensitivity);
     if (draft.buttonArrangement === 'grouped' && selectedId !== 'joystick') {
       setSelectedId('buttonsGroup');
     }
@@ -261,91 +319,247 @@ export const MobileHudEditor: React.FC<MobileHudEditorProps> = ({
     },
   ];
 
+  const selectorItems =
+    draft.buttonArrangement === 'individual'
+      ? INDIVIDUAL_SELECTOR_ORDER
+      : GROUPED_SELECTOR_ORDER;
+
+  const isJoystickDimmed = isIsolationActive && selectedId !== 'joystick';
+
   return (
     <div
       data-testid="mobile-hud-editor"
-      className="fixed inset-0 z-50 bg-black/60 select-none touch-none overflow-hidden font-pixel"
+      className="fixed inset-0 z-50 bg-black/62 select-none touch-none overflow-hidden font-pixel"
     >
-      {/* Barra superior compacta estilo Superfighters */}
-      <div className="fixed top-1.5 left-1/2 -translate-x-1/2 z-50 w-[97%] max-w-3xl bg-[#161a20] border-2 border-[#e5e7eb] px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 shadow-[4px_4px_0_#000]">
-        <div className="flex items-center gap-2">
-          <span className="text-[7px] sm:text-[8px] text-[#fbbf24] uppercase font-black whitespace-nowrap">
-            {CONTROL_LABELS[selectedId]}
-          </span>
-          <button
-            type="button"
-            onClick={toggleArrangement}
-            className="px-2 py-1 bg-[#0d0f12] hover:border-[#e5e7eb] active:translate-y-[2px] text-[#e5e7eb] border-2 border-[#f59e0b] text-[7px] cursor-pointer whitespace-nowrap"
+      {/* Barra superior compacta pieza por pieza estilo Superfighters */}
+      <div className="fixed top-1 left-1/2 -translate-x-1/2 z-50 w-[98%] max-w-4xl bg-[#161a20] border-2 border-[#e5e7eb] px-2 py-1.5 flex flex-col gap-1.5 shadow-[4px_4px_0_#000]">
+        {/* Fila 1: Selector de piezas + Bloqueo de aislamiento + Modo + Acciones */}
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
+          <div
+            data-testid="hud-editor-piece-selector"
+            className="flex flex-wrap items-center gap-1"
           >
-            {draft.buttonArrangement === 'grouped' ? 'MODO: AGRUPADO' : 'MODO: INDIVIDUAL'}
-          </button>
+            {selectorItems.map((id) => {
+              const active = selectedId === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  data-testid={`hud-editor-select-${id}`}
+                  onClick={() => setSelectedId(id)}
+                  className={`px-1.5 py-0.5 border text-[6.5px] sm:text-[7px] uppercase cursor-pointer whitespace-nowrap transition-colors ${
+                    active
+                      ? 'bg-[#f59e0b] text-[#0d0f12] font-black border-[#e5e7eb]'
+                      : 'bg-[#0d0f12] text-[#d1d5db] border-[#2f3640] hover:border-[#9ca3af]'
+                  }`}
+                >
+                  {CONTROL_LABELS[id]}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-1">
+            {draft.buttonArrangement === 'individual' && (
+              <button
+                type="button"
+                data-testid="hud-editor-isolate-toggle"
+                onClick={() => setIsolateSelected((v) => !v)}
+                className={`px-1.5 py-0.5 border text-[6.5px] sm:text-[7px] uppercase cursor-pointer whitespace-nowrap flex items-center gap-1 ${
+                  isolateSelected
+                    ? 'bg-[#0d0f12] text-[#fbbf24] border-[#fbbf24]'
+                    : 'bg-[#0d0f12] text-[#9ca3af] border-[#2f3640]'
+                }`}
+                title="Bloquea las demás piezas para editar solo la seleccionada"
+              >
+                {isolateSelected ? (
+                  <Lock className="w-2.5 h-2.5 shrink-0" />
+                ) : (
+                  <Unlock className="w-2.5 h-2.5 shrink-0" />
+                )}
+                <span>{isolateSelected ? 'SOLO ESTA PIEZA' : 'TODAS LIBRES'}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              data-testid="hud-editor-mode-toggle"
+              onClick={toggleArrangement}
+              className="px-1.5 py-0.5 bg-[#0d0f12] hover:border-[#e5e7eb] text-[#d1d5db] border border-[#2f3640] text-[6.5px] sm:text-[7px] cursor-pointer whitespace-nowrap"
+            >
+              {draft.buttonArrangement === 'grouped' ? 'MODO: AGRUPADO' : 'MODO: INDIVIDUAL'}
+            </button>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2.5 text-[7px] text-[#e5e7eb]">
-          <label className="flex items-center gap-1.5 whitespace-nowrap">
-            <span>TAMAÑO</span>
-            <input
-              type="range"
-              min={0.75}
-              max={1.35}
-              step={0.05}
-              value={activeTransform.scale}
-              aria-label="Tamaño del control"
-              onChange={(e) => updateTransform(selectedId, { scale: parseFloat(e.target.value) })}
-              className="w-16 accent-[#f59e0b] cursor-pointer"
-            />
-            <span className="font-mono-code tabular-nums text-[#fbbf24] w-7">
-              {Math.round(activeTransform.scale * 100)}%
-            </span>
-          </label>
+        {/* Fila 2: Empuje fino X/Y + Sliders de escala/opacidad/sensibilidad + Resets y Guardar */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#2f3640] pt-1">
+          <div className="flex flex-wrap items-center gap-2 text-[6.5px] sm:text-[7px] text-[#e5e7eb]">
+            {/* Empuje fino ±1% */}
+            <div className="flex items-center gap-0.5 bg-[#0d0f12] border border-[#2f3640] px-1 py-0.5">
+              <button
+                type="button"
+                data-testid="hud-editor-nudge-left"
+                aria-label="Mover izquierda 1 por ciento"
+                onClick={() => nudgeSelected(-1, 0)}
+                className="p-0.5 text-[#fbbf24] hover:bg-[#2f3640] cursor-pointer flex items-center justify-center"
+              >
+                <ChevronLeft className="w-3.5 h-3.5 stroke-[2.5]" />
+              </button>
+              <button
+                type="button"
+                data-testid="hud-editor-nudge-up"
+                aria-label="Mover arriba 1 por ciento"
+                onClick={() => nudgeSelected(0, -1)}
+                className="p-0.5 text-[#fbbf24] hover:bg-[#2f3640] cursor-pointer flex items-center justify-center"
+              >
+                <ChevronUp className="w-3.5 h-3.5 stroke-[2.5]" />
+              </button>
+              <button
+                type="button"
+                data-testid="hud-editor-nudge-down"
+                aria-label="Mover abajo 1 por ciento"
+                onClick={() => nudgeSelected(0, 1)}
+                className="p-0.5 text-[#fbbf24] hover:bg-[#2f3640] cursor-pointer flex items-center justify-center"
+              >
+                <ChevronDown className="w-3.5 h-3.5 stroke-[2.5]" />
+              </button>
+              <button
+                type="button"
+                data-testid="hud-editor-nudge-right"
+                aria-label="Mover derecha 1 por ciento"
+                onClick={() => nudgeSelected(1, 0)}
+                className="p-0.5 text-[#fbbf24] hover:bg-[#2f3640] cursor-pointer flex items-center justify-center"
+              >
+                <ChevronRight className="w-3.5 h-3.5 stroke-[2.5]" />
+              </button>
+              <span className="font-mono-code tabular-nums text-[#9ca3af] pl-1 whitespace-nowrap">
+                {Math.round(activeTransform.xPct)}%,{Math.round(activeTransform.yPct)}%
+              </span>
+            </div>
 
-          <label className="flex items-center gap-1.5 whitespace-nowrap">
-            <span>OPACIDAD</span>
-            <input
-              type="range"
-              min={0.35}
-              max={1.0}
-              step={0.05}
-              value={activeTransform.opacity}
-              aria-label="Opacidad del control"
-              onChange={(e) => updateTransform(selectedId, { opacity: parseFloat(e.target.value) })}
-              className="w-16 accent-[#f59e0b] cursor-pointer"
-            />
-            <span className="font-mono-code tabular-nums text-[#fbbf24] w-7">
-              {Math.round(activeTransform.opacity * 100)}%
-            </span>
-          </label>
-        </div>
+            <label className="flex items-center gap-1 whitespace-nowrap">
+              <span>TAMAÑO</span>
+              <input
+                type="range"
+                min={0.75}
+                max={1.35}
+                step={0.05}
+                value={activeTransform.scale}
+                aria-label="Tamaño del control"
+                onChange={(e) => updateTransform(selectedId, { scale: parseFloat(e.target.value) })}
+                className="w-14 accent-[#f59e0b] cursor-pointer"
+              />
+              <span className="font-mono-code tabular-nums text-[#fbbf24] w-7">
+                {Math.round(activeTransform.scale * 100)}%
+              </span>
+            </label>
 
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={handleResetDefault}
-            className="px-2 py-1 bg-[#0d0f12] hover:bg-[#2f3640] active:translate-y-[2px] text-[#fbbf24] border-2 border-[#2f3640] text-[7px] cursor-pointer whitespace-nowrap"
-          >
-            RESTABLECER
-          </button>
-          <button
-            type="button"
-            onClick={onCancel}
-            className="px-2 py-1 bg-[#0d0f12] hover:bg-[#2f3640] active:translate-y-[2px] text-[#d1d5db] border-2 border-[#2f3640] text-[7px] cursor-pointer whitespace-nowrap"
-          >
-            CANCELAR
-          </button>
-          <button
-            type="button"
-            onClick={() => onSave({ ...draft, mode: 'custom' })}
-            data-testid="hud-editor-save"
-            className="px-2.5 py-1 bg-[#f59e0b] hover:bg-[#fbbf24] active:translate-y-[2px] text-[#0d0f12] font-black border-2 border-[#e5e7eb] text-[7px] cursor-pointer whitespace-nowrap shadow-[2px_2px_0_#000]"
-          >
-            GUARDAR
-          </button>
+            <label className="flex items-center gap-1 whitespace-nowrap">
+              <span>OPACIDAD</span>
+              <input
+                type="range"
+                min={0.35}
+                max={1.0}
+                step={0.05}
+                value={activeTransform.opacity}
+                aria-label="Opacidad del control"
+                onChange={(e) => updateTransform(selectedId, { opacity: parseFloat(e.target.value) })}
+                className="w-14 accent-[#f59e0b] cursor-pointer"
+              />
+              <span className="font-mono-code tabular-nums text-[#fbbf24] w-7">
+                {Math.round(activeTransform.opacity * 100)}%
+              </span>
+            </label>
+
+            {selectedId === 'joystick' && (
+              <label className="flex items-center gap-1 whitespace-nowrap">
+                <span>SENS MOV</span>
+                <input
+                  type="range"
+                  min={0.6}
+                  max={1.8}
+                  step={0.05}
+                  value={draftJoystickSens}
+                  aria-label="Sensibilidad stick movimiento"
+                  onChange={(e) => setDraftJoystickSens(parseFloat(e.target.value))}
+                  className="w-14 accent-[#f59e0b] cursor-pointer"
+                />
+                <span className="font-mono-code tabular-nums text-[#fbbf24] w-7">
+                  {draftJoystickSens.toFixed(2)}x
+                </span>
+              </label>
+            )}
+
+            {selectedId === 'circle' && (
+              <label className="flex items-center gap-1 whitespace-nowrap">
+                <span>SENS MIRA</span>
+                <input
+                  type="range"
+                  min={0.6}
+                  max={1.8}
+                  step={0.05}
+                  value={draftAimStickSens}
+                  aria-label="Sensibilidad stick mira"
+                  onChange={(e) => setDraftAimStickSens(parseFloat(e.target.value))}
+                  className="w-14 accent-[#f59e0b] cursor-pointer"
+                />
+                <span className="font-mono-code tabular-nums text-[#fbbf24] w-7">
+                  {draftAimStickSens.toFixed(2)}x
+                </span>
+              </label>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              data-testid="hud-editor-reset-piece"
+              onClick={handleResetPiece}
+              className="px-1.5 py-1 bg-[#0d0f12] hover:bg-[#2f3640] active:translate-y-[2px] text-[#fbbf24] border border-[#f59e0b] text-[6.5px] sm:text-[7px] cursor-pointer whitespace-nowrap"
+            >
+              RESTABLECER PIEZA
+            </button>
+            <button
+              type="button"
+              data-testid="hud-editor-reset-all"
+              onClick={handleResetAll}
+              className="px-1.5 py-1 bg-[#0d0f12] hover:bg-[#2f3640] active:translate-y-[2px] text-[#d1d5db] border border-[#2f3640] text-[6.5px] sm:text-[7px] cursor-pointer whitespace-nowrap"
+            >
+              RESTABLECER TODO
+            </button>
+            <button
+              type="button"
+              onClick={onCancel}
+              className="px-1.5 py-1 bg-[#0d0f12] hover:bg-[#2f3640] active:translate-y-[2px] text-[#d1d5db] border border-[#2f3640] text-[6.5px] sm:text-[7px] cursor-pointer whitespace-nowrap"
+            >
+              CANCELAR
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                onSave(
+                  { ...draft, mode: 'custom' },
+                  {
+                    joystickSensitivity: draftJoystickSens,
+                    aimStickSensitivity: draftAimStickSens,
+                  }
+                )
+              }
+              data-testid="hud-editor-save"
+              className="px-2 py-1 bg-[#f59e0b] hover:bg-[#fbbf24] active:translate-y-[2px] text-[#0d0f12] font-black border-2 border-[#e5e7eb] text-[6.5px] sm:text-[7px] cursor-pointer whitespace-nowrap shadow-[2px_2px_0_#000]"
+            >
+              GUARDAR
+            </button>
+          </div>
         </div>
       </div>
 
       {/* Indicación discreta centrada */}
-      <div className="fixed bottom-1.5 left-1/2 -translate-x-1/2 pointer-events-none text-[7px] text-[#e5e7eb] bg-[#0d0f12]/90 px-2.5 py-1 border-2 border-[#2f3640] whitespace-nowrap">
-        ARRASTRA CUALQUIER CONTROL PARA REUBICARLO · TOCA UNO PARA AJUSTAR TAMAÑO U OPACIDAD
+      <div className="fixed bottom-1.5 left-1/2 -translate-x-1/2 pointer-events-none text-[6.5px] sm:text-[7px] text-[#e5e7eb] bg-[#0d0f12]/90 px-2.5 py-1 border-2 border-[#2f3640] whitespace-nowrap">
+        {isIsolationActive
+          ? `EDITANDO: ${CONTROL_LABELS[selectedId]} · ARRASTRA O USA FLECHAS ±1% (OTRAS PIEZAS BLOQUEADAS)`
+          : 'ARRASTRA CUALQUIER PIEZA PARA REUBICARLA · SELECCIONA UNA ARRIBA PARA AJUSTE FINO'}
       </div>
 
       {/* Control Izquierdo: Stick Movimiento (+ Roll cuando está en modo Agrupado) */}
@@ -356,10 +570,14 @@ export const MobileHudEditor: React.FC<MobileHudEditorProps> = ({
           left: `${draft.joystick.xPct}%`,
           top: `${draft.joystick.yPct}%`,
           transform: `translate(-50%, -50%) scale(${draft.joystick.scale})`,
-          opacity: draft.joystick.opacity,
+          opacity: isJoystickDimmed ? Math.max(0.22, draft.joystick.opacity * 0.42) : draft.joystick.opacity,
         }}
-        className={`fixed cursor-move touch-none p-1.5 border-2 border-dashed ${
-          selectedId === 'joystick' ? 'border-[#fbbf24]' : 'border-white/25'
+        className={`fixed touch-none p-1.5 border-2 border-dashed ${
+          selectedId === 'joystick'
+            ? 'border-[#fbbf24] z-40 cursor-move'
+            : isJoystickDimmed
+            ? 'border-white/15 z-20 pointer-events-none'
+            : 'border-white/25 z-30 cursor-move'
         }`}
       >
         {renderMoveStickVisual(draft.buttonArrangement === 'grouped')}
@@ -377,7 +595,7 @@ export const MobileHudEditor: React.FC<MobileHudEditorProps> = ({
             opacity: draft.buttonsGroup.opacity,
           }}
           className={`fixed cursor-move touch-none p-1.5 border-2 border-dashed ${
-            selectedId === 'buttonsGroup' ? 'border-[#fbbf24]' : 'border-white/25'
+            selectedId === 'buttonsGroup' ? 'border-[#fbbf24] z-40' : 'border-white/25 z-30'
           }`}
         >
           {/* Arco satelital derecho 1:1 con MobilePSPControls */}
@@ -412,6 +630,7 @@ export const MobileHudEditor: React.FC<MobileHudEditorProps> = ({
         individualSpecs.map((btn) => {
           const t = getTransform(btn.id);
           const isSelected = selectedId === btn.id;
+          const isDimmed = isIsolationActive && !isSelected;
           return (
             <div
               key={btn.id}
@@ -421,10 +640,14 @@ export const MobileHudEditor: React.FC<MobileHudEditorProps> = ({
                 left: `${t.xPct}%`,
                 top: `${t.yPct}%`,
                 transform: `translate(-50%, -50%) scale(${t.scale})`,
-                opacity: t.opacity,
+                opacity: isDimmed ? Math.max(0.22, t.opacity * 0.42) : t.opacity,
               }}
-              className={`fixed cursor-move touch-none rounded-full p-1 border-2 border-dashed ${
-                isSelected ? 'border-[#fbbf24]' : 'border-white/25'
+              className={`fixed touch-none rounded-full p-1 border-2 border-dashed ${
+                isSelected
+                  ? 'border-[#fbbf24] z-40 cursor-move'
+                  : isDimmed
+                  ? 'border-white/15 z-20 pointer-events-none'
+                  : 'border-white/25 z-30 cursor-move'
               }`}
             >
               {btn.isFireStick ? (

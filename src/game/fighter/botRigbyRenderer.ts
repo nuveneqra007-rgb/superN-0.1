@@ -8,6 +8,7 @@
 // =============================================================
 
 import botRigbyMetaRaw from '../../data/botRigbyMeta.json';
+import { resolveEffectiveAimState } from '../AimPersistence';
 import { clampAimAngle, computeBowChargeMetrics, solveTwoBoneArmIK } from '../WeaponKinematics';
 import { getWeaponGripConfig, WeaponGripConfig } from '../WeaponGripData';
 import { WeaponDatabase, WeaponType } from '../WeaponData';
@@ -252,6 +253,11 @@ export interface BotRigbyAnimStateLike {
   rollTicks?: number;
   isThrowing?: boolean;
   isAiming?: boolean;
+  hasLockedAim?: boolean;
+  lockedAimAngle?: number;
+  lockedAimFacingRight?: boolean;
+  isAlive?: boolean;
+  isGrappling?: boolean;
   isMeleeComboAttacking?: boolean;
   isOneHandAttacking?: boolean;
   isTwoHandAttacking?: boolean;
@@ -313,6 +319,34 @@ export function resolveBotRigbyAnim(
     bot.fsm !== PlayerFSMState.Dead &&
     isBotRigbyAimableWeapon(equippedWeaponType)
   ) {
+    return resolveBotRigbyAttackAnim(equippedWeaponType);
+  }
+
+  // 4.6. Mira fijada persistente pasiva (run-and-gun: piernas animan walk/run/jump mientras torso/IK apuntan fijos)
+  if (
+    Boolean(bot.hasLockedAim) &&
+    bot.isAlive !== false &&
+    !bot.isGrappling &&
+    bot.fsm !== PlayerFSMState.KnockedDown &&
+    bot.fsm !== PlayerFSMState.GetUp &&
+    bot.fsm !== PlayerFSMState.Hitstun &&
+    bot.fsm !== PlayerFSMState.Dead &&
+    isBotRigbyAimableWeapon(equippedWeaponType)
+  ) {
+    if (!bot.onGround) {
+      return 'jump';
+    }
+    const speedX = Math.abs(bot.velocityX);
+    if (
+      speedX >= PLAYER_CONFIG.RUN_THRESHOLD ||
+      bot.fsm === PlayerFSMState.Run ||
+      bot.fsm === PlayerFSMState.Sprint
+    ) {
+      return 'run';
+    }
+    if (bot.isMovingHorizontally || speedX > 8 || bot.fsm === PlayerFSMState.Walk) {
+      return 'walk';
+    }
     return resolveBotRigbyAttackAnim(equippedWeaponType);
   }
 
@@ -966,14 +1000,33 @@ function drawBotPaintedIKArm(
  */
 export function computeBotRigbyMuzzleWorld(params: {
   slug: BotSpriteSlug;
-  bot: Pick<PlayerState, 'x' | 'y' | 'facingRight' | 'aimFacingRight' | 'aimAngle' | 'isAiming' | 'fsm' | 'equippedWeapon' | 'rigbyActionAnim' | 'rigbyActionElapsed' | 'rigbyAnim' | 'rigbyAnimTime'>;
+  bot: Pick<PlayerState, 'x' | 'y' | 'facingRight' | 'aimFacingRight' | 'aimAngle' | 'isAiming' | 'fsm' | 'equippedWeapon' | 'rigbyActionAnim' | 'rigbyActionElapsed' | 'rigbyAnim' | 'rigbyAnimTime'> &
+    Partial<Pick<PlayerState, 'hasLockedAim' | 'lockedAimAngle' | 'lockedAimFacingRight' | 'isAlive' | 'isGrappling'>>;
   anim?: BotRigbyAnimName;
   weaponType?: WeaponType;
   worldTick?: number;
 }): { x: number; y: number; handWorldX: number; handWorldY: number } {
   const anim = params.anim ?? params.bot.rigbyActionAnim ?? params.bot.rigbyAnim ?? 'shoot2h';
+  const weaponType = params.weaponType ?? params.bot.equippedWeapon;
+  const isLockedVisual =
+    Boolean(params.bot.hasLockedAim) &&
+    params.bot.isAlive !== false &&
+    !params.bot.isGrappling &&
+    params.bot.fsm !== PlayerFSMState.Dead &&
+    params.bot.fsm !== PlayerFSMState.KnockedDown &&
+    params.bot.fsm !== PlayerFSMState.GetUp &&
+    params.bot.fsm !== PlayerFSMState.Hitstun &&
+    params.bot.fsm !== PlayerFSMState.Roll &&
+    isBotRigbyAimableWeapon(weaponType);
+  const effectiveIsAiming = Boolean(params.bot.isAiming) || isLockedVisual;
+  const effectiveAimAngle = Boolean(params.bot.isAiming)
+    ? (params.bot.aimAngle ?? params.bot.lockedAimAngle ?? 0)
+    : isLockedVisual
+      ? (params.bot.lockedAimAngle ?? params.bot.aimAngle ?? 0)
+      : (params.bot.aimAngle ?? 0);
+
   const isStaticAimHold =
-    Boolean(params.bot.isAiming) &&
+    effectiveIsAiming &&
     params.bot.rigbyActionAnim !== anim &&
     (anim === 'shoot1h' || anim === 'shoot2h' || anim === 'heavy_hold');
   const elapsed = isStaticAimHold
@@ -985,7 +1038,6 @@ export function computeBotRigbyMuzzleWorld(params: {
   const frameIdx = selectBotRigbyFrameIndex(anim, elapsed, { slug: params.slug });
   const frame = frames[frameIdx];
 
-  const weaponType = params.weaponType ?? params.bot.equippedWeapon;
   const transform = computeBotRigbyWeaponTransform({
     slug: params.slug,
     anim,
@@ -993,12 +1045,16 @@ export function computeBotRigbyMuzzleWorld(params: {
     frameIndex: frameIdx,
     weaponType,
     fsm: params.bot.fsm,
-    aimAngle: params.bot.aimAngle ?? 0,
-    isAiming: Boolean(params.bot.isAiming),
+    aimAngle: effectiveAimAngle,
+    isAiming: effectiveIsAiming,
     worldTick: params.worldTick ?? 0,
   });
 
-  const facingRight = params.bot.aimFacingRight ?? params.bot.facingRight;
+  const facingRight = Boolean(params.bot.isAiming)
+    ? (params.bot.aimFacingRight ?? params.bot.lockedAimFacingRight ?? params.bot.facingRight)
+    : isLockedVisual
+      ? (params.bot.lockedAimFacingRight ?? params.bot.aimFacingRight ?? params.bot.facingRight)
+      : (params.bot.aimFacingRight ?? params.bot.facingRight);
   const dir = facingRight ? 1 : -1;
 
   return {
@@ -1040,8 +1096,9 @@ export function renderBotRigby(params: RenderBotRigbyParams): boolean {
     ? 'roll'
     : resolveBotRigbyAnim(bot, bot.equippedWeapon);
   const frames = getBotRigbyAnimFramesForSlug(slug, anim);
+  const effAim = resolveEffectiveAimState(bot);
   const isStaticAimHold =
-    Boolean(bot.isAiming) &&
+    effAim.isAimVisualActive &&
     bot.rigbyActionAnim !== anim &&
     (anim === 'shoot1h' || anim === 'shoot2h' || anim === 'heavy_hold');
   const elapsedSec = isStaticAimHold
@@ -1087,8 +1144,8 @@ export function renderBotRigby(params: RenderBotRigbyParams): boolean {
           frameIndex: frameIdx,
           weaponType: displayWeapon,
           fsm: bot.fsm,
-          aimAngle: bot.aimAngle ?? 0,
-          isAiming: Boolean(bot.isAiming),
+          aimAngle: effAim.isAimVisualActive ? effAim.aimAngle : (bot.aimAngle ?? 0),
+          isAiming: effAim.isAimVisualActive,
           recoilProgress,
           worldTick,
           isHolstered,
@@ -1265,13 +1322,13 @@ export function renderBotRigby(params: RenderBotRigbyParams): boolean {
     }
 
     // 4. Puntero táctico unificado (bolita amarilla / cian en Láser / roja en Sniper-Bengala)
-    if (Boolean(bot.isAiming) && isBotRigbyAimableWeapon(displayWeapon)) {
+    if (effAim.isAimVisualActive && isBotRigbyAimableWeapon(displayWeapon)) {
       renderAimPointer(
         ctx,
         displayWeapon,
         wt.muzzleLocalX,
         wt.muzzleLocalY,
-        clampAimAngle(bot.aimAngle ?? 0)
+        effAim.aimAngle
       );
     }
   }

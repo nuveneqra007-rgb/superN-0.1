@@ -11,6 +11,13 @@ import { CombatSystem, HitResult } from '../game/CombatSystem';
 import { GameConstants } from '../game/GameConstants';
 import { PhysicsRect, PhysicsStep, separateOverlappingFighters } from '../game/PhysicsStep';
 import { PlayerFSM } from '../game/PlayerFSM';
+import {
+  clearFighterLockedAim,
+  isAimPersistableWeapon,
+  lockFighterAim,
+  resolveEffectiveAimState,
+  shouldReleaseLockedAim,
+} from '../game/AimPersistence';
 import { createPlayerState, PlayerFSMState, PlayerState, WeaponSlotType, PlayerInventory } from '../game/PlayerState';
 import { getWeapon, isBladeWeapon, isOneHandWeapon, isOneHandBladeWeapon, isOneHandBluntWeapon, isPistolWeapon, isRifleWeapon, isSwordWeapon, isThrowableWeapon, isTwoHandWeapon, isAutomaticFirearm, isBallisticAutoFirearm, getAutoFireIntervalTicks, SpawnableWeaponsList, WeaponCategory, WeaponDatabase, WeaponType, getWeaponStunData, slotForWeapon, WeaponSlot, getWeaponGrip, getWeaponHitFrame, getWeaponSoundProfile } from '../game/WeaponData';
 import { PlayerController, PlayerInput, PlayerState as ControllerState, PLAYER_CONFIG } from '../game/PlayerController';
@@ -1261,6 +1268,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     fighter.equippedWeapon = type;
     fighter.weaponPickupAnimTicks = type === WeaponType.Fists ? 0 : 6;
     if (prevWeapon !== type) {
+      clearFighterLockedAim(fighter);
       fighter.bowChargeTicks = 0;
       fighter.isChargingBow = false;
       fighter.bowChargeRatio = 0;
@@ -1329,9 +1337,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     const s = stateRef.current;
     if (!s) return;
     shooter.equipState = 'firing';
-    const facingRight = shooter.aimFacingRight ?? shooter.facingRight;
+    const shooterEffAim = resolveEffectiveAimState(shooter);
+    const facingRight = shooterEffAim.isAimVisualActive
+      ? shooterEffAim.aimFacingRight
+      : (shooter.aimFacingRight ?? shooter.facingRight);
     const dir: 1 | -1 = facingRight ? 1 : -1;
-    const aimAngle = clampAimAngle(shooter.aimAngle || 0);
+    const aimAngle = shooterEffAim.isAimVisualActive
+      ? shooterEffAim.aimAngle
+      : clampAimAngle(shooter.aimAngle || 0);
     const isCrouching =
       shooter.fsm === PlayerFSMState.Crouch || shooter.fsm === PlayerFSMState.CrouchSlide;
 
@@ -1465,8 +1478,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     shooter.visualRecoilMaxTicks = recoilTicks;
     shooter.visualRecoilTicks = recoilTicks;
 
-    // TommyGun: elevación progresiva vertical de mira por ráfaga
-    if (shooter.equippedWeapon === WeaponType.TommyGun) {
+    // TommyGun: elevación progresiva vertical de mira por ráfaga (sin arrastrar ni resetear lockedAimAngle)
+    if (shooter.equippedWeapon === WeaponType.TommyGun && !shooter.hasLockedAim) {
       shooter.aimAngle = clampAimAngle(aimAngle - 0.045);
     }
 
@@ -1569,7 +1582,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
     fighter.ammo = 0;
     fighter.isAiming = false;
-    fighter.aimAngle = 0;
+    clearFighterLockedAim(fighter);
     fighter.fireHoldTicks = 0;
     fighter.weaponGuardTicks = 0;
     fighter.equipState = 'holstered';
@@ -1711,6 +1724,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       fighter.inventory.activeSlot = 'throwable';
       const gType = grenades?.activeType || GrenadeType.Frag;
       fighter.equippedWeapon = gType === GrenadeType.Molotov ? WeaponType.Molotov : WeaponType.Grenade;
+      fighter.isAiming = false;
+      clearFighterLockedAim(fighter);
       fighter.characterState = 'arrojadiza';
       fighter.weaponState = 'arrojadiza';
       if (controller) controller.hasHeavyRifleEquipped = false;
@@ -2902,8 +2917,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     // Bot IA convencional (vsBot)
     fighter.equippedWeapon = w.weaponType;
     fighter.ammo = w.ammo ?? wData.magSize;
+    clearFighterLockedAim(fighter);
     fighter.aimFacingRight = fighter.facingRight;
-    fighter.aimAngle = 0;
     fighter.isAiming = false;
     sounds.playPickup();
     equipWeaponState(fighter, w.weaponType, undefined);
@@ -4013,8 +4028,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     const firstBotX = primaryEnemyBot?.state.x ?? (spawnP1.x + 100);
     const p1FacesRight = firstBotX >= spawnP1.x;
     s.p1.facingRight = p1FacesRight;
-    s.p1.aimFacingRight = undefined;
-    s.p1.aimAngle = 0;
+    clearFighterLockedAim(s.p1);
     s.p1.velocityX = 0;
     s.p1.velocityY = 0;
     s.p1Controller = new PlayerController(spawnP1.x, spawnP1.y, p1FacesRight, 1);
@@ -5973,6 +5987,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           }
         }
 
+        if (p1.hasLockedAim && shouldReleaseLockedAim(p1)) {
+          clearFighterLockedAim(p1);
+        }
+
         const mobileAim = mobileDirectAimRef.current;
         const isMobileDirectAiming = Boolean(mobileAim.active && p1CanAim && p1FireHeld);
 
@@ -5982,19 +6000,23 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             p1.dryFireLocked = false;
           }
 
-          // En el primer tick de disparo (tap rápido en PC o móvil sin arrastrar),
-          // fijar la dirección exactamente a p1.facingRight para no heredar un aimFacingRight previo.
+          // Primer tick de disparo: si ya existe una mira fija persistente válida, conservarla;
+          // en caso contrario inicializar hacia p1.facingRight.
           if (p1.fireHoldTicks === 1 && !isMobileDirectAiming) {
-            p1.aimFacingRight = p1.facingRight;
-            p1.aimAngle = 0;
+            if (p1.hasLockedAim && isAimPersistableWeapon(p1.equippedWeapon)) {
+              p1.aimFacingRight = p1.lockedAimFacingRight ?? p1.facingRight;
+              p1.aimAngle = p1.lockedAimAngle ?? 0;
+            } else {
+              p1.aimFacingRight = p1.facingRight;
+              p1.aimAngle = 0;
+            }
           }
 
           // MODO MÓVIL TWIN-THUMB: el pulgar derecho controla aimAngle y facingRight 360° en vivo
           // sin interferir con el stick de movimiento izquierdo!
           if (isMobileDirectAiming) {
             p1.isAiming = true;
-            p1.aimFacingRight = mobileAim.facingRight;
-            p1.aimAngle = mobileAim.aimAngle;
+            lockFighterAim(p1, mobileAim.aimAngle, mobileAim.facingRight);
             if (!p1.isPistolShooting && !p1.isRifleShooting) {
               p1.equipState = 'aiming';
             }
@@ -6048,6 +6070,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             } else if (isAnyPressed(keys, p1Controls.down)) {
               p1.aimAngle = Math.min(1.48, curAngle + aimStep);
             }
+            lockFighterAim(p1, p1.aimAngle || 0, p1.aimFacingRight ?? p1.facingRight);
             if (p1.fireHoldTicks === 1 || p1.fireHoldTicks % 4 === 0) {
               p1FlameStreamPulse = true;
             }
@@ -6069,6 +6092,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             } else if (isAnyPressed(keys, p1Controls.down)) {
               p1.aimAngle = Math.min(1.48, curAngle + aimStep);
             }
+            lockFighterAim(p1, p1.aimAngle || 0, p1.aimFacingRight ?? p1.facingRight);
             if (!p1.laserOverheated && p1.ammo > 0) {
               p1.laserHeatTicks = (p1.laserHeatTicks || 0) + 1;
               if (p1.laserHeatTicks >= 180) {
@@ -6108,6 +6132,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             } else if (isAnyPressed(keys, p1Controls.down)) {
               p1.aimAngle = Math.min(1.48, curAngle + aimStep);
             }
+            lockFighterAim(p1, p1.aimAngle || 0, p1.aimFacingRight ?? p1.facingRight);
             if (p1.ammo > 0) {
               p1.isChargingBow = true;
               p1.bowChargeTicks = Math.min(40, (p1.bowChargeTicks || 0) + 1);
@@ -6115,15 +6140,22 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             }
           } else if (p1IsBallisticAuto) {
             // Fuego automático continuo real: en PC permite graduar ángulo con W/S/Flechas;
-            // en móvil al mantener sin arrastrar dispara hacia p1.facingRight sin bloquear el stick izquierdo
+            // en móvil al mantener sin arrastrar conserva la mira fijada si existe.
             p1.isAiming = !isMobileRef.current;
             p1.autoFireActive = true;
             if (isMobileRef.current) {
-              p1.aimFacingRight = p1.facingRight;
-              p1.aimAngle = 0;
+              if (p1.hasLockedAim && isAimPersistableWeapon(p1.equippedWeapon)) {
+                p1.aimFacingRight = p1.lockedAimFacingRight ?? p1.facingRight;
+                p1.aimAngle = p1.lockedAimAngle ?? 0;
+              } else {
+                p1.aimFacingRight = p1.facingRight;
+                p1.aimAngle = 0;
+              }
             } else {
               if (p1.aimFacingRight === undefined) {
-                p1.aimFacingRight = p1.facingRight;
+                p1.aimFacingRight = p1.hasLockedAim
+                  ? (p1.lockedAimFacingRight ?? p1.facingRight)
+                  : p1.facingRight;
               }
               if (isAnyPressed(keys, p1Controls.left)) {
                 p1.aimFacingRight = false;
@@ -6137,6 +6169,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               } else if (isAnyPressed(keys, p1Controls.down)) {
                 p1.aimAngle = Math.min(1.48, curAngle + aimStep);
               }
+              lockFighterAim(p1, p1.aimAngle || 0, p1.aimFacingRight ?? p1.facingRight);
             }
             if (p1.ammo > 0) {
               p1.equipState = 'firing';
@@ -6152,8 +6185,13 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             if (!p1.isAiming) {
               p1.isAiming = true;
               p1.equipState = 'aiming';
-              p1.aimFacingRight = p1.facingRight;
-              p1.aimAngle = 0;
+              if (p1.hasLockedAim && isAimPersistableWeapon(p1.equippedWeapon)) {
+                p1.aimFacingRight = p1.lockedAimFacingRight ?? p1.facingRight;
+                p1.aimAngle = p1.lockedAimAngle ?? 0;
+              } else {
+                p1.aimFacingRight = p1.facingRight;
+                p1.aimAngle = 0;
+              }
             } else if (!p1.isPistolShooting && !p1.isRifleShooting) {
               p1.equipState = 'aiming';
             }
@@ -6172,6 +6210,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             } else if (isAnyPressed(keys, p1Controls.down)) {
               p1.aimAngle = Math.min(1.48, curAngle + aimStep);
             }
+            lockFighterAim(p1, p1.aimAngle || 0, p1.aimFacingRight ?? p1.facingRight);
           }
         } else {
           p1.autoFireActive = false;
@@ -6194,13 +6233,21 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           }
           p1.fireHoldTicks = 0;
           p1.isAiming = false;
+          if (p1.hasLockedAim && shouldReleaseLockedAim(p1)) {
+            clearFighterLockedAim(p1);
+          }
           if (!p1ReleaseFire && !p1.isPistolShooting && !p1.isRifleShooting) {
-            p1.aimAngle = 0;
-            p1.aimFacingRight = undefined;
-            if ((p1.weaponGuardTicks || 0) > 0) {
-              p1.weaponGuardTicks = (p1.weaponGuardTicks || 0) - 1;
-            } else if (!isNinjaComboLocked) {
-              p1.equipState = 'holstered';
+            if (p1.hasLockedAim && isAimPersistableWeapon(p1.equippedWeapon) && !shouldReleaseLockedAim(p1)) {
+              p1.aimAngle = p1.lockedAimAngle ?? 0;
+              p1.aimFacingRight = p1.lockedAimFacingRight ?? p1.facingRight;
+              p1.equipState = 'aiming';
+            } else {
+              clearFighterLockedAim(p1);
+              if ((p1.weaponGuardTicks || 0) > 0) {
+                p1.weaponGuardTicks = (p1.weaponGuardTicks || 0) - 1;
+              } else if (!isNinjaComboLocked) {
+                p1.equipState = 'holstered';
+              }
             }
           }
         }
@@ -7109,8 +7156,13 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         }
 
         if (!p1.isAiming && !p1.isPistolShooting && !p1.isRifleShooting && !p1.autoFireActive) {
-          p1.aimAngle = 0;
-          p1.aimFacingRight = undefined;
+          if (p1.hasLockedAim && isAimPersistableWeapon(p1.equippedWeapon) && !shouldReleaseLockedAim(p1)) {
+            p1.aimAngle = p1.lockedAimAngle ?? 0;
+            p1.aimFacingRight = p1.lockedAimFacingRight ?? p1.facingRight;
+            p1.equipState = 'aiming';
+          } else {
+            clearFighterLockedAim(p1);
+          }
         }
 
         // ═════════════════════════════════════════════════════════
@@ -7914,7 +7966,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 p1.pistolHasFired = false;
                 p1.pistolHasRecoilApplied = false;
                 s.p1Controller.isShootingPistol = false;
-                p1.equipState = p1.isAiming ? 'aiming' : 'holstered';
+                p1.equipState =
+                  p1.isAiming || (p1.hasLockedAim && !shouldReleaseLockedAim(p1))
+                    ? 'aiming'
+                    : 'holstered';
                 if (p1.fsm === PlayerFSMState.RangedFire) {
                   p1.fsm = PlayerFSMState.Idle;
                 }
@@ -7994,7 +8049,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               p1.rifleHasFired = false;
               p1.rifleHasRecoilApplied = false;
               s.p1Controller.isShootingRifle = false;
-              p1.equipState = p1.isAiming ? 'aiming' : 'holstered';
+              p1.equipState =
+                p1.isAiming || (p1.hasLockedAim && !shouldReleaseLockedAim(p1))
+                  ? 'aiming'
+                  : 'holstered';
               if (p1.fsm === PlayerFSMState.RangedFire) {
                 p1.fsm = PlayerFSMState.Idle;
               }
@@ -8767,14 +8825,23 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             }
           }
 
+          if (bot.hasLockedAim && shouldReleaseLockedAim(bot)) {
+            clearFighterLockedAim(bot);
+          }
+
           if (p2CanAim && p2FireHeld) {
             bot.fireHoldTicks = (bot.fireHoldTicks || 0) + 1;
             if (bot.ammo > 0) {
               bot.dryFireLocked = false;
             }
             if (bot.fireHoldTicks === 1) {
-              bot.aimFacingRight = bot.facingRight;
-              bot.aimAngle = 0;
+              if (bot.hasLockedAim && isAimPersistableWeapon(bot.equippedWeapon)) {
+                bot.aimFacingRight = bot.lockedAimFacingRight ?? bot.facingRight;
+                bot.aimAngle = bot.lockedAimAngle ?? 0;
+              } else {
+                bot.aimFacingRight = bot.facingRight;
+                bot.aimAngle = 0;
+              }
             }
             if (p2IsFlamethrower && bot.ammo > 0) {
               bot.isAiming = true;
@@ -8794,6 +8861,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               } else if (isAnyPressed(keys, p2Bindings.down)) {
                 bot.aimAngle = Math.min(1.48, curAngleP2 + aimStepP2);
               }
+              lockFighterAim(bot, bot.aimAngle || 0, bot.aimFacingRight ?? bot.facingRight);
               if (bot.fireHoldTicks === 1 || bot.fireHoldTicks % 4 === 0) {
                 p2FlameStreamPulse = true;
               }
@@ -8815,6 +8883,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               } else if (isAnyPressed(keys, p2Bindings.down)) {
                 bot.aimAngle = Math.min(1.48, curAngleP2 + aimStepP2);
               }
+              lockFighterAim(bot, bot.aimAngle || 0, bot.aimFacingRight ?? bot.facingRight);
               if (!bot.laserOverheated && bot.ammo > 0) {
                 bot.laserHeatTicks = (bot.laserHeatTicks || 0) + 1;
                 if (bot.laserHeatTicks >= 180) {
@@ -8854,6 +8923,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               } else if (isAnyPressed(keys, p2Bindings.down)) {
                 bot.aimAngle = Math.min(1.48, curAngleP2 + aimStepP2);
               }
+              lockFighterAim(bot, bot.aimAngle || 0, bot.aimFacingRight ?? bot.facingRight);
               if (bot.ammo > 0) {
                 bot.isChargingBow = true;
                 bot.bowChargeTicks = Math.min(40, (bot.bowChargeTicks || 0) + 1);
@@ -8864,7 +8934,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               bot.isAiming = true;
               bot.autoFireActive = true;
               if (bot.aimFacingRight === undefined) {
-                bot.aimFacingRight = bot.facingRight;
+                bot.aimFacingRight = bot.hasLockedAim
+                  ? (bot.lockedAimFacingRight ?? bot.facingRight)
+                  : bot.facingRight;
               }
               if (isAnyPressed(keys, p2Bindings.left)) {
                 bot.aimFacingRight = false;
@@ -8878,6 +8950,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               } else if (isAnyPressed(keys, p2Bindings.down)) {
                 bot.aimAngle = Math.min(1.48, curAngleP2 + aimStepP2);
               }
+              lockFighterAim(bot, bot.aimAngle || 0, bot.aimFacingRight ?? bot.facingRight);
               if (bot.ammo > 0) {
                 bot.equipState = 'firing';
                 if ((bot.autoFireCooldownTicks || 0) <= 0) {
@@ -8892,8 +8965,13 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               if (!bot.isAiming) {
                 bot.isAiming = true;
                 bot.equipState = 'aiming';
-                bot.aimFacingRight = bot.facingRight;
-                bot.aimAngle = 0;
+                if (bot.hasLockedAim && isAimPersistableWeapon(bot.equippedWeapon)) {
+                  bot.aimFacingRight = bot.lockedAimFacingRight ?? bot.facingRight;
+                  bot.aimAngle = bot.lockedAimAngle ?? 0;
+                } else {
+                  bot.aimFacingRight = bot.facingRight;
+                  bot.aimAngle = 0;
+                }
               } else if (!bot.isPistolShooting && !bot.isRifleShooting) {
                 bot.equipState = 'aiming';
               }
@@ -8911,6 +8989,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               } else if (isAnyPressed(keys, p2Bindings.down)) {
                 bot.aimAngle = Math.min(1.48, curAngleP2 + aimStepP2);
               }
+              lockFighterAim(bot, bot.aimAngle || 0, bot.aimFacingRight ?? bot.facingRight);
             }
           } else {
             bot.autoFireActive = false;
@@ -8933,13 +9012,21 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             }
             bot.fireHoldTicks = 0;
             bot.isAiming = false;
+            if (bot.hasLockedAim && shouldReleaseLockedAim(bot)) {
+              clearFighterLockedAim(bot);
+            }
             if (!p2ReleaseFire && !bot.isPistolShooting && !bot.isRifleShooting) {
-              bot.aimAngle = 0;
-              bot.aimFacingRight = undefined;
-              if ((bot.weaponGuardTicks || 0) > 0) {
-                bot.weaponGuardTicks = (bot.weaponGuardTicks || 0) - 1;
-              } else if (!isP2ComboLocked) {
-                bot.equipState = 'holstered';
+              if (bot.hasLockedAim && isAimPersistableWeapon(bot.equippedWeapon) && !shouldReleaseLockedAim(bot)) {
+                bot.aimAngle = bot.lockedAimAngle ?? 0;
+                bot.aimFacingRight = bot.lockedAimFacingRight ?? bot.facingRight;
+                bot.equipState = 'aiming';
+              } else {
+                clearFighterLockedAim(bot);
+                if ((bot.weaponGuardTicks || 0) > 0) {
+                  bot.weaponGuardTicks = (bot.weaponGuardTicks || 0) - 1;
+                } else if (!isP2ComboLocked) {
+                  bot.equipState = 'holstered';
+                }
               }
             }
           }
@@ -10440,7 +10527,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   bot.pistolHasFired = false;
                   bot.pistolHasRecoilApplied = false;
                   s.p2Controller.isShootingPistol = false;
-                  bot.equipState = bot.isAiming ? 'aiming' : 'holstered';
+                  bot.equipState =
+                    bot.isAiming || (bot.hasLockedAim && !shouldReleaseLockedAim(bot))
+                      ? 'aiming'
+                      : 'holstered';
                   if (bot.fsm === PlayerFSMState.RangedFire) {
                     bot.fsm = PlayerFSMState.Idle;
                   }
@@ -10517,7 +10607,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                     bot.ammo--;
                     const wpn = getWeapon(bot.equippedWeapon);
                     bot.attackCooldown = Math.max(wpn.cooldownTicks, 8);
-                    const dir = bot.facingRight ? 1 : -1;
+                    const dir = (bot.aimFacingRight ?? bot.facingRight) ? 1 : -1;
                     const muzzleX = bot.x + dir * 32;
                     const muzzleY = bot.y - 7;
                     emitWeaponFire(bot, muzzleX, muzzleY, s.p2Controller, wpn.color);
@@ -10529,6 +10619,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   bot.rifleHasFired = false;
                   bot.rifleHasRecoilApplied = false;
                   s.p2Controller.isShootingRifle = false;
+                  bot.equipState =
+                    bot.isAiming || (bot.hasLockedAim && !shouldReleaseLockedAim(bot))
+                      ? 'aiming'
+                      : 'holstered';
                   if (bot.fsm === PlayerFSMState.RangedFire) {
                     bot.fsm = PlayerFSMState.Idle;
                   }
@@ -14178,8 +14272,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
       // Cámara dinámica: en móvil aplica zoom cercano cómodo + margen extra en esquinas
       const gSet = gameSettingsRef.current;
-      const aimDirX = s.p1.aimFacingRight ? Math.cos(s.p1.aimAngle || 0) : -Math.cos(s.p1.aimAngle || 0);
-      const aimDirY = Math.sin(s.p1.aimAngle || 0);
+      const p1CamAim = resolveEffectiveAimState(s.p1);
+      const camAimAngle = p1CamAim.isAimVisualActive ? p1CamAim.aimAngle : (s.p1.aimAngle || 0);
+      const camAimFacing = p1CamAim.isAimVisualActive ? p1CamAim.aimFacingRight : (s.p1.aimFacingRight ?? s.p1.facingRight);
+      const aimDirX = camAimFacing ? Math.cos(camAimAngle) : -Math.cos(camAimAngle);
+      const aimDirY = Math.sin(camAimAngle);
       const baseZoom = mobileActive ? gSet.mobileCameraZoom : 1.0;
       const useCornerMargin = mobileActive && gSet.mobileCornerMargin;
       const edgeOverscrollX = useCornerMargin ? Math.round((viewW / baseZoom) * 0.19) : 0;
@@ -14705,12 +14802,13 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           ctx.fill();
         }
 
+        const effectiveAim = resolveEffectiveAimState(p);
         const visualFacingRight =
-          p.isAiming || p.isPistolShooting || p.isRifleShooting ||
+          effectiveAim.isAimVisualActive || p.isPistolShooting || p.isRifleShooting ||
           p.rigbyActionAnim === 'shoot1h' ||
           p.rigbyActionAnim === 'shoot2h' ||
           p.rigbyActionAnim === 'heavy_hold'
-            ? (p.aimFacingRight ?? p.facingRight)
+            ? (effectiveAim.isAimVisualActive ? effectiveAim.aimFacingRight : (p.aimFacingRight ?? p.facingRight))
             : p.facingRight;
         ctx.scale(visualFacingRight ? 1 : -1, 1);
 
@@ -14728,7 +14826,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           const isHumanHolstered =
             isHumanControlledBot &&
             (p.equipState === 'holstered' || p.equipState === 'holstering') &&
-            !p.isAiming &&
+            !effectiveAim.isAimVisualActive &&
             !p.isPistolShooting &&
             !p.isRifleShooting &&
             !p.isOneHandAttacking &&
@@ -14754,7 +14852,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             : Math.min(1, Math.max(0, 1 - p.rollTicks / (GameConstants.RollDurationTicks || 18)));
           const isHeroHolstered =
             (p.equipState === 'holstered' || p.equipState === 'holstering') &&
-            !p.isAiming &&
+            !effectiveAim.isAimVisualActive &&
             !p.isPistolShooting &&
             !p.isRifleShooting &&
             !p.isOneHandAttacking &&
@@ -15945,8 +16043,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               getUpTicks: p.getUpTicks,
               pickupAnimTicks: p.weaponPickupAnimTicks,
               isUsingWeapon: Boolean(p.isThrowing),
-              isAiming: Boolean(p.isAiming),
-              aimAngle: p.aimAngle || 0,
+              isAiming: effectiveAim.isAimVisualActive,
+              hasLockedAim: effectiveAim.hasLockedAim,
+              aimAngle: effectiveAim.isAimVisualActive ? effectiveAim.aimAngle : (p.aimAngle || 0),
               weaponGuardTicks: p.weaponGuardTicks,
               equipState: p.equipState,
               characterId: charId,
@@ -16402,7 +16501,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   return (
     <div
       className={`relative w-full h-full flex flex-col items-center select-none overflow-hidden bg-[#0d0f12] ${
-        isMobile ? 'p-0 justify-between' : 'p-2 justify-center'
+        isMobile ? 'p-0 justify-between' : 'p-1.5 sm:p-2 justify-start'
       }`}
     >
       {isMobile ? (
@@ -16479,7 +16578,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       ) : (
         <>
           {/* HUD Superior Escritorio: Mundo, Marcador central y botón Pausa */}
-          <div className="w-full max-w-[1240px] bg-[#161a20] border-2 border-[#2f3640] border-b-0 px-3.5 py-2 flex items-center justify-between text-[9px] font-pixel">
+          <div className="w-full max-w-[1240px] shrink-0 bg-[#161a20] border-2 border-[#2f3640] border-b-0 px-3.5 py-1.5 sm:py-2 flex items-center justify-between text-[9px] font-pixel">
             <div className="flex items-center gap-2.5 text-[#d1d5db]">
               <span className="text-[#fbbf24] font-black uppercase tracking-wider">
                 {isCampaignMode && campaignWorld
@@ -16611,7 +16710,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         className={
           isMobile
             ? 'flex-1 min-h-0 w-full flex items-stretch bg-[#0d0f12] overflow-hidden'
-            : 'contents'
+            : 'flex-1 min-h-0 w-full max-w-[1240px] flex items-center justify-center overflow-hidden'
         }
       >
         <div
@@ -16620,7 +16719,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           className={
             isMobile
               ? 'flex-1 min-w-0 h-full flex items-center justify-center bg-[#0d0f12] overflow-hidden'
-              : 'contents'
+              : 'w-full h-full flex items-center justify-center overflow-hidden [container-type:size]'
           }
         >
           <div
@@ -16629,7 +16728,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             className={
               isMobile
                 ? 'relative w-full h-full bg-black shrink-0 overflow-hidden'
-                : 'relative border-2 border-[#e5e7eb] bg-black shadow-[4px_4px_0_#000]'
+                : 'relative w-[min(100cqw,calc(100cqh*16/9))] h-[min(100cqh,calc(100cqw*9/16))] border-2 border-[#e5e7eb] bg-black shadow-[4px_4px_0_#000] overflow-hidden'
             }
           >
             <canvas
@@ -16650,11 +16749,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 }
               }}
               tabIndex={0}
-              className={
-                isMobile
-                  ? 'w-full h-full block focus:outline-none'
-                  : 'w-full max-w-[1240px] max-h-[75vh] aspect-[16/9] object-contain block focus:outline-none'
-              }
+              className="w-full h-full block focus:outline-none"
               style={{ imageRendering: 'pixelated' }}
             />
 
@@ -16874,6 +16969,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             onDirectAim={handleMobileDirectAim}
             onCycleWeapon={handleMobileCycleWeapon}
             joystickSensitivity={gameSettings.joystickSensitivity}
+            aimStickSensitivity={gameSettings.aimStickSensitivity}
             customHud={gameSettings.mobileHud.mode === 'custom' ? gameSettings.mobileHud : undefined}
           />
         )}
@@ -17074,19 +17170,29 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         {isMobile && isPaused && showHudEditor && (
           <MobileHudEditor
             initialLayout={gameSettings.mobileHud}
-            onSave={(nextLayout) => {
+            initialJoystickSensitivity={gameSettings.joystickSensitivity}
+            initialAimStickSensitivity={gameSettings.aimStickSensitivity}
+            onSave={(nextLayout, nextSens) => {
               setGameSettings((prev) => ({
                 ...prev,
                 mobileHud: nextLayout,
+                ...(nextSens
+                  ? {
+                      joystickSensitivity: nextSens.joystickSensitivity,
+                      aimStickSensitivity: nextSens.aimStickSensitivity,
+                    }
+                  : {}),
               }));
               setShowHudEditor(false);
               setShowSettingsModal(true);
             }}
             onResetSafe={() => {
-              const defHud = createDefaultGameSettings().mobileHud;
+              const defSettings = createDefaultGameSettings();
               setGameSettings((prev) => ({
                 ...prev,
-                mobileHud: defHud,
+                mobileHud: defSettings.mobileHud,
+                joystickSensitivity: defSettings.joystickSensitivity,
+                aimStickSensitivity: defSettings.aimStickSensitivity,
               }));
             }}
             onCancel={() => {

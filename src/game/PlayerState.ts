@@ -94,6 +94,9 @@ export interface PlayerState {
   isAiming?: boolean;
   aimAngle?: number;
   aimFacingRight?: boolean;
+  hasLockedAim?: boolean;
+  lockedAimAngle?: number;
+  lockedAimFacingRight?: boolean;
   fireHoldTicks?: number;
   autoFireCooldownTicks?: number;
   autoFireActive?: boolean;
@@ -298,6 +301,9 @@ export function createPlayerState(
     comboWindowTicks: 0,
     equipState: 'holstered',
     aimFacingRight: id === 1,
+    hasLockedAim: false,
+    lockedAimAngle: undefined,
+    lockedAimFacingRight: undefined,
     bleedTicks: 0,
     bleedDamagePerTick: 0,
     paralysisTicks: 0,

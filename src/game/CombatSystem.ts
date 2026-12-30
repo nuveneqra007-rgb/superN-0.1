@@ -3,6 +3,7 @@
 // Lógica pura — Basado en PlayerState.as y Weapons.as
 // =============================================================
 
+import { clearFighterLockedAim } from './AimPersistence';
 import { GameConstants } from './GameConstants';
 import { PlayerFSM } from './PlayerFSM';
 import { PlayerFSMState, PlayerState } from './PlayerState';
@@ -555,6 +556,7 @@ export const CombatSystem = {
     if (p.health <= 0) {
       p.health = 0;
       p.isAlive = false;
+      clearFighterLockedAim(p);
       PlayerFSM.tryTransition(p, PlayerFSMState.Dead);
     }
     return dmg;
@@ -569,6 +571,7 @@ export const CombatSystem = {
       if (p.health <= 0) {
         p.health = 0;
         p.isAlive = false;
+        clearFighterLockedAim(p);
         PlayerFSM.tryTransition(p, PlayerFSMState.Dead);
       }
     }
@@ -653,6 +656,8 @@ export const CombatSystem = {
     target.burstRemaining = 0;
     target.burstTickTimer = 0;
     target.isSliding = false;
+    target.isAiming = false;
+    clearFighterLockedAim(target);
     target.rigbyActionAnim = null;
     target.rigbyActionElapsed = 0;
     target.rigbyPendingAction = null;
@@ -746,6 +751,8 @@ export const CombatSystem = {
       p.characterState = 'desarmado';
       p.weaponState = 'desarmado';
     }
+    p.isAiming = false;
+    clearFighterLockedAim(p);
   },
 
   applyModifiers(base: number, dealt: number, taken: number): number {

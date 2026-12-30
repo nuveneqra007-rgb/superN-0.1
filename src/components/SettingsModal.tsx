@@ -84,24 +84,45 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </label>
 
             {isMobile && (
-              <label className="block space-y-1 pt-1.5 border-t border-[#2f3640]">
-                <div className="flex items-center justify-between text-[8px] sm:text-[9px] text-[#e5e7eb]">
-                  <span>SENSIBILIDAD JOYSTICK</span>
-                  <span className="font-mono-code tabular-nums text-[#fbbf24] font-bold">
-                    {settings.joystickSensitivity.toFixed(2)}x
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min={0.6}
-                  max={1.8}
-                  step={0.05}
-                  value={settings.joystickSensitivity}
-                  aria-label="Sensibilidad joystick"
-                  onChange={(e) => updateField('joystickSensitivity', parseFloat(e.target.value))}
-                  className="w-full accent-[#f59e0b] cursor-pointer"
-                />
-              </label>
+              <>
+                <label className="block space-y-1 pt-1.5 border-t border-[#2f3640]">
+                  <div className="flex items-center justify-between text-[8px] sm:text-[9px] text-[#e5e7eb]">
+                    <span>SENSIBILIDAD STICK MOV</span>
+                    <span className="font-mono-code tabular-nums text-[#fbbf24] font-bold">
+                      {settings.joystickSensitivity.toFixed(2)}x
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.6}
+                    max={1.8}
+                    step={0.05}
+                    value={settings.joystickSensitivity}
+                    aria-label="Sensibilidad joystick"
+                    onChange={(e) => updateField('joystickSensitivity', parseFloat(e.target.value))}
+                    className="w-full accent-[#f59e0b] cursor-pointer"
+                  />
+                </label>
+
+                <label className="block space-y-1 pt-1.5 border-t border-[#2f3640]">
+                  <div className="flex items-center justify-between text-[8px] sm:text-[9px] text-[#e5e7eb]">
+                    <span>SENSIBILIDAD STICK MIRA</span>
+                    <span className="font-mono-code tabular-nums text-[#fbbf24] font-bold">
+                      {settings.aimStickSensitivity.toFixed(2)}x
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.6}
+                    max={1.8}
+                    step={0.05}
+                    value={settings.aimStickSensitivity}
+                    aria-label="Sensibilidad stick mira"
+                    onChange={(e) => updateField('aimStickSensitivity', parseFloat(e.target.value))}
+                    className="w-full accent-[#f59e0b] cursor-pointer"
+                  />
+                </label>
+              </>
             )}
           </div>
         </div>

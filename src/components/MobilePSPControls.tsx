@@ -40,6 +40,7 @@ interface MobilePSPControlsProps {
   onCycleWeapon?: () => void;
   dockSide?: 'left' | 'right' | 'both';
   joystickSensitivity?: number;
+  aimStickSensitivity?: number;
   customHud?: MobileHudSettings;
 }
 
@@ -59,6 +60,7 @@ export const MobilePSPControls: React.FC<MobilePSPControlsProps> = ({
   onCycleWeapon,
   dockSide = 'both',
   joystickSensitivity = 1.0,
+  aimStickSensitivity = 1.0,
   customHud,
 }) => {
   // ── Left thumb: pure movement stick ──
@@ -72,6 +74,7 @@ export const MobilePSPControls: React.FC<MobilePSPControlsProps> = ({
   const aimBaseRef = useRef<HTMLDivElement>(null);
   const aimPointerIdRef = useRef<number | null>(null);
   const lastFacingRef = useRef<boolean>(true);
+  const lastAimAngleRef = useRef<number>(0);
   const [aimKnob, setAimKnob] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [isAimHolding, setIsAimHolding] = useState(false);
   const [isAimDragging, setIsAimDragging] = useState(false);
@@ -96,7 +99,7 @@ export const MobilePSPControls: React.FC<MobilePSPControlsProps> = ({
       );
       onDirectAimRef.current?.({
         active: false,
-        aimAngle: 0,
+        aimAngle: lastAimAngleRef.current,
         facingRight: lastFacingRef.current,
         autoFire: false,
       });
@@ -181,7 +184,8 @@ export const MobilePSPControls: React.FC<MobilePSPControlsProps> = ({
         clientX - centerX,
         clientY - centerY,
         maxRadius,
-        lastFacingRef.current
+        lastFacingRef.current,
+        aimStickSensitivity
       );
 
       const cssScale = rect.width / 76;
@@ -194,6 +198,7 @@ export const MobilePSPControls: React.FC<MobilePSPControlsProps> = ({
 
       if (res.isDraggingAim) {
         lastFacingRef.current = res.facingRight;
+        lastAimAngleRef.current = res.aimAngle;
         onDirectAim?.({
           active: true,
           aimAngle: res.aimAngle,
@@ -202,7 +207,7 @@ export const MobilePSPControls: React.FC<MobilePSPControlsProps> = ({
         });
       }
     },
-    [onDirectAim]
+    [onDirectAim, aimStickSensitivity]
   );
 
   const releaseAimStick = useCallback(() => {
@@ -214,7 +219,7 @@ export const MobilePSPControls: React.FC<MobilePSPControlsProps> = ({
     onVirtualKey('KeyM', false);
     onDirectAim?.({
       active: false,
-      aimAngle: 0,
+      aimAngle: lastAimAngleRef.current,
       facingRight: lastFacingRef.current,
       autoFire: false,
     });

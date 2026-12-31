@@ -130,7 +130,31 @@ test('Los 8 mapas tienen geometría válida y coberturas tácticas sin bloquear 
   }
 });
 
-test('Los 8 mapas enlazan a sus fondos Pixel-Art HD (.webp) existentes en disco', () => {
+function readWebpDimensions(buf: Buffer): { width: number; height: number } | null {
+  if (buf.length < 30) return null;
+  if (buf.toString('ascii', 0, 4) !== 'RIFF' || buf.toString('ascii', 8, 12) !== 'WEBP') return null;
+  const chunk = buf.toString('ascii', 12, 16);
+  if (chunk === 'VP8X' && buf.length >= 30) {
+    const width = 1 + (buf[24] | (buf[25] << 8) | (buf[26] << 16));
+    const height = 1 + (buf[27] | (buf[28] << 8) | (buf[29] << 16));
+    return { width, height };
+  }
+  if (chunk === 'VP8 ' && buf.length >= 30) {
+    const width = (buf[26] | (buf[27] << 8)) & 0x3fff;
+    const height = (buf[28] | (buf[29] << 8)) & 0x3fff;
+    return { width, height };
+  }
+  if (chunk === 'VP8L' && buf.length >= 25) {
+    const bits = buf.readUInt32LE(21);
+    const width = (bits & 0x3fff) + 1;
+    const height = ((bits >> 14) & 0x3fff) + 1;
+    return { width, height };
+  }
+  return null;
+}
+
+test('Los 8 mapas enlazan a sus fondos Pixel-Art HD (.webp) existentes en disco con 960x540 y presupuesto ligero', () => {
+  let totalBytes = 0;
   for (const world of WORLDS) {
     const expectedUrl = `/assets/backgrounds/${world.id}.webp`;
     assert.equal(world.preview, expectedUrl, `${world.id}.preview debe apuntar a ${expectedUrl}`);
@@ -140,9 +164,17 @@ test('Los 8 mapas enlazan a sus fondos Pixel-Art HD (.webp) existentes en disco'
 
     const diskPath = path.resolve(process.cwd(), 'public', 'assets', 'backgrounds', `${world.id}.webp`);
     assert.ok(fs.existsSync(diskPath), `Debe existir el archivo en disco: ${diskPath}`);
-    assert.ok(fs.statSync(diskPath).size > 1000, `${world.id}.webp debe ser una imagen válida no vacía`);
+    const buf = fs.readFileSync(diskPath);
+    totalBytes += buf.length;
+    assert.ok(buf.length > 1000, `${world.id}.webp debe ser una imagen válida no vacía`);
+    assert.ok(buf.length <= 95 * 1024, `${world.id}.webp (${Math.round(buf.length / 1024)} KB) excede presupuesto de 95 KB`);
+    const dims = readWebpDimensions(buf);
+    assert.ok(dims, `${world.id}.webp debe tener cabecera WebP válida`);
+    assert.equal(dims.width, 960, `${world.id}.webp ancho debe ser 960 px`);
+    assert.equal(dims.height, 540, `${world.id}.webp alto debe ser 540 px`);
     assert.ok(getMapHdScrimColor(world.id).startsWith('rgba('), `${world.id} debe definir scrim atmosférico`);
   }
+  assert.ok(totalBytes <= 700 * 1024, `Peso total de los 8 fondos (${Math.round(totalBytes / 1024)} KB) excede 700 KB`);
 });
 
 test('renderMapStaticToCache renderiza los 8 mapas en modo HD (.webp) y fallback procedural sin shadowBlur ni filter', () => {

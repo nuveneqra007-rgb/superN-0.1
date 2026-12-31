@@ -234,6 +234,7 @@ import {
   renderPixelCrate,
   renderPixelBarrel,
 } from '../game/world/mapRenderer';
+import { renderFighterEmissives } from '../game/render/FighterEmissives';
 
 export interface TutorialStepInfo {
   title: string;
@@ -16669,6 +16670,15 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         if (hotParticleCount >= 6) {
           explosionHeat = Math.max(explosionHeat, Math.min(1, hotParticleCount / 22));
         }
+
+        // 6) Visores, ópticas nocturnas y reactores emisivos (Boss_Tank, Assassin, Sniper, MetroCop, Mutant)
+        renderFighterEmissives(
+          emissiveCtx,
+          [s.p1, ...s.bots.map((b) => b.state)],
+          s.worldTick / 60,
+          dynLights,
+          8
+        );
 
         if (emissiveCtx) {
           emissiveCtx.restore();

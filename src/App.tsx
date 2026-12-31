@@ -28,6 +28,20 @@ const getAutostartWorldId = (): string => {
   return raw && /^[a-z0-9_-]{1,32}$/i.test(raw) ? raw : 'classic';
 };
 
+const getAutostartBotFaction = (): BotFaction => {
+  if (typeof window === 'undefined') return BotFaction.Soldier;
+  const raw = (new URLSearchParams(window.location.search).get('bot') || '').toLowerCase();
+  const map: Record<string, BotFaction> = {
+    tank: BotFaction.Boss_Tank,
+    assassin: BotFaction.Assassin,
+    sniper: BotFaction.Sniper,
+    metrocop: BotFaction.MetroCop,
+    mutant: BotFaction.Mutant,
+    soldier: BotFaction.Soldier,
+  };
+  return map[raw] ?? BotFaction.Soldier;
+};
+
 export const App: React.FC = () => {
   const autostart = isAutostartRequested();
   const [screen, setScreen] = useState<Screen>(autostart ? 'arena' : 'landing');
@@ -40,7 +54,7 @@ export const App: React.FC = () => {
   const [botFaction, setBotFaction] = useState<BotFaction>(BotFaction.Thug);
   const [botSlots, setBotSlots] = useState<BotSlotConfig[]>(
     autostart
-      ? [{ faction: BotFaction.Soldier, difficulty: 'normal', team: 'independent' }]
+      ? [{ faction: getAutostartBotFaction(), difficulty: 'normal', team: 'independent' }]
       : [{ faction: 'RANDOM', difficulty: 'normal', team: 'independent' }]
   );
   const [rounds, setRounds] = useState<number>(5);

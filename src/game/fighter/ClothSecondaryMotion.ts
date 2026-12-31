@@ -155,14 +155,15 @@ export const CLOTH_PROFILES: Readonly<Record<string, ClothProfile>> = Object.fre
     layer: 'back',
     strands: Object.freeze([
       Object.freeze({
-        anchorPart: 'head',
+        // Bufanda shinobi anclada en el cuello/nuca trasera (por debajo de la cinta horneada en cabeza -> 0 doble banda)
+        anchorPart: 'torso',
         anchorOffsetX: -5,
-        anchorOffsetY: -22,
+        anchorOffsetY: -13,
         nodeCount: 5,
-        segLenPx: 4.6,
+        segLenPx: 4.5,
         widthStartPx: 4,
         widthEndPx: 2,
-        gravity: 240,
+        gravity: 245,
         drag: 3.1,
         damping: 0.91,
         windScale: 1.15,
@@ -472,6 +473,12 @@ export class ClothSecondaryMotionStore {
   private readonly slots: ClothFighterSlot[];
   private slotCount = 0;
   private readonly windScratch: BiomeWindSample = { wx: 0, wy: 0 };
+  private cachedWindWorldId = '';
+  private cachedWindTick = -1;
+  private cachedWindX = 0;
+  private cachedWindY = 0;
+  private cachedFlutterSin = 0;
+  private cachedFlutterCos = 1;
 
   constructor() {
     this.slots = new Array<ClothFighterSlot>(CLOTH_MAX_SLOTS);
@@ -493,6 +500,10 @@ export class ClothSecondaryMotionStore {
       s.nodeCounts[1] = 0;
     }
     this.slotCount = 0;
+    this.cachedWindWorldId = '';
+    this.cachedWindTick = -1;
+    this.cachedWindX = 0;
+    this.cachedWindY = 0;
   }
 
   public getSlotCount(): number {
@@ -527,28 +538,48 @@ export class ClothSecondaryMotionStore {
   }
 
   public stepInto(input: StepClothInput): ClothFighterSlot | null {
-    const profile = getClothProfile(input.slug);
-    if (!profile) {
-      const existing = this.getSlot(input.id);
-      if (existing) {
-        existing.active = false;
-        existing.profile = null;
-        existing.strandCount = 0;
+    const slots = this.slots;
+    const sc = this.slotCount;
+    let slot: ClothFighterSlot | null = null;
+    for (let i = 0; i < sc; i++) {
+      if (slots[i].id === input.id) {
+        slot = slots[i];
+        break;
       }
-      return null;
     }
 
-    const slot = this.getOrCreateSlot(input.id);
-    if (!slot) return null;
+    let profile: ClothProfile | null;
+    if (slot !== null && slot.profile !== null && slot.slug === input.slug) {
+      profile = slot.profile;
+    } else {
+      profile = getClothProfile(input.slug);
+      if (!profile) {
+        if (slot !== null) {
+          slot.active = false;
+          slot.profile = null;
+          slot.strandCount = 0;
+        }
+        return null;
+      }
+      if (slot === null) {
+        slot = this.getOrCreateSlot(input.id);
+        if (!slot) return null;
+      }
+    }
 
-    const dt = clampFinite(input.dtSec, 1 / 60, 1 / 240, 1 / 30);
+    const rawDt = input.dtSec;
+    const dt = rawDt === rawDt ? (rawDt < 1 / 240 ? 1 / 240 : rawDt > 1 / 30 ? 1 / 30 : rawDt) : 1 / 60;
     const dt2 = dt * dt;
-    const timeSec = (Number.isFinite(input.worldTick) ? input.worldTick : 0) / 60;
+    const rawTick = input.worldTick;
+    const tick = rawTick === rawTick ? rawTick : 0;
+    const timeSec = tick * (1 / 60);
     const dir = input.facingRight ? 1 : -1;
     const fx = Number.isFinite(input.x) ? input.x : 0;
     const fy = Number.isFinite(input.y) ? input.y : 0;
-    const vx = clampFinite(input.vx, 0, -900, 900);
-    const vy = clampFinite(input.vy, 0, -900, 900);
+    const rawVx = input.vx;
+    const vx = rawVx === rawVx ? (rawVx < -900 ? -900 : rawVx > 900 ? 900 : rawVx) : 0;
+    const rawVy = input.vy;
+    const vy = rawVy === rawVy ? (rawVy < -900 ? -900 : rawVy > 900 ? 900 : rawVy) : 0;
     const groundY = Number.isFinite(input.groundY) ? input.groundY : fy + 36;
     const floorY = groundY - 1;
     const headDx = clampFinite(input.liveHeadDx, 0, -40, 40);
@@ -572,21 +603,48 @@ export class ClothSecondaryMotionStore {
     slot.lastFighterY = fy;
 
     const strands = profile.strands;
-    const strandCount = Math.min(CLOTH_MAX_STRANDS, strands.length);
+    const strandCount = strands.length < CLOTH_MAX_STRANDS ? strands.length : CLOTH_MAX_STRANDS;
     slot.strandCount = strandCount;
 
-    getBiomeWind(input.worldId, timeSec, this.windScratch);
-    const windX = this.windScratch.wx;
-    const windY = this.windScratch.wy;
+    let windX: number;
+    let windY: number;
+    let baseFlutterSin: number;
+    let baseFlutterCos: number;
+    if (this.cachedWindTick === tick && this.cachedWindWorldId === input.worldId) {
+      windX = this.cachedWindX;
+      windY = this.cachedWindY;
+      baseFlutterSin = this.cachedFlutterSin;
+      baseFlutterCos = this.cachedFlutterCos;
+    } else {
+      getBiomeWind(input.worldId, timeSec, this.windScratch);
+      windX = this.windScratch.wx;
+      windY = this.windScratch.wy;
+      const baseAngle = timeSec * 8.2 + 1.25;
+      baseFlutterSin = Math.sin(baseAngle);
+      baseFlutterCos = Math.cos(baseAngle);
+      this.cachedWindTick = tick;
+      this.cachedWindWorldId = input.worldId;
+      this.cachedWindX = windX;
+      this.cachedWindY = windY;
+      this.cachedFlutterSin = baseFlutterSin;
+      this.cachedFlutterCos = baseFlutterCos;
+    }
 
     const xs = slot.x;
     const ys = slot.y;
     const pxs = slot.prevX;
     const pys = slot.prevY;
+    const absVx = vx < 0 ? -vx : vx;
+    const absWindX = windX < 0 ? -windX : windX;
+    const speedMag = absVx + absWindX;
+    const baseFlutterAmp = input.isAlive && !input.isRolling ? (speedMag * 0.28 < 48 ? speedMag * 0.28 : 48) : 0;
+    // Constantes trigonométricas de paso de fase 1.25 rad para recurrencia de flutter (0 Math.sin en bucle interno)
+    const FLUTTER_COS_STEP = 0.3153223623952687; // cos(1.25)
+    const FLUTTER_SIN_STEP = 0.9489846193555862; // sin(1.25)
 
     for (let sIdx = 0; sIdx < strandCount; sIdx++) {
       const cfg = strands[sIdx];
-      const n = Math.min(CLOTH_MAX_NODES, Math.max(2, cfg.nodeCount));
+      const n = cfg.nodeCount > CLOTH_MAX_NODES ? CLOTH_MAX_NODES : cfg.nodeCount < 2 ? 2 : cfg.nodeCount;
       slot.nodeCounts[sIdx] = n;
       const base = sIdx * CLOTH_MAX_NODES;
 
@@ -596,20 +654,19 @@ export class ClothSecondaryMotionStore {
       let ay = fy + cfg.anchorOffsetY + liveDy;
       if (!input.isAlive) {
         // Al caer KO, acercar el ancla al plano del suelo para drapeado natural
-        const koAnchorX = fx - dir * 16 + dir * cfg.anchorOffsetX * 0.4;
-        const koAnchorY = Math.min(floorY - 3, groundY - 7);
-        ax = koAnchorX;
-        ay = koAnchorY;
+        ax = fx - dir * 16 + dir * cfg.anchorOffsetX * 0.4;
+        ay = floorY - 3 < groundY - 7 ? floorY - 3 : groundY - 7;
       } else if (ay > floorY - 2) {
         ay = floorY - 2;
       }
 
       if (jumpedFar) {
         const trailDir = profile.layer === 'front' ? dir * 0.25 : -dir * 0.85;
+        const yStep = cfg.segLenPx * (profile.layer === 'front' ? 0.92 : 0.45);
         for (let i = 0; i < n; i++) {
           const idx = base + i;
           const nx = ax + trailDir * i * cfg.segLenPx;
-          let ny = ay + i * cfg.segLenPx * (profile.layer === 'front' ? 0.92 : 0.45);
+          let ny = ay + i * yStep;
           if (ny > floorY) ny = floorY;
           xs[idx] = nx;
           ys[idx] = ny;
@@ -622,12 +679,15 @@ export class ClothSecondaryMotionStore {
       // Si el ancla salta bruscamente (p. ej. transición KO al suelo), trasladar la cadena para evitar estiramiento
       const anchorShiftX = ax - xs[base];
       const anchorShiftY = ay - ys[base];
-      if (anchorShiftX * anchorShiftX + anchorShiftY * anchorShiftY > (cfg.segLenPx * 3) * (cfg.segLenPx * 3)) {
+      const maxJumpDist = cfg.segLenPx * 3;
+      if (anchorShiftX * anchorShiftX + anchorShiftY * anchorShiftY > maxJumpDist * maxJumpDist) {
         for (let i = 1; i < n; i++) {
           const idx = base + i;
-          xs[idx] += anchorShiftX;
-          ys[idx] = Math.min(floorY, ys[idx] + anchorShiftY);
-          pxs[idx] = xs[idx];
+          const sx = xs[idx] + anchorShiftX;
+          const sy = ys[idx] + anchorShiftY;
+          xs[idx] = sx;
+          ys[idx] = sy > floorY ? floorY : sy;
+          pxs[idx] = sx;
           pys[idx] = ys[idx];
         }
       }
@@ -642,29 +702,39 @@ export class ClothSecondaryMotionStore {
       const dragAy = -vy * cfg.drag * 0.35;
       const rollDamp = input.isRolling ? 0.72 : input.isAlive ? 1.0 : 0.76;
       const damp = cfg.damping * rollDamp;
-      const speedMag = Math.abs(vx) + Math.abs(windX);
-      const flutterAmp = input.isAlive && !input.isRolling ? Math.min(48, speedMag * 0.28) : 0;
+      const effWindScale = input.isAlive ? cfg.windScale : cfg.windScale * 0.22;
+      const accXBase = (windX * effWindScale + (input.isAlive ? dragAx : 0)) * dt2;
+      const accYBase = (cfg.gravity + windY * effWindScale + (input.isAlive ? dragAy : 0)) * dt2;
+      const flutterScaleDt2 = baseFlutterAmp > 0.5 ? baseFlutterAmp * dt2 : 0;
+      // Desfase determinista sin Math.sin/cos por cinta (rotación fija por slot.id y sIdx)
+      let fSin = baseFlutterSin;
+      let fCos = baseFlutterCos;
+      if (flutterScaleDt2 > 0 && ((slot.id + sIdx) & 1) === 1) {
+        const nextSin = fSin * FLUTTER_COS_STEP + fCos * FLUTTER_SIN_STEP;
+        fCos = fCos * FLUTTER_COS_STEP - fSin * FLUTTER_SIN_STEP;
+        fSin = nextSin;
+      }
 
       for (let i = 1; i < n; i++) {
         const idx = base + i;
         const cx = xs[idx];
         const cy = ys[idx];
-        const px = pxs[idx];
-        const py = pys[idx];
 
-        const vxStep = clampFinite((cx - px) * damp, 0, -18, 18);
-        const vyStep = clampFinite((cy - py) * damp, 0, -18, 18);
+        let vxStep = (cx - pxs[idx]) * damp;
+        if (vxStep < -18) vxStep = -18;
+        else if (vxStep > 18) vxStep = 18;
+        let vyStep = (cy - pys[idx]) * damp;
+        if (vyStep < -18) vyStep = -18;
+        else if (vyStep > 18) vyStep = 18;
 
-        const flutterY =
-          flutterAmp > 0.5
-            ? Math.sin(timeSec * 8.2 + i * 1.25 + slot.id * 0.73 + sIdx * 1.9) * flutterAmp
-            : 0;
-        const effWindScale = input.isAlive ? cfg.windScale : cfg.windScale * 0.22;
-        const accX = windX * effWindScale + (input.isAlive ? dragAx : 0);
-        const accY = cfg.gravity + windY * effWindScale + (input.isAlive ? dragAy : 0) + flutterY;
+        let nx = cx + vxStep + accXBase;
+        let ny = cy + vyStep + accYBase + fSin * flutterScaleDt2;
 
-        let nx = cx + vxStep + accX * dt2;
-        let ny = cy + vyStep + accY * dt2;
+        if (flutterScaleDt2 > 0) {
+          const nextSin = fSin * FLUTTER_COS_STEP + fCos * FLUTTER_SIN_STEP;
+          fCos = fCos * FLUTTER_COS_STEP - fSin * FLUTTER_SIN_STEP;
+          fSin = nextSin;
+        }
 
         if (input.isRolling) {
           // Recoger la tela hacia el cuerpo durante el giro del Roll
@@ -672,9 +742,10 @@ export class ClothSecondaryMotionStore {
           ny += (ay - ny) * 0.22;
         }
 
-        if (!Number.isFinite(nx) || !Number.isFinite(ny)) {
+        if (nx !== nx || ny !== ny) {
           nx = ax - dir * i * cfg.segLenPx * 0.7;
-          ny = Math.min(floorY, ay + i * cfg.segLenPx * 0.5);
+          ny = ay + i * cfg.segLenPx * 0.5;
+          if (ny > floorY) ny = floorY;
         }
 
         pxs[idx] = cx;
@@ -683,35 +754,38 @@ export class ClothSecondaryMotionStore {
         ys[idx] = ny > floorY ? floorY : ny;
       }
 
-      // Relajación de restricciones de distancia (2 iteraciones + proyección forward exacta)
+      // 2 pasadas de restricción de distancia: 1 relajación bidireccional + 1 proyección forward exacta (±0.01 px)
       const segLen = cfg.segLenPx;
-      for (let iter = 0; iter < 2; iter++) {
-        xs[base] = ax;
-        ys[base] = ay;
-        for (let i = 1; i < n; i++) {
-          const iPrev = base + i - 1;
-          const iCurr = base + i;
-          const dx = xs[iCurr] - xs[iPrev];
-          const dy = ys[iCurr] - ys[iPrev];
-          const distSq = dx * dx + dy * dy;
-          if (distSq < 1e-6) {
-            xs[iCurr] = xs[iPrev] - dir * segLen * 0.5;
-            ys[iCurr] = Math.min(floorY, ys[iPrev] + segLen * 0.86);
-            continue;
-          }
-          const dist = Math.sqrt(distSq);
-          const diff = (dist - segLen) / dist;
-          if (i === 1) {
-            xs[iCurr] -= dx * diff;
-            ys[iCurr] -= dy * diff;
-          } else {
-            xs[iPrev] += dx * diff * 0.35;
-            ys[iPrev] += dy * diff * 0.35;
-            xs[iCurr] -= dx * diff * 0.65;
-            ys[iCurr] -= dy * diff * 0.65;
-          }
-          if (ys[iPrev] > floorY) ys[iPrev] = floorY;
-          if (ys[iCurr] > floorY) ys[iCurr] = floorY;
+      const segLenSq = segLen * segLen;
+      xs[base] = ax;
+      ys[base] = ay;
+      for (let i = 1; i < n; i++) {
+        const iPrev = base + i - 1;
+        const iCurr = base + i;
+        const dx = xs[iCurr] - xs[iPrev];
+        const dy = ys[iCurr] - ys[iPrev];
+        const distSq = dx * dx + dy * dy;
+        if (distSq < 1e-6) {
+          xs[iCurr] = xs[iPrev] - dir * segLen * 0.5;
+          const fbY = ys[iPrev] + segLen * 0.86;
+          ys[iCurr] = fbY > floorY ? floorY : fbY;
+          continue;
+        }
+        const dist = Math.sqrt(distSq);
+        const diff = (dist - segLen) / dist;
+        if (i === 1) {
+          xs[iCurr] -= dx * diff;
+          const ny = ys[iCurr] - dy * diff;
+          ys[iCurr] = ny > floorY ? floorY : ny;
+        } else {
+          const pOff = diff * 0.35;
+          const cOff = diff * 0.65;
+          xs[iPrev] += dx * pOff;
+          const pyNew = ys[iPrev] + dy * pOff;
+          ys[iPrev] = pyNew > floorY ? floorY : pyNew;
+          xs[iCurr] -= dx * cOff;
+          const cyNew = ys[iCurr] - dy * cOff;
+          ys[iCurr] = cyNew > floorY ? floorY : cyNew;
         }
       }
 
@@ -737,10 +811,9 @@ export class ClothSecondaryMotionStore {
         if (ny > floorY) {
           ny = floorY;
           const remY = ny - ys[iPrev];
-          const horizSq = segLen * segLen - remY * remY;
+          const horizSq = segLenSq - remY * remY;
           const horiz = horizSq > 0 ? Math.sqrt(horizSq) : 0;
-          const signX = dx >= 0 ? 1 : -1;
-          nx = xs[iPrev] + signX * horiz;
+          nx = xs[iPrev] + (dx >= 0 ? horiz : -horiz);
         }
         xs[iCurr] = nx;
         ys[iCurr] = ny;

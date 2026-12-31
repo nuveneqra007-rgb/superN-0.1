@@ -174,6 +174,8 @@ function classifyEquipCategory(weaponType: WeaponType): 'pistol' | 'rifle' | 'me
 export class FighterExpressionStore {
   private readonly slots: FighterExpressionSlot[];
   private slotCount = 0;
+  private cachedBreatheTick = -1;
+  private cachedBreatheVal = 0;
 
   constructor() {
     this.slots = new Array<FighterExpressionSlot>(EXPRESSION_MAX_SLOTS);
@@ -521,7 +523,14 @@ export class FighterExpressionStore {
       idleFarY = 10.0;
     }
 
-    const breathe = Math.sin(timeSec * 3.8) * 0.85;
+    let breathe: number;
+    if (this.cachedBreatheTick === tick) {
+      breathe = this.cachedBreatheVal;
+    } else {
+      breathe = Math.sin(timeSec * 3.8) * 0.85;
+      this.cachedBreatheTick = tick;
+      this.cachedBreatheVal = breathe;
+    }
 
     if (!input.onGround) {
       // Equilibrio aéreo atlético en salto / caída

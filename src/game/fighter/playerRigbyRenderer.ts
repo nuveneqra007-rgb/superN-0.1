@@ -30,6 +30,7 @@ import {
 } from './LocomotionPhase';
 import type { LiveFighterPose } from './FighterLiveDynamics';
 import type { FighterCombatPose } from './CombatFX';
+import type { FighterExpressionPose } from './FighterExpression';
 
 export type PlayerRigbySlug = 'ninja' | 'gymrat' | 'santaclo';
 
@@ -199,6 +200,32 @@ export function isPlayerRigbyAimableWeapon(
 
 export function isUnarmedAnim(anim: PlayerRigbyAnimName): boolean {
   return anim === 'unarmed' || anim === 'unarmed_2' || anim === 'unarmed_3';
+}
+
+/**
+ * Bandera A/B por protagonista para el cuerpo articulado desarmado (Subfase 3C).
+ * Solo aplica a locomoción base ('idle' | 'walk' | 'run' | 'jump'); los ataques
+ * Taijutsu ('unarmed', 'unarmed_2', 'unarmed_3'), 'grab', 'roll' y 'throw'
+ * conservan siempre sus sprites horneados de alto impacto.
+ */
+export const UNARMED_ARTICULATED_DEFAULT: Readonly<Record<PlayerRigbySlug, boolean>> = Object.freeze({
+  ninja: true,
+  gymrat: true,
+  santaclo: true,
+});
+
+export function shouldUseUnarmedArticulatedBody(
+  slug: PlayerRigbySlug,
+  anim: PlayerRigbyAnimName,
+  overrideFlag?: boolean | null
+): boolean {
+  if (anim !== 'idle' && anim !== 'walk' && anim !== 'run' && anim !== 'jump') {
+    return false;
+  }
+  if (overrideFlag === true || overrideFlag === false) {
+    return overrideFlag;
+  }
+  return UNARMED_ARTICULATED_DEFAULT[slug] ?? false;
 }
 
 export function resolvePlayerRigbyAttackAnim(
@@ -648,6 +675,7 @@ export interface ComputePlayerRigbyWeaponTransformParams {
   worldTick?: number;
   isHolstered?: boolean;
   combatPose?: FighterCombatPose;
+  expressionPose?: FighterExpressionPose;
   extraTorsoRad?: number;
   extraHeadRad?: number;
 }
@@ -663,9 +691,13 @@ function computePlayerRigbyWeaponTransformInto(
   const feetLocalY = getPlayerRigbyFeetLocalY(params.fsm);
 
   const grip = getWeaponGripConfig(params.weaponType);
+  const ep = params.expressionPose;
+  const isHolsteringVisual = Boolean(
+    params.isHolstered && ep && ep.equipGestureMode === 'holster' && ep.drawProgress > 0.08
+  );
   const showWeapon =
     params.weaponType !== WeaponType.Fists &&
-    !params.isHolstered &&
+    (!params.isHolstered || isHolsteringVisual) &&
     params.frame.showWeapon &&
     params.anim !== 'roll' &&
     !isUnarmedAnim(params.anim) &&
@@ -755,8 +787,11 @@ function computePlayerRigbyWeaponTransformInto(
     _playerUpperBodyScratch
   );
 
-  const extraTorso = params.extraTorsoRad ?? 0;
-  const extraHead = params.extraHeadRad ?? 0;
+  const applyExpr = Boolean(ep) && !isAimActive;
+  const exprTorso = applyExpr && ep ? ep.exprTorsoRad : 0;
+  const exprHead = applyExpr && ep ? ep.exprHeadRad : 0;
+  const extraTorso = (params.extraTorsoRad ?? 0) + exprTorso;
+  const extraHead = (params.extraHeadRad ?? 0) + exprHead;
   const torsoRad = clampRad(
     _playerUpperBodyScratch.torsoRad + (cp ? cp.torsoKickRad : 0) + extraTorso,
     -0.44,
@@ -948,6 +983,13 @@ function computePlayerRigbyWeaponTransformInto(
         offHandRestX = shoulderLX + 5;
         offHandRestY = shoulderLY + 12 + breathe;
       }
+    }
+
+    // Gesto de desenfunde / enfunde (Subfase 3C): cancelado instantáneamente en combate/apuntado (muzzle <= 0.5 px)
+    if (applyExpr && ep && ep.equipGestureMode !== 'none' && !isMeleeAnim && !isThrowAnim) {
+      handX += ep.weaponDrawOffsetX;
+      handY += ep.weaponDrawOffsetY;
+      angleRad += ep.weaponDrawRotRad;
     }
 
     // Calcular punto exacto del guardamanos (`foregrip`) sobre el sprite rotado para armas a 2 manos
@@ -1147,6 +1189,7 @@ export function computePlayerRigbyMuzzleWorld(params: {
   rootPose?: RootPoseTransform;
   livePose?: LiveFighterPose;
   combatPose?: FighterCombatPose;
+  expressionPose?: FighterExpressionPose;
 }): { x: number; y: number; handWorldX: number; handWorldY: number } {
   const anim = resolvePlayerRigbyAnim(params.player, params.player.fsm === PlayerFSMState.Roll);
   const frames = getPlayerRigbyAnimFrames(params.slug, anim);
@@ -1180,6 +1223,7 @@ export function computePlayerRigbyMuzzleWorld(params: {
     bowChargeTicks: params.player.bowChargeTicks ?? 0,
     worldTick: params.worldTick,
     combatPose: params.combatPose,
+    expressionPose: params.expressionPose,
     extraTorsoRad: params.livePose?.extraTorsoRad ?? 0,
     extraHeadRad: params.livePose?.extraHeadRad ?? 0,
   });
@@ -1213,6 +1257,8 @@ export interface RenderPlayerRigbyParams {
   rootPose?: RootPoseTransform;
   livePose?: LiveFighterPose;
   combatPose?: FighterCombatPose;
+  expressionPose?: FighterExpressionPose;
+  unarmedArticulatedOverride?: boolean | null;
   reduceImpactFlashes?: boolean;
 }
 
@@ -1229,6 +1275,8 @@ export function renderPlayerRigby(params: RenderPlayerRigbyParams): boolean {
     rootPose,
     livePose,
     combatPose,
+    expressionPose,
+    unarmedArticulatedOverride,
     reduceImpactFlashes,
   } = params;
   const fullSheetImg = getPlayerRigbySheetImage(slug);
@@ -1286,6 +1334,7 @@ export function renderPlayerRigby(params: RenderPlayerRigbyParams): boolean {
           worldTick,
           isHolstered,
           combatPose,
+          expressionPose,
           extraTorsoRad,
           extraHeadRad,
         })
@@ -1300,8 +1349,49 @@ export function renderPlayerRigby(params: RenderPlayerRigbyParams): boolean {
   const faRImg = loadCachedImage(entry.forearmRUrl);
   const faLImg = loadCachedImage(entry.forearmLUrl);
 
+  const hasAllArticulatedParts = Boolean(
+    entry.torsoBox &&
+      entry.headBox &&
+      entry.headLocal &&
+      entry.shoulderRLocal &&
+      entry.shoulderLLocal &&
+      frame.hip &&
+      isImgReady(legsImg) &&
+      isImgReady(torsoImg) &&
+      isImgReady(headImg) &&
+      isImgReady(uaRImg) &&
+      isImgReady(uaLImg) &&
+      isImgReady(faRImg) &&
+      isImgReady(faLImg)
+  );
+
+  // Subfase 3C: Pose expresiva de victoria/derrota o Cuerpo Articulado Desarmado A/B
+  const isEndPoseArticulated = Boolean(
+    hasAllArticulatedParts &&
+      expressionPose &&
+      expressionPose.poseMode !== 'normal' &&
+      expressionPose.overrideNearHand &&
+      expressionPose.overrideFarHand &&
+      !effAim.isAimVisualActive &&
+      anim !== 'roll' &&
+      player.fsm !== PlayerFSMState.KnockedDown &&
+      player.fsm !== PlayerFSMState.GetUp
+  );
+
+  const isUnarmedArticulated = Boolean(
+    hasAllArticulatedParts &&
+      !isEndPoseArticulated &&
+      (!wt || !wt.showWeapon) &&
+      shouldUseUnarmedArticulatedBody(slug, anim, unarmedArticulatedOverride) &&
+      player.fsm !== PlayerFSMState.KnockedDown &&
+      player.fsm !== PlayerFSMState.GetUp
+  );
+
+  const useFreehandArticulated = isEndPoseArticulated || isUnarmedArticulated;
+
   const canRenderLiveIK = Boolean(
-    wt &&
+    !useFreehandArticulated &&
+      wt &&
       wt.showWeapon &&
       wt.useLiveIK &&
       isImgReady(armlessImg) &&
@@ -1312,18 +1402,79 @@ export function renderPlayerRigby(params: RenderPlayerRigbyParams): boolean {
   );
 
   const canRenderArticulated = Boolean(
-    canRenderLiveIK &&
+    (canRenderLiveIK &&
       wt &&
       wt.useArticulatedUpperBody &&
       entry.torsoBox &&
       entry.headBox &&
       isImgReady(legsImg) &&
       isImgReady(torsoImg) &&
-      isImgReady(headImg)
+      isImgReady(headImg)) ||
+      useFreehandArticulated
   );
 
+  // Cinemática de cadena única para cuerpo articulado desarmado / pose de victoria-derrota (0 allocs)
+  let artHipX = wt ? wt.hipX : 0;
+  let artHipY = wt ? wt.hipY : 0;
+  let artTorsoRad = wt ? wt.torsoRad : 0;
+  let artHeadWorldRad = wt ? wt.headWorldRad : 0;
+  let artNeckX = wt ? wt.neckX : 0;
+  let artNeckY = wt ? wt.neckY : 0;
+  let artShoulderRX = wt ? wt.shoulderRX : 0;
+  let artShoulderRY = wt ? wt.shoulderRY : 0;
+  let artShoulderLX = wt ? wt.shoulderLX : 0;
+  let artShoulderLY = wt ? wt.shoulderLY : 0;
+  let freeNearRelX = 10;
+  let freeNearRelY = 8;
+  let freeFarRelX = 4;
+  let freeFarRelY = 10;
+
+  if (useFreehandArticulated && entry.headLocal && entry.shoulderRLocal && entry.shoulderLLocal) {
+    const hipCellX = frame.hip ? frame.hip[0] : originX;
+    const hipCellY = frame.hip ? frame.hip[1] : originY - 33.0;
+    artHipX = (hipCellX - originX) * scale;
+    artHipY = feetLocalY + (hipCellY - originY) * scale;
+
+    const baseTorsoRad = ((frame.baseTorsoDeg ?? 0) * Math.PI) / 180;
+    const baseHeadRelRad = ((frame.baseHeadDeg ?? 0) * Math.PI) / 180;
+    const breatheRot = anim === 'idle' ? Math.sin(worldTick * 0.08) * 0.018 : 0;
+    const epTorso = expressionPose ? expressionPose.exprTorsoRad : 0;
+    const epHead = expressionPose ? expressionPose.exprHeadRad : 0;
+    artTorsoRad = clampRad(baseTorsoRad + breatheRot + extraTorsoRad + epTorso, -0.44, 0.40);
+    artHeadWorldRad = clampRad(artTorsoRad + baseHeadRelRad + extraHeadRad + epHead, -0.92, 0.86);
+
+    const cosT = Math.cos(artTorsoRad);
+    const sinT = Math.sin(artTorsoRad);
+    const hlx = entry.headLocal[0] * scale;
+    const hly = -entry.headLocal[1] * scale;
+    artNeckX = artHipX + hlx * cosT - hly * sinT;
+    artNeckY = artHipY + hlx * sinT + hly * cosT;
+
+    const srx = entry.shoulderRLocal[0] * scale;
+    const sry = -entry.shoulderRLocal[1] * scale;
+    artShoulderRX = artHipX + srx * cosT - sry * sinT;
+    artShoulderRY = artHipY + srx * sinT + sry * cosT;
+
+    const slx = entry.shoulderLLocal[0] * scale;
+    const sly = -entry.shoulderLLocal[1] * scale;
+    artShoulderLX = artHipX + slx * cosT - sly * sinT;
+    artShoulderLY = artHipY + slx * sinT + sly * cosT;
+
+    if (isEndPoseArticulated && expressionPose) {
+      freeNearRelX = expressionPose.nearHandRelX;
+      freeNearRelY = expressionPose.nearHandRelY;
+      freeFarRelX = expressionPose.farHandRelX;
+      freeFarRelY = expressionPose.farHandRelY;
+    } else if (expressionPose) {
+      freeNearRelX = expressionPose.unarmedNearHandX;
+      freeNearRelY = expressionPose.unarmedNearHandY;
+      freeFarRelX = expressionPose.unarmedFarHandX;
+      freeFarRelY = expressionPose.unarmedFarHandY;
+    }
+  }
+
   const drawArticulatedBody = (offsetXShift = 0): void => {
-    if (!canRenderArticulated || !wt || !legsImg || !torsoImg || !headImg || !entry.torsoBox || !entry.headBox) {
+    if (!canRenderArticulated || !legsImg || !torsoImg || !headImg || !entry.torsoBox || !entry.headBox) {
       return;
     }
     const [tox, toy, tw, th] = entry.torsoBox;
@@ -1348,29 +1499,29 @@ export function renderPlayerRigby(params: RenderPlayerRigbyParams): boolean {
       const beltY = (toy + th * cutLow + 0.8) * scale;
 
       ctx.save();
-      ctx.translate(wt.hipX + offsetXShift, wt.hipY);
-      ctx.rotate(wt.torsoRad * 0.42);
+      ctx.translate(artHipX + offsetXShift, artHipY);
+      ctx.rotate(artTorsoRad * 0.42);
       ctx.drawImage(torsoImg, 0, srcLowY, torsoW, srcLowH, beltX, beltY, beltW, beltH);
       ctx.restore();
 
       const srcUpH = Math.round(torsoH * cutHigh);
       ctx.save();
-      ctx.translate(wt.hipX + offsetXShift, wt.hipY);
-      ctx.rotate(wt.torsoRad);
+      ctx.translate(artHipX + offsetXShift, artHipY);
+      ctx.rotate(artTorsoRad);
       ctx.drawImage(torsoImg, 0, 0, torsoW, srcUpH, tox * scale, toy * scale, tw * scale, th * cutHigh * scale);
       ctx.restore();
     } else {
       ctx.save();
-      ctx.translate(wt.hipX + offsetXShift, wt.hipY);
-      ctx.rotate(wt.torsoRad);
+      ctx.translate(artHipX + offsetXShift, artHipY);
+      ctx.rotate(artTorsoRad);
       ctx.drawImage(torsoImg, tox * scale, toy * scale, tw * scale, th * scale);
       ctx.restore();
     }
 
-    // 3. Cabeza articulada desde neckX/Y (recalculado en cadena única con wt.torsoRad)
+    // 3. Cabeza articulada desde neckX/Y (recalculado en cadena única con artTorsoRad)
     ctx.save();
-    ctx.translate(wt.neckX + offsetXShift, wt.neckY);
-    ctx.rotate(wt.headWorldRad);
+    ctx.translate(artNeckX + offsetXShift, artNeckY);
+    ctx.rotate(artHeadWorldRad);
     ctx.drawImage(headImg, hox * scale, hoy * scale, hw * scale, hh * scale);
     ctx.restore();
   };
@@ -1470,8 +1621,25 @@ export function renderPlayerRigby(params: RenderPlayerRigbyParams): boolean {
     ctx.restore();
   }
 
-  // 1A. CAPA TRASERA (solo Live 2-Bone IK): Brazo lejano (arm_l) agarrando foregrip / guardamanos / tubo
-  if (canRenderLiveIK && wt && uaLImg && faLImg) {
+  // 1A. CAPA TRASERA (Live 2-Bone IK): Brazo lejano (arm_l) agarrando foregrip O balanceo desarmado / pose victoria-derrota
+  if (useFreehandArticulated && uaLImg && faLImg) {
+    const bendDirL: 1 | -1 = freeFarRelX < -2 && freeFarRelY < -2 ? -1 : 1;
+    drawPaintedIKArm(
+      ctx,
+      uaLImg,
+      faLImg,
+      artShoulderLX,
+      artShoulderLY,
+      artShoulderLX + freeFarRelX,
+      artShoulderLY + freeFarRelY,
+      scale,
+      entry.upperArmLen ?? 14.0,
+      entry.forearmLen ?? 14.0,
+      bendDirL,
+      entry.uaPivot,
+      entry.faPivot
+    );
+  } else if (canRenderLiveIK && wt && uaLImg && faLImg) {
     const targetLX = wt.foregripX !== null ? wt.foregripX : wt.offHandRestX;
     const targetLY = wt.foregripY !== null ? wt.foregripY : wt.offHandRestY;
     drawPaintedIKArm(
@@ -1496,6 +1664,26 @@ export function renderPlayerRigby(params: RenderPlayerRigbyParams): boolean {
     drawArticulatedBody(0);
   } else {
     ctx.drawImage(bodySheet, sx, sy, sw, sh, destX, destY, destW, destH);
+  }
+
+  // 1B-2. CAPA DELANTERA (Subfase 3C): Brazo delantero 2-Bone IK para cuerpo articulado desarmado o pose victoria/derrota
+  if (useFreehandArticulated && uaRImg && faRImg) {
+    const bendDirR: 1 | -1 = freeNearRelX < -2 && freeNearRelY < -2 ? -1 : 1;
+    drawPaintedIKArm(
+      ctx,
+      uaRImg,
+      faRImg,
+      artShoulderRX,
+      artShoulderRY,
+      artShoulderRX + freeNearRelX,
+      artShoulderRY + freeNearRelY,
+      scale,
+      entry.upperArmLen ?? 14.0,
+      entry.forearmLen ?? 14.0,
+      bendDirR,
+      entry.uaPivot,
+      entry.faPivot
+    );
   }
 
   // 1C. Arcos de impacto exclusivos por estilo de combate de cada protagonista (0 shadowBlur, 60 FPS)
@@ -1541,7 +1729,7 @@ export function renderPlayerRigby(params: RenderPlayerRigbyParams): boolean {
   }
 
   // 2. Arma real + bolita amarilla renderAimPointer + brazo delantero IK empuñándola
-  if (wt && wt.showWeapon && isWeaponSpriteDrawable(player.equippedWeapon, weaponImg)) {
+  if (!useFreehandArticulated && wt && wt.showWeapon && isWeaponSpriteDrawable(player.equippedWeapon, weaponImg)) {
     if (effAim.isAimVisualActive && isPlayerRigbyAimableWeapon(player.equippedWeapon)) {
       renderAimPointer(
         ctx,

@@ -262,23 +262,34 @@ test('Gate B1: 600 ticks x 8 peleadores (tela + expresión) conservan identidad 
     matchPhase: 'fighting',
   };
 
-  // Warmup & capturar referencias de slots/poses iniciales
+  // Warmup (200 ticks = 1,600 llamadas para compilar JIT TurboFan antes de medir) y capturar referencias
   const firstClothSlots = new Array<unknown>(CLOTH_SLUGS.length);
   const firstExprPoses = new Array<unknown>(CLOTH_SLUGS.length);
-  for (let i = 0; i < CLOTH_SLUGS.length; i++) {
-    clothIn.id = i + 1;
-    clothIn.slug = CLOTH_SLUGS[i];
-    clothIn.x = 120 + i * 70;
-    firstClothSlots[i] = clothStore.stepInto(clothIn);
+  for (let w = 0; w < 200; w++) {
+    for (let i = 0; i < CLOTH_SLUGS.length; i++) {
+      clothIn.id = i + 1;
+      clothIn.slug = CLOTH_SLUGS[i];
+      clothIn.worldTick = w;
+      clothIn.x = 120 + i * 70;
+      const cSlot = clothStore.stepInto(clothIn);
 
-    exprIn.id = i + 1;
-    exprIn.slug = CLOTH_SLUGS[i];
-    firstExprPoses[i] = exprStore.stepInto(exprIn);
+      exprIn.id = i + 1;
+      exprIn.slug = CLOTH_SLUGS[i];
+      exprIn.worldTick = w;
+      const ePose = exprStore.stepInto(exprIn);
+
+      if (w === 0) {
+        firstClothSlots[i] = cSlot;
+        firstExprPoses[i] = ePose;
+      }
+    }
   }
 
+  let clothIdentityBroken = false;
+  let exprIdentityBroken = false;
   const t0 = performance.now();
   const TICKS = 600;
-  for (let tick = 1; tick <= TICKS; tick++) {
+  for (let tick = 200; tick < 200 + TICKS; tick++) {
     for (let i = 0; i < CLOTH_SLUGS.length; i++) {
       const slug = CLOTH_SLUGS[i];
       clothIn.id = i + 1;
@@ -286,20 +297,24 @@ test('Gate B1: 600 ticks x 8 peleadores (tela + expresión) conservan identidad 
       clothIn.worldTick = tick;
       clothIn.x = 120 + i * 70 + Math.sin(tick * 0.05 + i) * 30;
       clothIn.vx = Math.cos(tick * 0.05 + i) * 180;
-      const cSlot = clothStore.stepInto(clothIn);
-      assert.strictEqual(cSlot, firstClothSlots[i], 'ClothSlot debe reutilizarse por identidad ===');
+      if (clothStore.stepInto(clothIn) !== firstClothSlots[i]) {
+        clothIdentityBroken = true;
+      }
 
       exprIn.id = i + 1;
       exprIn.slug = slug;
       exprIn.worldTick = tick;
       exprIn.vx = clothIn.vx;
       exprIn.locomotionPhase = (tick * 0.04) % 1;
-      const ePose = exprStore.stepInto(exprIn);
-      assert.strictEqual(ePose, firstExprPoses[i], 'FighterExpressionPose debe reutilizarse por identidad ===');
+      if (exprStore.stepInto(exprIn) !== firstExprPoses[i]) {
+        exprIdentityBroken = true;
+      }
     }
   }
   const elapsedMs = performance.now() - t0;
   const msPerFrame = elapsedMs / TICKS;
+  assert.equal(clothIdentityBroken, false, 'ClothSlot debe reutilizarse por identidad ===');
+  assert.equal(exprIdentityBroken, false, 'FighterExpressionPose debe reutilizarse por identidad ===');
   assert.ok(
     msPerFrame < 0.15,
     `Presupuesto excedido: ${msPerFrame.toFixed(4)} ms/frame >= 0.15 ms/frame`

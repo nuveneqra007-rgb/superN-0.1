@@ -29,6 +29,7 @@ import {
 } from './LocomotionPhase';
 import type { LiveFighterPose } from './FighterLiveDynamics';
 import type { FighterCombatPose } from './CombatFX';
+import type { FighterExpressionPose } from './FighterExpression';
 
 export type BotRigbyAnimName =
   | 'idle'
@@ -732,6 +733,7 @@ export interface ComputeBotRigbyWeaponTransformParams {
   worldTick?: number;
   isHolstered?: boolean;
   combatPose?: FighterCombatPose;
+  expressionPose?: FighterExpressionPose;
   extraTorsoRad?: number;
   extraHeadRad?: number;
 }
@@ -748,9 +750,13 @@ function computeBotRigbyWeaponTransformInto(
 
   const grip = getWeaponGripConfig(params.weaponType);
   const isFists = params.weaponType === WeaponType.Fists;
+  const ep = params.expressionPose;
+  const isHolsteringVisual = Boolean(
+    params.isHolstered && ep && ep.equipGestureMode === 'holster' && ep.drawProgress > 0.08
+  );
   const showWeapon =
     !isFists &&
-    !params.isHolstered &&
+    (!params.isHolstered || isHolsteringVisual) &&
     params.anim !== 'roll' &&
     params.anim !== 'unarmed' &&
     params.frame.showWeapon;
@@ -838,8 +844,11 @@ function computeBotRigbyWeaponTransformInto(
     _botUpperBodyScratch
   );
 
-  const extraTorso = params.extraTorsoRad ?? 0;
-  const extraHead = params.extraHeadRad ?? 0;
+  const applyExpr = Boolean(ep) && !isAimActive;
+  const exprTorso = applyExpr && ep ? ep.exprTorsoRad : 0;
+  const exprHead = applyExpr && ep ? ep.exprHeadRad : 0;
+  const extraTorso = (params.extraTorsoRad ?? 0) + exprTorso;
+  const extraHead = (params.extraHeadRad ?? 0) + exprHead;
   const torsoRad = clampBotRad(
     _botUpperBodyScratch.torsoRad + (cp ? cp.torsoKickRad : 0) + extraTorso,
     -0.44,
@@ -989,6 +998,13 @@ function computeBotRigbyWeaponTransformInto(
         offHandRestX = shoulderLX + 5;
         offHandRestY = shoulderLY + 12 + breathe;
       }
+    }
+
+    // Gesto de desenfunde / enfunde (Subfase 3C): cancelado instantáneamente en combate/apuntado (muzzle <= 0.5 px)
+    if (applyExpr && ep && ep.equipGestureMode !== 'none' && !isMeleeAnim && !isThrowAnim) {
+      handX += ep.weaponDrawOffsetX;
+      handY += ep.weaponDrawOffsetY;
+      angleRad += ep.weaponDrawRotRad;
     }
 
     if (mount !== 'bow' && foregripX === null && grip.foregripX !== undefined && grip.foregripY !== undefined) {
@@ -1193,6 +1209,7 @@ export function computeBotRigbyMuzzleWorld(params: {
   rootPose?: RootPoseTransform;
   livePose?: LiveFighterPose;
   combatPose?: FighterCombatPose;
+  expressionPose?: FighterExpressionPose;
 }): { x: number; y: number; handWorldX: number; handWorldY: number } {
   const anim = params.anim ?? params.bot.rigbyActionAnim ?? params.bot.rigbyAnim ?? 'shoot2h';
   const weaponType = params.weaponType ?? params.bot.equippedWeapon;
@@ -1242,6 +1259,7 @@ export function computeBotRigbyMuzzleWorld(params: {
     bowChargeTicks: params.bot.bowChargeTicks,
     worldTick: params.worldTick ?? 0,
     combatPose: params.combatPose,
+    expressionPose: params.expressionPose,
     extraTorsoRad: params.livePose?.extraTorsoRad ?? 0,
     extraHeadRad: params.livePose?.extraHeadRad ?? 0,
   });
@@ -1278,6 +1296,7 @@ export interface RenderBotRigbyParams {
   rootPose?: RootPoseTransform;
   livePose?: LiveFighterPose;
   combatPose?: FighterCombatPose;
+  expressionPose?: FighterExpressionPose;
   reduceImpactFlashes?: boolean;
 }
 
@@ -1299,6 +1318,7 @@ export function renderBotRigby(params: RenderBotRigbyParams): boolean {
     rootPose,
     livePose,
     combatPose,
+    expressionPose,
     reduceImpactFlashes,
   } = params;
   const sheetImg = getBotRigbySheetImage(slug);
@@ -1375,6 +1395,7 @@ export function renderBotRigby(params: RenderBotRigbyParams): boolean {
           worldTick,
           isHolstered,
           combatPose,
+          expressionPose,
           extraTorsoRad,
           extraHeadRad,
         })
@@ -1389,8 +1410,38 @@ export function renderBotRigby(params: RenderBotRigbyParams): boolean {
   const faRImg = loadBotCachedImage(botMeta.forearmRUrl);
   const faLImg = loadBotCachedImage(botMeta.forearmLUrl);
 
+  const hasAllArticulatedParts = Boolean(
+    botMeta.torsoBox &&
+      botMeta.headBox &&
+      botMeta.headLocal &&
+      botMeta.shoulderRLocal &&
+      botMeta.shoulderLLocal &&
+      frame.hip &&
+      isBotImgReady(legsImg) &&
+      isBotImgReady(torsoImg) &&
+      isBotImgReady(headImg) &&
+      isBotImgReady(uaRImg) &&
+      isBotImgReady(uaLImg) &&
+      isBotImgReady(faRImg) &&
+      isBotImgReady(faLImg)
+  );
+
+  // Subfase 3C: Pose expresiva de victoria / derrota por arquetipo de bot (0 allocs)
+  const isEndPoseArticulated = Boolean(
+    hasAllArticulatedParts &&
+      expressionPose &&
+      expressionPose.poseMode !== 'normal' &&
+      expressionPose.overrideNearHand &&
+      expressionPose.overrideFarHand &&
+      !effAim.isAimVisualActive &&
+      anim !== 'roll' &&
+      bot.fsm !== PlayerFSMState.KnockedDown &&
+      bot.fsm !== PlayerFSMState.GetUp
+  );
+
   const canRenderLiveIK = Boolean(
-    wt &&
+    !isEndPoseArticulated &&
+      wt &&
       wt.showWeapon &&
       wt.useLiveIK &&
       isBotImgReady(armlessImg) &&
@@ -1401,15 +1452,65 @@ export function renderBotRigby(params: RenderBotRigbyParams): boolean {
   );
 
   const canRenderArticulated = Boolean(
-    canRenderLiveIK &&
+    (canRenderLiveIK &&
       wt &&
       wt.useArticulatedUpperBody &&
       botMeta.torsoBox &&
       botMeta.headBox &&
       isBotImgReady(legsImg) &&
       isBotImgReady(torsoImg) &&
-      isBotImgReady(headImg)
+      isBotImgReady(headImg)) ||
+      isEndPoseArticulated
   );
+
+  let artHipX = wt ? wt.hipX : 0;
+  let artHipY = wt ? wt.hipY : 0;
+  let artTorsoRad = wt ? wt.torsoRad : 0;
+  let artHeadWorldRad = wt ? wt.headWorldRad : 0;
+  let artNeckX = wt ? wt.neckX : 0;
+  let artNeckY = wt ? wt.neckY : 0;
+  let artShoulderRX = wt ? wt.shoulderRX : 0;
+  let artShoulderRY = wt ? wt.shoulderRY : 0;
+  let artShoulderLX = wt ? wt.shoulderLX : 0;
+  let artShoulderLY = wt ? wt.shoulderLY : 0;
+  let endNearRelX = 10;
+  let endNearRelY = 8;
+  let endFarRelX = -5;
+  let endFarRelY = 10;
+
+  if (isEndPoseArticulated && expressionPose && botMeta.headLocal && botMeta.shoulderRLocal && botMeta.shoulderLLocal) {
+    const hipCellX = frame.hip ? frame.hip[0] : originX;
+    const hipCellY = frame.hip ? frame.hip[1] : originY - 33.0;
+    artHipX = (hipCellX - originX) * scale;
+    artHipY = feetLocalY + (hipCellY - originY) * scale;
+
+    const baseTorsoRad = ((frame.baseTorsoDeg ?? 0) * Math.PI) / 180;
+    const baseHeadRelRad = ((frame.baseHeadDeg ?? 0) * Math.PI) / 180;
+    artTorsoRad = clampBotRad(baseTorsoRad + extraTorsoRad + expressionPose.exprTorsoRad, -0.44, 0.40);
+    artHeadWorldRad = clampBotRad(artTorsoRad + baseHeadRelRad + extraHeadRad + expressionPose.exprHeadRad, -0.92, 0.86);
+
+    const cosT = Math.cos(artTorsoRad);
+    const sinT = Math.sin(artTorsoRad);
+    const hlx = botMeta.headLocal[0] * scale;
+    const hly = -botMeta.headLocal[1] * scale;
+    artNeckX = artHipX + hlx * cosT - hly * sinT;
+    artNeckY = artHipY + hlx * sinT + hly * cosT;
+
+    const srx = botMeta.shoulderRLocal[0] * scale;
+    const sry = -botMeta.shoulderRLocal[1] * scale;
+    artShoulderRX = artHipX + srx * cosT - sry * sinT;
+    artShoulderRY = artHipY + srx * sinT + sry * cosT;
+
+    const slx = botMeta.shoulderLLocal[0] * scale;
+    const sly = -botMeta.shoulderLLocal[1] * scale;
+    artShoulderLX = artHipX + slx * cosT - sly * sinT;
+    artShoulderLY = artHipY + slx * sinT + sly * cosT;
+
+    endNearRelX = expressionPose.nearHandRelX;
+    endNearRelY = expressionPose.nearHandRelY;
+    endFarRelX = expressionPose.farHandRelX;
+    endFarRelY = expressionPose.farHandRelY;
+  }
 
   const prevSmooth = ctx.imageSmoothingEnabled;
   ctx.imageSmoothingEnabled = false;
@@ -1490,8 +1591,25 @@ export function renderBotRigby(params: RenderBotRigbyParams): boolean {
     ctx.restore();
   }
 
-  // 1A. CAPA TRASERA (Live 2-Bone IK): Brazo lejano sosteniendo foregrip / guardamanos / tubo
-  if (canRenderLiveIK && wt && uaLImg && faLImg) {
+  // 1A. CAPA TRASERA (Live 2-Bone IK): Brazo lejano sosteniendo foregrip O pose victoria/derrota
+  if (isEndPoseArticulated && uaLImg && faLImg) {
+    const bendDirL: 1 | -1 = endFarRelX < -2 && endFarRelY < -2 ? -1 : 1;
+    drawBotPaintedIKArm(
+      ctx,
+      uaLImg,
+      faLImg,
+      artShoulderLX,
+      artShoulderLY,
+      artShoulderLX + endFarRelX,
+      artShoulderLY + endFarRelY,
+      scale,
+      botMeta.upperArmLen ?? 14.0,
+      botMeta.forearmLen ?? 14.0,
+      bendDirL,
+      botMeta.uaPivot,
+      botMeta.faPivot
+    );
+  } else if (canRenderLiveIK && wt && uaLImg && faLImg) {
     const targetLX = wt.foregripX !== null ? wt.foregripX : wt.offHandRestX;
     const targetLY = wt.foregripY !== null ? wt.foregripY : wt.offHandRestY;
     drawBotPaintedIKArm(
@@ -1512,7 +1630,7 @@ export function renderBotRigby(params: RenderBotRigbyParams): boolean {
   }
 
   // 1B. Cuerpo Rigby2D: Articulado en vivo con solape de 2 cortes en cintura (0 KB extra, 0 doble cinturón)
-  if (canRenderArticulated && wt && legsImg && torsoImg && headImg && botMeta.torsoBox && botMeta.headBox) {
+  if (canRenderArticulated && legsImg && torsoImg && headImg && botMeta.torsoBox && botMeta.headBox) {
     const [tox, toy, tw, th] = botMeta.torsoBox;
     const [hox, hoy, hw, hh] = botMeta.headBox;
     const torsoW = torsoImg.naturalWidth || torsoImg.width;
@@ -1533,37 +1651,57 @@ export function renderBotRigby(params: RenderBotRigbyParams): boolean {
       const beltY = (toy + th * cutLow + 0.8) * scale;
 
       ctx.save();
-      ctx.translate(wt.hipX, wt.hipY);
-      ctx.rotate(wt.torsoRad * 0.42);
+      ctx.translate(artHipX, artHipY);
+      ctx.rotate(artTorsoRad * 0.42);
       ctx.drawImage(torsoImg, 0, srcLowY, torsoW, srcLowH, beltX, beltY, beltW, beltH);
       ctx.restore();
 
       const srcUpH = Math.round(torsoH * cutHigh);
       ctx.save();
-      ctx.translate(wt.hipX, wt.hipY);
-      ctx.rotate(wt.torsoRad);
+      ctx.translate(artHipX, artHipY);
+      ctx.rotate(artTorsoRad);
       ctx.drawImage(torsoImg, 0, 0, torsoW, srcUpH, tox * scale, toy * scale, tw * scale, th * cutHigh * scale);
       ctx.restore();
     } else {
       ctx.save();
-      ctx.translate(wt.hipX, wt.hipY);
-      ctx.rotate(wt.torsoRad);
+      ctx.translate(artHipX, artHipY);
+      ctx.rotate(artTorsoRad);
       ctx.drawImage(torsoImg, tox * scale, toy * scale, tw * scale, th * scale);
       ctx.restore();
     }
 
-    // 3. Cabeza articulada desde neckX/Y (en cadena única con wt.torsoRad)
+    // 3. Cabeza articulada desde neckX/Y (en cadena única con artTorsoRad)
     ctx.save();
-    ctx.translate(wt.neckX, wt.neckY);
-    ctx.rotate(wt.headWorldRad);
+    ctx.translate(artNeckX, artNeckY);
+    ctx.rotate(artHeadWorldRad);
     ctx.drawImage(headImg, hox * scale, hoy * scale, hw * scale, hh * scale);
     ctx.restore();
   } else {
     ctx.drawImage(bodySheet, sx, sy, sw, sh, destX, destY, destW, destH);
   }
 
+  // 1B-2. CAPA DELANTERA (Subfase 3C): Brazo delantero 2-Bone IK en pose victoria/derrota del bot
+  if (isEndPoseArticulated && uaRImg && faRImg) {
+    const bendDirR: 1 | -1 = endNearRelX < -2 && endNearRelY < -2 ? -1 : 1;
+    drawBotPaintedIKArm(
+      ctx,
+      uaRImg,
+      faRImg,
+      artShoulderRX,
+      artShoulderRY,
+      artShoulderRX + endNearRelX,
+      artShoulderRY + endNearRelY,
+      scale,
+      botMeta.upperArmLen ?? 14.0,
+      botMeta.forearmLen ?? 14.0,
+      bendDirR,
+      botMeta.uaPivot,
+      botMeta.faPivot
+    );
+  }
+
   // 2. Arma real + brazo delantero 2-Bone IK + puntero táctico unificado
-  if (wt && wt.showWeapon && isWeaponSpriteDrawable(displayWeapon, weaponImg)) {
+  if (!isEndPoseArticulated && wt && wt.showWeapon && isWeaponSpriteDrawable(displayWeapon, weaponImg)) {
     const drawEquippedWeapon = () => {
       ctx.save();
       ctx.translate(wt.handX, wt.handY);

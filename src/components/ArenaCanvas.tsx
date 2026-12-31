@@ -5411,6 +5411,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
         if (bothHumansDead && s.roundActive) {
           s.roundActive = false;
+          const survivingEnemy = s.bots.find((b) => b.id !== 2 && b.state.isAlive);
+          s.roundWinnerId = survivingEnemy ? survivingEnemy.id : -1;
           s.announcement = '¡AMBOS JUGADORES HAN CAÍDO!';
           s.announcementTicks = 9999;
           sounds.playRoundGong(false);
@@ -5662,6 +5664,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
         if (isCampaignDefeated(p1Alive, p2Alive, isCoopCampaign) && s.roundActive) {
           s.roundActive = false;
+          const survivingEnemy = filterCampaignEnemyBots(s.bots, isCoopCampaign).find((b) => b.state.isAlive);
+          s.roundWinnerId = survivingEnemy ? survivingEnemy.id : -1;
           s.campaignStage = 'defeat';
           const defeatHeadline = isCoopCampaign
             ? '¡AMBOS JUGADORES HAN CAÍDO EN MODO EXTREMO!'
@@ -13196,7 +13200,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           clothIn.y = p1.y;
           clothIn.vx = p1.velocityX;
           clothIn.vy = p1.velocityY;
-          clothIn.facingRight = p1.facingRight;
+          clothIn.facingRight = p1.aimFacingRight ?? p1.facingRight;
           clothIn.isAlive = p1.isAlive;
           clothIn.isRolling = p1IsRolling;
           clothIn.groundY = p1Pose.trajectory.groundY;
@@ -13556,7 +13560,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             clothIn.y = b.y;
             clothIn.vx = b.velocityX;
             clothIn.vy = b.velocityY;
-            clothIn.facingRight = b.facingRight;
+            clothIn.facingRight = b.aimFacingRight ?? b.facingRight;
             clothIn.isAlive = b.isAlive;
             clothIn.isRolling = bIsRolling;
             clothIn.groundY = bPose.trajectory.groundY;
@@ -17207,9 +17211,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         ctx = worldCtx;
       }
 
-      // 10.7 SUBFASE 3C — TELA VERLET 2D CAPA DELANTERA (corbata Agent en worldCtx, solo tactical/ultra)
+      // 10.7 SUBFASE 3C — TELA VERLET 2D CAPA DELANTERA (corbata opaca Agent sobre pecho en fighterCtx/worldCtx)
       if (renderClothNow) {
-        renderClothSecondaryMotion(worldCtx, clothStoreRef.current, 'front');
+        renderClothSecondaryMotion(fighterCtx ?? worldCtx, clothStoreRef.current, 'front');
       }
 
       // 10.8. FOGONAZOS DEL CAÑÓN REALISTAS (1–2 frames cálidos, sin shadowBlur)

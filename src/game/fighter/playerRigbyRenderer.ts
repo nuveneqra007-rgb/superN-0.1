@@ -19,6 +19,14 @@ import { PlayerFSMState, PlayerState } from '../PlayerState';
 import { PLAYER_CONFIG } from '../PlayerController';
 import { GameConstants } from '../GameConstants';
 import { drawWeaponSprite, isWeaponSpriteDrawable } from '../render/WeaponAtlas';
+import {
+  applyRootPoseToCanvas,
+  applyRootPoseToPoint,
+  computeIdleFrameIndex,
+  getEffectiveFrameCount,
+  getPlayerLocomotionProfile,
+  RootPoseTransform,
+} from './LocomotionPhase';
 
 export type PlayerRigbySlug = 'ninja' | 'gymrat' | 'santaclo';
 
@@ -311,13 +319,15 @@ export function resolvePlayerRigbyAnim(
   return 'idle';
 }
 
-function selectPlayerRigbyFrameIndex(
+export function selectPlayerRigbyFrameIndex(
   anim: PlayerRigbyAnimName,
-  count: number,
+  frames: readonly PlayerRigbyFrameMeta[],
   p: PlayerState,
   worldTick: number,
-  rollProgress: number
+  rollProgress: number,
+  slug?: PlayerRigbySlug
 ): number {
+  const count = frames.length;
   if (count <= 1) return 0;
 
   if (anim === 'roll') {
@@ -373,15 +383,36 @@ function selectPlayerRigbyFrameIndex(
   }
 
   if (anim === 'walk' || anim === 'run') {
+    const prof = slug ? getPlayerLocomotionProfile(slug) : null;
+    const rawEff = prof
+      ? anim === 'run'
+        ? prof.run.effectiveFrames
+        : prof.walk.effectiveFrames
+      : getEffectiveFrameCount(frames);
+    const effectiveCount = Math.min(count, Math.max(1, rawEff));
+    if (typeof p.locomotionPhase === 'number' && Number.isFinite(p.locomotionPhase)) {
+      const normPhase = ((p.locomotionPhase % 1) + 1) % 1;
+      return Math.floor(normPhase * effectiveCount) % effectiveCount;
+    }
     if (typeof p.animFrame === 'number' && Number.isFinite(p.animFrame)) {
-      const cycleScale = anim === 'run' ? 1.15 : 1.0;
-      return Math.floor(Math.max(0, p.animFrame) * cycleScale) % count;
+      return Math.floor(Math.max(0, p.animFrame)) % effectiveCount;
     }
     const ticksPerFrame = anim === 'run' ? 3 : 4;
-    return Math.floor(Math.max(0, worldTick) / ticksPerFrame) % count;
+    return Math.floor(Math.max(0, worldTick) / ticksPerFrame) % effectiveCount;
   }
 
-  return Math.floor(Math.max(0, worldTick) / 4) % count;
+  if (anim === 'idle') {
+    const prof = slug ? getPlayerLocomotionProfile(slug) : null;
+    if (prof) {
+      const eff = Math.min(count, Math.max(1, prof.idle.effectiveFrames));
+      return computeIdleFrameIndex(worldTick, eff, prof.idle.targetCycleSec);
+    }
+    const effectiveCount = Math.min(count, Math.max(1, getEffectiveFrameCount(frames)));
+    return Math.floor(Math.max(0, worldTick) / 4) % effectiveCount;
+  }
+
+  const effectiveCount = Math.min(count, Math.max(1, getEffectiveFrameCount(frames)));
+  return Math.floor(Math.max(0, worldTick) / 4) % effectiveCount;
 }
 
 export interface PlayerRigbyWeaponTransform {
@@ -959,15 +990,17 @@ export function computePlayerRigbyMuzzleWorld(params: {
   player: PlayerState;
   worldTick: number;
   rollProgress?: number;
+  rootPose?: RootPoseTransform;
 }): { x: number; y: number; handWorldX: number; handWorldY: number } {
   const anim = resolvePlayerRigbyAnim(params.player, params.player.fsm === PlayerFSMState.Roll);
   const frames = getPlayerRigbyAnimFrames(params.slug, anim);
   const frameIdx = selectPlayerRigbyFrameIndex(
     anim,
-    frames.length,
+    frames,
     params.player,
     params.worldTick,
-    params.rollProgress ?? 0
+    params.rollProgress ?? 0,
+    params.slug
   );
   const frame = frames[frameIdx];
 
@@ -997,11 +1030,14 @@ export function computePlayerRigbyMuzzleWorld(params: {
     : (params.player.aimFacingRight ?? params.player.facingRight);
   const dir = facingRight ? 1 : -1;
 
+  const muzzleLocal = applyRootPoseToPoint(wt.muzzleLocalX, wt.muzzleLocalY, params.rootPose);
+  const handLocal = applyRootPoseToPoint(wt.handX, wt.handY, params.rootPose);
+
   return {
-    x: params.player.x + dir * wt.muzzleLocalX,
-    y: params.player.y + wt.muzzleLocalY,
-    handWorldX: params.player.x + dir * wt.handX,
-    handWorldY: params.player.y + wt.handY,
+    x: params.player.x + dir * muzzleLocal.x,
+    y: params.player.y + muzzleLocal.y,
+    handWorldX: params.player.x + dir * handLocal.x,
+    handWorldY: params.player.y + handLocal.y,
   };
 }
 
@@ -1014,10 +1050,11 @@ export interface RenderPlayerRigbyParams {
   isRolling: boolean;
   rollProgress: number;
   isHolstered?: boolean;
+  rootPose?: RootPoseTransform;
 }
 
 export function renderPlayerRigby(params: RenderPlayerRigbyParams): boolean {
-  const { ctx, slug, player, weaponImages, worldTick, isRolling, rollProgress, isHolstered } = params;
+  const { ctx, slug, player, weaponImages, worldTick, isRolling, rollProgress, isHolstered, rootPose } = params;
   const fullSheetImg = getPlayerRigbySheetImage(slug);
   if (!isImgReady(fullSheetImg)) {
     return false;
@@ -1028,7 +1065,7 @@ export function renderPlayerRigby(params: RenderPlayerRigbyParams): boolean {
 
   const anim = resolvePlayerRigbyAnim(player, isRolling);
   const frames = getPlayerRigbyAnimFrames(slug, anim);
-  const frameIdx = selectPlayerRigbyFrameIndex(anim, frames.length, player, worldTick, rollProgress);
+  const frameIdx = selectPlayerRigbyFrameIndex(anim, frames, player, worldTick, rollProgress, slug);
   const frame = frames[frameIdx];
 
   const scale = PLAYER_RIGBY_BASE_SCALE * entry.scale;
@@ -1130,6 +1167,7 @@ export function renderPlayerRigby(params: RenderPlayerRigbyParams): boolean {
   ctx.imageSmoothingEnabled = false;
 
   ctx.save();
+  applyRootPoseToCanvas(ctx, rootPose);
 
   if (player.fsm === PlayerFSMState.KnockedDown) {
     ctx.translate(0, feetLocalY - 12);

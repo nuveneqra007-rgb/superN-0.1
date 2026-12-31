@@ -84,6 +84,11 @@ import {
   toPlayerRigbySlug,
 } from '../game/fighter/playerRigbyRenderer';
 import {
+  advanceLocomotionPhase,
+  getBotLocomotionProfile,
+  getPlayerLocomotionProfile,
+} from '../game/fighter/LocomotionPhase';
+import {
   MAX_SHELL_CASINGS,
   MOBILE_MAX_SHELL_CASINGS,
   renderShellCasings,
@@ -12576,39 +12581,41 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
       p1.isMovingHorizontally = p1IsMovingState;
 
+      const p1RigbySlug = toPlayerRigbySlug(playerFaction || BotFaction.Ninja);
+
       if (p1IsMovingState) {
         // Al sobrepasar el umbral de velocidad (200 px/s), activar carrera
-        const isRunning = p1Speed >= PLAYER_CONFIG.RUN_THRESHOLD;
-        const totalFrames = isRunning
-          ? (s.p1SheetConfig?.runTotalFrames || 6)
-          : (s.p1SheetConfig?.totalFrames || 6);
+        const mode: 'walk' | 'run' = p1Speed >= PLAYER_CONFIG.RUN_THRESHOLD ? 'run' : 'walk';
 
-        // Distancia de zancada adaptada (más amplia en carrera rápida)
-        const isGymratP1 = (playerFaction || BotFaction.Ninja) === BotFaction.Gymrat;
-        const isSantaP1 = (playerFaction || BotFaction.Ninja) === BotFaction.Santa;
-        const strideDistancePx = isRunning ? 64 : (isGymratP1 ? 80 : (isSantaP1 ? 75 : 46));
-        const distanceThisFrame = p1Speed * (1 / 60);
-        // Para Santa Claus:
-        // - Carrera (run_santa): 12 a 14 FPS (~13.0 FPS) - zancada enérgica y pesada
-        // - Caminar (walk_santa): 8 a 10 FPS (~8.5 FPS)
-        // Para Gymrat:
-        // - Carrera (isRunning): 12 a 15 FPS (~13.5 FPS)
-        // - Caminar (!isRunning): 8 a 10 FPS (~9 FPS)
-        const framesToAdvance = isSantaP1
-          ? (isRunning
-              ? (13.0 / 60) * Math.min(1.25, Math.max(0.85, p1Speed / PLAYER_CONFIG.RUN_THRESHOLD))
-              : (8.5 / 60) * Math.min(1.2, Math.max(0.75, p1Speed / 110)))
-          : isGymratP1
-          ? (isRunning
-              ? (13.5 / 60) * Math.min(1.25, Math.max(0.85, p1Speed / PLAYER_CONFIG.RUN_THRESHOLD))
-              : (9.0 / 60) * Math.min(1.2, Math.max(0.75, p1Speed / 110)))
-          : (distanceThisFrame / strideDistancePx) * totalFrames;
-
-        p1.animFrameTimer += framesToAdvance;
-        if (p1.animFrameTimer >= 1) {
-          const step = Math.floor(p1.animFrameTimer);
-          p1.animFrame = (p1.animFrame + step) % totalFrames;
-          p1.animFrameTimer -= step;
+        if (p1RigbySlug) {
+          const prof = getPlayerLocomotionProfile(p1RigbySlug);
+          const cycle = mode === 'run' ? prof.run : prof.walk;
+          const res = advanceLocomotionPhase({
+            phase: p1.locomotionPhase ?? 0,
+            speedPxPerSec: p1Speed,
+            dtSec: 1 / 60,
+            stridePx: cycle.stridePx,
+            effectiveFrames: cycle.effectiveFrames,
+            footfalls: cycle.footfalls,
+          });
+          p1.locomotionPhase = res.nextPhase;
+          p1.locomotionMode = mode;
+          p1.animFrame = res.frameIndex;
+          p1.animFrameTimer = 0;
+        } else {
+          const isRunning = mode === 'run';
+          const totalFrames = isRunning
+            ? (s.p1SheetConfig?.runTotalFrames || 6)
+            : (s.p1SheetConfig?.totalFrames || 6);
+          const strideDistancePx = isRunning ? 64 : 46;
+          const distanceThisFrame = p1Speed * (1 / 60);
+          p1.animFrameTimer += (distanceThisFrame / strideDistancePx) * totalFrames;
+          if (p1.animFrameTimer >= 1) {
+            const step = Math.floor(p1.animFrameTimer);
+            p1.animFrame = (p1.animFrame + step) % totalFrames;
+            p1.animFrameTimer -= step;
+          }
+          p1.locomotionMode = mode;
         }
 
         // Mantener orientación según el vector de movimiento SOLO si no está apuntando/disparando/en retroceso
@@ -12625,6 +12632,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         }
       } else {
         // Al frenar por completo, volver a frame 0 (idle)
+        p1.locomotionPhase = 0;
+        p1.locomotionMode = 'idle';
         p1.animFrame = 0;
         p1.animFrameTimer = 0;
         p1.animSpeed = 1.0;
@@ -12646,31 +12655,45 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
         b.isMovingHorizontally = bIsMovingState;
 
+        const heroSlug = toPlayerRigbySlug(inst.faction);
+        const botSlug = getBotSpriteSlug(b.faction);
+        const locomotionProf = heroSlug
+          ? getPlayerLocomotionProfile(heroSlug)
+          : botSlug
+            ? getBotLocomotionProfile(botSlug)
+            : null;
+
         if (bIsMovingState) {
-          const isRunning = bSpeed >= PLAYER_CONFIG.RUN_THRESHOLD && !!s.botSheetConfig?.hasRunSheet;
-          const totalFrames = isRunning
-            ? (s.botSheetConfig?.runTotalFrames || 6)
-            : (s.botSheetConfig?.totalFrames || 14);
+          const mode: 'walk' | 'run' = bSpeed >= PLAYER_CONFIG.RUN_THRESHOLD ? 'run' : 'walk';
 
-          const isGymratBot = inst.faction === BotFaction.Gymrat;
-          const isSantaBot = inst.faction === BotFaction.Santa;
-          const strideDistancePx = isRunning ? 64 : (isGymratBot ? 80 : (isSantaBot ? 75 : 54));
-          const distanceThisFrame = bSpeed * (1 / 60);
-          const framesToAdvance = isSantaBot
-            ? (isRunning
-                ? (13.0 / 60) * Math.min(1.25, Math.max(0.85, bSpeed / PLAYER_CONFIG.RUN_THRESHOLD))
-                : (8.5 / 60) * Math.min(1.2, Math.max(0.75, bSpeed / 110)))
-            : isGymratBot
-            ? (isRunning
-                ? (13.5 / 60) * Math.min(1.25, Math.max(0.85, bSpeed / PLAYER_CONFIG.RUN_THRESHOLD))
-                : (9.0 / 60) * Math.min(1.2, Math.max(0.75, bSpeed / 110)))
-            : (distanceThisFrame / strideDistancePx) * totalFrames;
-
-          b.animFrameTimer += framesToAdvance;
-          if (b.animFrameTimer >= 1) {
-            const step = Math.floor(b.animFrameTimer);
-            b.animFrame = (b.animFrame + step) % totalFrames;
-            b.animFrameTimer -= step;
+          if (locomotionProf) {
+            const cycle = mode === 'run' ? locomotionProf.run : locomotionProf.walk;
+            const res = advanceLocomotionPhase({
+              phase: b.locomotionPhase ?? 0,
+              speedPxPerSec: bSpeed,
+              dtSec: 1 / 60,
+              stridePx: cycle.stridePx,
+              effectiveFrames: cycle.effectiveFrames,
+              footfalls: cycle.footfalls,
+            });
+            b.locomotionPhase = res.nextPhase;
+            b.locomotionMode = mode;
+            b.animFrame = res.frameIndex;
+            b.animFrameTimer = 0;
+          } else {
+            const isRunning = mode === 'run' && !!s.botSheetConfig?.hasRunSheet;
+            const totalFrames = isRunning
+              ? (s.botSheetConfig?.runTotalFrames || 6)
+              : (s.botSheetConfig?.totalFrames || 14);
+            const strideDistancePx = isRunning ? 64 : 54;
+            const distanceThisFrame = bSpeed * (1 / 60);
+            b.animFrameTimer += (distanceThisFrame / strideDistancePx) * totalFrames;
+            if (b.animFrameTimer >= 1) {
+              const step = Math.floor(b.animFrameTimer);
+              b.animFrame = (b.animFrame + step) % totalFrames;
+              b.animFrameTimer -= step;
+            }
+            b.locomotionMode = mode;
           }
 
           const botCombatLockedFacing =
@@ -12684,15 +12707,16 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             b.facingRight = b.velocityX > 0;
           }
         } else {
+          b.locomotionPhase = 0;
+          b.locomotionMode = 'idle';
           b.animFrame = 0;
           b.animFrameTimer = 0;
           b.animSpeed = 1.0;
         }
 
         // Reloj de animación Rigby2D para los 15 bots canónicos (15 FPS base, arranque en frame 0 al cambiar estado)
-        const rigbySlugTick = getBotSpriteSlug(b.faction);
-        if (rigbySlugTick) {
-          preloadBotRigbySheet(rigbySlugTick);
+        if (botSlug) {
+          preloadBotRigbySheet(botSlug);
           const nextRigbyAnim = resolveBotRigbyAnim(b, b.equippedWeapon);
           if (b.rigbyAnim !== nextRigbyAnim) {
             b.rigbyAnim = nextRigbyAnim;

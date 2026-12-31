@@ -18,6 +18,14 @@ import { PLAYER_CONFIG } from '../PlayerController';
 import { GameConstants } from '../GameConstants';
 import { drawWeaponSprite, isWeaponSpriteDrawable } from '../render/WeaponAtlas';
 import { BotSpriteSlug } from './botSpritePack';
+import {
+  applyRootPoseToCanvas,
+  applyRootPoseToPoint,
+  computeIdleFrameIndex,
+  getBotLocomotionProfile,
+  getEffectiveFrameCount,
+  RootPoseTransform,
+} from './LocomotionPhase';
 
 export type BotRigbyAnimName =
   | 'idle'
@@ -399,6 +407,8 @@ export function selectBotRigbyFrameIndex(
     rollProgress?: number;
     velocityY?: number;
     slug?: BotSpriteSlug;
+    locomotionPhase?: number;
+    worldTick?: number;
   }
 ): number {
   const frames = options?.slug
@@ -438,9 +448,31 @@ export function selectBotRigbyFrameIndex(
     return Math.min(count - 1, raw);
   }
 
-  // Locomoción cíclica: idle, walk, run
+  const effectiveCount = Math.min(count, Math.max(1, getEffectiveFrameCount(frames)));
+
+  if (anim === 'walk' || anim === 'run') {
+    if (typeof options?.locomotionPhase === 'number' && Number.isFinite(options.locomotionPhase)) {
+      const normPhase = ((options.locomotionPhase % 1) + 1) % 1;
+      return Math.floor(normPhase * effectiveCount) % effectiveCount;
+    }
+    const raw = Math.floor(Math.max(0, elapsedSec) * BOT_RIGBY_META.fps);
+    return raw % effectiveCount;
+  }
+
+  if (anim === 'idle' && options?.slug) {
+    const prof = getBotLocomotionProfile(options.slug);
+    if (prof) {
+      const eff = Math.min(count, Math.max(1, prof.idle.effectiveFrames));
+      if (typeof options.worldTick === 'number' && Number.isFinite(options.worldTick)) {
+        return computeIdleFrameIndex(options.worldTick, eff, prof.idle.targetCycleSec);
+      }
+      return Math.floor((Math.max(0, elapsedSec) / Math.max(0.01, prof.idle.targetCycleSec)) * eff) % eff;
+    }
+  }
+
+  // Locomoción cíclica: fallback idle sin slug
   const raw = Math.floor(Math.max(0, elapsedSec) * BOT_RIGBY_META.fps);
-  return raw % count;
+  return raw % effectiveCount;
 }
 
 export interface StepBotRigbyActionResult {
@@ -1001,10 +1033,11 @@ function drawBotPaintedIKArm(
 export function computeBotRigbyMuzzleWorld(params: {
   slug: BotSpriteSlug;
   bot: Pick<PlayerState, 'x' | 'y' | 'facingRight' | 'aimFacingRight' | 'aimAngle' | 'isAiming' | 'fsm' | 'equippedWeapon' | 'rigbyActionAnim' | 'rigbyActionElapsed' | 'rigbyAnim' | 'rigbyAnimTime'> &
-    Partial<Pick<PlayerState, 'hasLockedAim' | 'lockedAimAngle' | 'lockedAimFacingRight' | 'isAlive' | 'isGrappling'>>;
+    Partial<Pick<PlayerState, 'hasLockedAim' | 'lockedAimAngle' | 'lockedAimFacingRight' | 'isAlive' | 'isGrappling' | 'locomotionPhase'>>;
   anim?: BotRigbyAnimName;
   weaponType?: WeaponType;
   worldTick?: number;
+  rootPose?: RootPoseTransform;
 }): { x: number; y: number; handWorldX: number; handWorldY: number } {
   const anim = params.anim ?? params.bot.rigbyActionAnim ?? params.bot.rigbyAnim ?? 'shoot2h';
   const weaponType = params.weaponType ?? params.bot.equippedWeapon;
@@ -1035,7 +1068,11 @@ export function computeBotRigbyMuzzleWorld(params: {
     ? (params.bot.rigbyActionElapsed ?? 0)
     : (params.bot.rigbyAnimTime ?? 0);
   const frames = getBotRigbyAnimFramesForSlug(params.slug, anim);
-  const frameIdx = selectBotRigbyFrameIndex(anim, elapsed, { slug: params.slug });
+  const frameIdx = selectBotRigbyFrameIndex(anim, elapsed, {
+    slug: params.slug,
+    locomotionPhase: params.bot.locomotionPhase,
+    worldTick: params.worldTick,
+  });
   const frame = frames[frameIdx];
 
   const transform = computeBotRigbyWeaponTransform({
@@ -1057,11 +1094,14 @@ export function computeBotRigbyMuzzleWorld(params: {
       : (params.bot.aimFacingRight ?? params.bot.facingRight);
   const dir = facingRight ? 1 : -1;
 
+  const muzzleLocal = applyRootPoseToPoint(transform.muzzleLocalX, transform.muzzleLocalY, params.rootPose);
+  const handLocal = applyRootPoseToPoint(transform.handX, transform.handY, params.rootPose);
+
   return {
-    x: params.bot.x + dir * transform.muzzleLocalX,
-    y: params.bot.y + transform.muzzleLocalY,
-    handWorldX: params.bot.x + dir * transform.handX,
-    handWorldY: params.bot.y + transform.handY,
+    x: params.bot.x + dir * muzzleLocal.x,
+    y: params.bot.y + muzzleLocal.y,
+    handWorldX: params.bot.x + dir * handLocal.x,
+    handWorldY: params.bot.y + handLocal.y,
   };
 }
 
@@ -1075,6 +1115,7 @@ export interface RenderBotRigbyParams {
   rollProgress: number;
   isHolstered?: boolean;
   overrideWeaponType?: WeaponType;
+  rootPose?: RootPoseTransform;
 }
 
 /**
@@ -1083,7 +1124,7 @@ export interface RenderBotRigbyParams {
  * Retorna true si el atlas ya estaba cargado y se dibujó; false mientras carga.
  */
 export function renderBotRigby(params: RenderBotRigbyParams): boolean {
-  const { ctx, slug, bot, weaponImages, worldTick, isRolling, rollProgress, isHolstered } = params;
+  const { ctx, slug, bot, weaponImages, worldTick, isRolling, rollProgress, isHolstered, rootPose } = params;
   const sheetImg = getBotRigbySheetImage(slug);
   if (!sheetImg || !sheetImg.complete || sheetImg.naturalWidth <= 0) {
     return false;
@@ -1111,6 +1152,8 @@ export function renderBotRigby(params: RenderBotRigbyParams): boolean {
     rollProgress,
     velocityY: bot.velocityY,
     slug,
+    locomotionPhase: bot.locomotionPhase,
+    worldTick,
   });
   const frame = frames[frameIdx];
 
@@ -1187,6 +1230,7 @@ export function renderBotRigby(params: RenderBotRigbyParams): boolean {
   ctx.imageSmoothingEnabled = false;
 
   ctx.save();
+  applyRootPoseToCanvas(ctx, rootPose);
 
   // Transformaciones de postura física para derribo / levantarse / agachado
   if (bot.fsm === PlayerFSMState.KnockedDown) {

@@ -151,6 +151,8 @@ export interface PlayerState {
   animFrameTimer: number;
   animSpeed: number;
   isMovingHorizontally: boolean;
+  locomotionPhase?: number;
+  locomotionMode?: 'idle' | 'walk' | 'run';
 
   // Animación de aterrizaje vinculada a la física (Gymrat y Santa Claus)
   gymratLandingTicks?: number;
@@ -335,6 +337,8 @@ export function createPlayerState(
     animFrameTimer: 0,
     animSpeed: 1.0,
     isMovingHorizontally: false,
+    locomotionPhase: 0,
+    locomotionMode: 'idle',
     heavyChargeTicks: 0,
     isChargingHeavy: false,
     isSliding: false,

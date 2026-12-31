@@ -110,6 +110,16 @@ import {
   type StepFighterCombatInput,
 } from '../game/fighter/CombatFX';
 import {
+  ClothSecondaryMotionStore,
+  renderClothSecondaryMotion,
+  type StepClothInput,
+} from '../game/fighter/ClothSecondaryMotion';
+import {
+  FighterExpressionStore,
+  type FighterMatchPhase,
+  type StepFighterExpressionInput,
+} from '../game/fighter/FighterExpression';
+import {
   computeGroundedShadowInto,
   createGroundedShadowScratch,
   drawGroundedShadow,
@@ -950,6 +960,51 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     bowChargeTicks: 0,
     reduceImpactFlashes: false,
   });
+  // Subfase 3C: Motor de Tela Verlet 2D + Expresión Procedural (0 allocs en 60 Hz y render)
+  const clothStoreRef = useRef<ClothSecondaryMotionStore>(new ClothSecondaryMotionStore());
+  const clothInputScratchRef = useRef<StepClothInput>({
+    id: 0,
+    slug: 'ninja',
+    worldId: 'classic',
+    worldTick: 0,
+    dtSec: 1 / 60,
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    facingRight: true,
+    isAlive: true,
+    isRolling: false,
+    groundY: 501,
+    liveHeadDx: 0,
+    liveHeadDy: 0,
+    liveTorsoDx: 0,
+    liveTorsoDy: 0,
+  });
+  const expressionStoreRef = useRef<FighterExpressionStore>(new FighterExpressionStore());
+  const expressionInputScratchRef = useRef<StepFighterExpressionInput>({
+    id: 0,
+    slug: 'ninja',
+    dtSec: 1 / 60,
+    worldTick: 0,
+    vx: 0,
+    vy: 0,
+    onGround: true,
+    facingRight: true,
+    isAlive: true,
+    isRolling: false,
+    hitstunTicks: 0,
+    weaponType: WeaponType.Fists,
+    isHolstered: false,
+    weaponPickupAnimTicks: 0,
+    isAiming: false,
+    isFiring: false,
+    hasLockedAim: false,
+    isMeleeAttacking: false,
+    locomotionPhase: 0,
+    locomotionMode: 'idle',
+    matchPhase: 'fighting',
+  });
   const combatTipScratchRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const playerTipParamsScratchRef = useRef<SamplePlayerRigbyWeaponTipParams>({
     slug: 'ninja',
@@ -1089,6 +1144,17 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   }, [showHudEditor]);
 
   const showDebugOverlayRef = useRef(false);
+  const rigDebugUrlRef = useRef(false);
+  const unarmedArticulatedOverrideRef = useRef<boolean | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const qs = new URLSearchParams(window.location.search);
+    rigDebugUrlRef.current = qs.get('rigDebug') === '1';
+    const uaParam = qs.get('unarmedArticulated');
+    unarmedArticulatedOverrideRef.current =
+      uaParam === '1' ? true : uaParam === '0' ? false : null;
+  }, []);
 
   const isMatchOverRef = useRef(false);
   useEffect(() => {
@@ -1200,6 +1266,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     round: number;
     p1Score: number;
     roundActive: boolean;
+    roundWinnerId: number | null;
     announcement: string;
     announcementTicks: number;
     coopWave?: number;
@@ -3937,6 +4004,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       round: 1,
       p1Score: 0,
       roundActive: true,
+      roundWinnerId: null,
       announcement:
         isCampaignMode
           ? `MUNDO ${(campaignWorldIndex ?? 0) + 1} · DUELO 1/${getCampaignWorldByIndex(campaignWorldIndex ?? 0).stageEnemies.length + 1}`
@@ -4106,6 +4174,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     // Limpiar entradas activas y mira móvil para evitar que el luchador arranque corriendo solo al iniciar ronda 2+
     fighterDynamicsRef.current.reset();
     combatFXStoreRef.current.reset();
+    clothStoreRef.current.reset();
+    expressionStoreRef.current.reset();
     s.keys = {};
     s.keysJustPressed = {};
     mobileDirectAimRef.current = {
@@ -4285,6 +4355,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     s.smokeClouds = [];
     s.flashbangFlash = 0;
     s.roundActive = true;
+    s.roundWinnerId = null;
     if (isCampaignMode) {
       const worldDef = getCampaignWorldByIndex(campaignWorldIndex ?? 0);
       s.campaignStage = 'enemies';
@@ -5967,6 +6038,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               filterCampaignEnemyBots(s.bots, isCoopCampaign)[0];
             if (bossBot && !bossBot.state.isAlive) {
               s.roundActive = false;
+              s.roundWinnerId = p1.id;
               s.campaignStage = 'victory';
               const isFinalWorld = worldDef.index >= CAMPAIGN_WORLDS.length - 1;
               const p1HpRatio = Math.max(0, p1.health) / Math.max(1, p1.maxHealth);
@@ -6010,6 +6082,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       } else if (gameMode !== 'practice' && s.roundActive && aliveFighters.length <= 1) {
         s.roundActive = false;
         const winner = aliveFighters[0] || null;
+        s.roundWinnerId = winner ? winner.id : null;
         const p1Won = winner && winner.id === p1.id;
 
         if (winner) {
@@ -12858,6 +12931,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       const dynIn = dynamicsInputScratchRef.current;
       const combatStore = combatFXStoreRef.current;
       const combatIn = combatInputScratchRef.current;
+      const clothStore = clothStoreRef.current;
+      const clothIn = clothInputScratchRef.current;
+      const exprStore = expressionStoreRef.current;
+      const exprIn = expressionInputScratchRef.current;
+      const clothEnabledNow = gameSettingsRef.current.graphicsQuality !== 'classic';
+      const activeWorldId = s.worldConfig?.id || worldId || 'classic';
       const combatTipOut = combatTipScratchRef.current;
       const pTipParams = playerTipParamsScratchRef.current;
       const bTipParams = botTipParamsScratchRef.current;
@@ -13075,6 +13154,57 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         }
         if (p1Pose.landingTremor > 0) {
           s.screenShake = Math.max(s.screenShake, p1Pose.landingTremor);
+        }
+
+        // Subfase 3C: Expresión procedural (60 Hz) + Tela Verlet 2D (tactical/ultra, 0 coste en classic)
+        const p1MatchPhase: FighterMatchPhase =
+          !s.roundActive && s.roundWinnerId !== null
+            ? p1.id === s.roundWinnerId
+              ? 'victory'
+              : 'defeat'
+            : 'fighting';
+        exprIn.id = p1.id;
+        exprIn.slug = p1Slug;
+        exprIn.dtSec = 1 / 60;
+        exprIn.worldTick = s.worldTick;
+        exprIn.vx = p1.velocityX;
+        exprIn.vy = p1.velocityY;
+        exprIn.onGround = p1.onGround;
+        exprIn.facingRight = p1.facingRight;
+        exprIn.isAlive = p1.isAlive;
+        exprIn.isRolling = p1IsRolling;
+        exprIn.hitstunTicks = p1.hitstunTicks || 0;
+        exprIn.weaponType = p1Weapon;
+        exprIn.isHolstered = p1.equipState === 'holstered' || p1.equipState === 'holstering';
+        exprIn.weaponPickupAnimTicks = p1.weaponPickupAnimTicks || 0;
+        exprIn.isAiming = Boolean(p1.isAiming);
+        exprIn.isFiring = p1IsFiring;
+        exprIn.hasLockedAim = Boolean(p1.hasLockedAim);
+        exprIn.isMeleeAttacking = p1IsMelee || p1IsUnarmed;
+        exprIn.locomotionPhase = p1.locomotionPhase ?? 0;
+        exprIn.locomotionMode = p1.locomotionMode ?? 'idle';
+        exprIn.matchPhase = p1MatchPhase;
+        exprStore.stepInto(exprIn);
+
+        if (clothEnabledNow) {
+          clothIn.id = p1.id;
+          clothIn.slug = p1Slug;
+          clothIn.worldId = activeWorldId;
+          clothIn.worldTick = s.worldTick;
+          clothIn.dtSec = 1 / 60;
+          clothIn.x = p1.x;
+          clothIn.y = p1.y;
+          clothIn.vx = p1.velocityX;
+          clothIn.vy = p1.velocityY;
+          clothIn.facingRight = p1.facingRight;
+          clothIn.isAlive = p1.isAlive;
+          clothIn.isRolling = p1IsRolling;
+          clothIn.groundY = p1Pose.trajectory.groundY;
+          clothIn.liveHeadDx = p1Pose.headWorldDelta.x;
+          clothIn.liveHeadDy = p1Pose.headWorldDelta.y;
+          clothIn.liveTorsoDx = p1Pose.torsoWorldDelta.x;
+          clothIn.liveTorsoDy = p1Pose.torsoWorldDelta.y;
+          clothStore.stepInto(clothIn);
         }
       }
 
@@ -13384,6 +13514,57 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           }
           if (bPose.landingTremor > 0) {
             s.screenShake = Math.max(s.screenShake, bPose.landingTremor);
+          }
+
+          // Subfase 3C: Expresión procedural (60 Hz) + Tela Verlet 2D (tactical/ultra, 0 coste en classic)
+          const bMatchPhase: FighterMatchPhase =
+            !s.roundActive && s.roundWinnerId !== null
+              ? b.id === s.roundWinnerId
+                ? 'victory'
+                : 'defeat'
+              : 'fighting';
+          exprIn.id = b.id;
+          exprIn.slug = bSlug;
+          exprIn.dtSec = 1 / 60;
+          exprIn.worldTick = s.worldTick;
+          exprIn.vx = b.velocityX;
+          exprIn.vy = b.velocityY;
+          exprIn.onGround = b.onGround;
+          exprIn.facingRight = b.facingRight;
+          exprIn.isAlive = b.isAlive;
+          exprIn.isRolling = bIsRolling;
+          exprIn.hitstunTicks = b.hitstunTicks || 0;
+          exprIn.weaponType = bWeapon;
+          exprIn.isHolstered = b.equipState === 'holstered' || b.equipState === 'holstering';
+          exprIn.weaponPickupAnimTicks = b.weaponPickupAnimTicks || 0;
+          exprIn.isAiming = Boolean(b.isAiming);
+          exprIn.isFiring = bIsFiring;
+          exprIn.hasLockedAim = Boolean(b.hasLockedAim);
+          exprIn.isMeleeAttacking = bIsMelee || bIsUnarmed;
+          exprIn.locomotionPhase = b.locomotionPhase ?? 0;
+          exprIn.locomotionMode = b.locomotionMode ?? 'idle';
+          exprIn.matchPhase = bMatchPhase;
+          exprStore.stepInto(exprIn);
+
+          if (clothEnabledNow) {
+            clothIn.id = b.id;
+            clothIn.slug = bSlug;
+            clothIn.worldId = activeWorldId;
+            clothIn.worldTick = s.worldTick;
+            clothIn.dtSec = 1 / 60;
+            clothIn.x = b.x;
+            clothIn.y = b.y;
+            clothIn.vx = b.velocityX;
+            clothIn.vy = b.velocityY;
+            clothIn.facingRight = b.facingRight;
+            clothIn.isAlive = b.isAlive;
+            clothIn.isRolling = bIsRolling;
+            clothIn.groundY = bPose.trajectory.groundY;
+            clothIn.liveHeadDx = bPose.headWorldDelta.x;
+            clothIn.liveHeadDy = bPose.headWorldDelta.y;
+            clothIn.liveTorsoDx = bPose.torsoWorldDelta.x;
+            clothIn.liveTorsoDy = bPose.torsoWorldDelta.y;
+            clothStore.stepInto(clothIn);
           }
         }
 
@@ -15616,6 +15797,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             isHolstered: isHumanHolstered,
             livePose,
             combatPose: combatFXStoreRef.current.getPose(p.id),
+            expressionPose: expressionStoreRef.current.getPose(p.id),
             reduceImpactFlashes,
           });
         } else if (playerRigbySlug) {
@@ -15646,6 +15828,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             isHolstered: isHeroHolstered,
             livePose,
             combatPose: combatFXStoreRef.current.getPose(p.id),
+            expressionPose: expressionStoreRef.current.getPose(p.id),
+            unarmedArticulatedOverride: unarmedArticulatedOverrideRef.current,
             reduceImpactFlashes,
           });
         }
@@ -16952,8 +17136,22 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           }
         }
 
-        if (showDebugOverlayRef.current) {
-          renderFighterDebugOverlay({ ctx, fighter: p, charId, charW, charH });
+        if (showDebugOverlayRef.current || rigDebugUrlRef.current) {
+          renderFighterDebugOverlay({
+            ctx,
+            fighter: p,
+            charId,
+            charW,
+            charH,
+            rigDebug: rigDebugUrlRef.current,
+            slug: playerRigbySlug || botSlug || charId,
+            livePose: fighterDynamicsRef.current.getPose(p.id),
+            combatPose: combatFXStoreRef.current.getPose(p.id),
+            expressionPose: expressionStoreRef.current.getPose(p.id),
+            clothStore: clothStoreRef.current,
+            worldId: s.worldConfig?.id || worldId || 'classic',
+            worldTick: s.worldTick,
+          });
         }
       };
 
@@ -16993,6 +17191,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         renderGroundedShadow(inst.state, bShadowSlug);
       }
 
+      // 9.8 SUBFASE 3C — TELA VERLET 2D CAPA TRASERA (worldCtx, solo tactical/ultra, NUNCA fighterCtx)
+      const renderClothNow = gSet.graphicsQuality !== 'classic';
+      if (renderClothNow) {
+        renderClothSecondaryMotion(worldCtx, clothStoreRef.current, 'back');
+      }
+
       try {
         renderFighter(s.p1, s.p1Sprite, '#38bdf8', 1, false);
         for (const inst of s.bots) {
@@ -17001,6 +17205,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         }
       } finally {
         ctx = worldCtx;
+      }
+
+      // 10.7 SUBFASE 3C — TELA VERLET 2D CAPA DELANTERA (corbata Agent en worldCtx, solo tactical/ultra)
+      if (renderClothNow) {
+        renderClothSecondaryMotion(worldCtx, clothStoreRef.current, 'front');
       }
 
       // 10.8. FOGONAZOS DEL CAÑÓN REALISTAS (1–2 frames cálidos, sin shadowBlur)
@@ -17251,8 +17460,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         ctx.restore();
       }
 
-      if (showDebugOverlayRef.current) {
-        renderDebugOverlayBanner(ctx);
+      if (showDebugOverlayRef.current || rigDebugUrlRef.current) {
+        renderDebugOverlayBanner(ctx, {
+          rigDebug: rigDebugUrlRef.current,
+          worldId: s.worldConfig?.id || worldId || 'classic',
+          worldTick: s.worldTick,
+        });
       }
 
       if (fighterCtx) {

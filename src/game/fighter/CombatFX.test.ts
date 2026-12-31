@@ -529,7 +529,7 @@ describe('CombatFX — Gate C: Ciclos IK (pump/bolt), Bazooka backblast, Bow, dr
     const bx = store.fxX[idx] - muzzleX;
     const by = store.fxY[idx] - muzzleY;
     const bLen = Math.hypot(bx, by);
-    assert.ok(bLen > 15, 'Backblast debe nacer separado detrás de la boca');
+    assert.ok(bLen >= 40, `Backblast debe nacer en la tobera trasera detrás del hombro (~44px), obtenido=${bLen}`);
     const aimDirX = Math.cos(aim);
     const aimDirY = Math.sin(aim);
     const posDot = (bx / bLen) * aimDirX + (by / bLen) * aimDirY;
@@ -635,6 +635,23 @@ describe('CombatFX — Gate C: Ciclos IK (pump/bolt), Bazooka backblast, Bow, dr
     assert.ok(
       relDown.throwArcAngleRad - angleUp > 0.7,
       `El arco de lanzamiento debe variar con aimAngle (${angleUp} vs ${relDown.throwArcAngleRad})`
+    );
+
+    // 3B) Lanzamiento de granada desde inventario rápido (con Fists o Rifle equipado) también emite chispa de pin
+    const invGrStore = new CombatFXStore();
+    invGrStore.stepInto(
+      makeBaseCombatInput({
+        id: 10,
+        weaponType: WeaponType.Fists,
+        isThrowAttacking: true,
+        animName: 'throw',
+        animFrame: 0,
+      })
+    );
+    assert.equal(
+      invGrStore.getActiveFxCount(FX_KIND_GRENADE_PIN_SPARK),
+      1,
+      'Lanzar granada desde inventario con Fists equipado también debe emitir chispa de pasador'
     );
 
     // 4) Chainsaw (heavy_hip) vibración continua

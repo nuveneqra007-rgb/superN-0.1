@@ -1500,7 +1500,7 @@ export function renderPlayerRigby(params: RenderPlayerRigbyParams): boolean {
       );
     }
 
-    if (wt.isMeleeStrikeFrame) {
+    if (wt.isMeleeStrikeFrame && !combatPose) {
       ctx.save();
       ctx.strokeStyle = slug === 'ninja' ? 'rgba(248, 250, 252, 0.65)' : 'rgba(251, 191, 36, 0.55)';
       ctx.lineWidth = 2;

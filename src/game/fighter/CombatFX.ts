@@ -1134,8 +1134,9 @@ export class CombatFXStore {
         const backDirX = -fireDirX;
         const backDirY = -fireDirY;
         const backAngle = Math.atan2(backDirY, backDirX);
-        const backOriginX = muzzleWorldX + backDirX * 26;
-        const backOriginY = muzzleWorldY + backDirY * 26;
+        // Tubo real de Bazooka (muzzleX=30 + gripX*drawW=16.1 ≈ 46px): sitúa la tobera detrás del hombro
+        const backOriginX = muzzleWorldX + backDirX * 44;
+        const backOriginY = muzzleWorldY + backDirY * 44;
 
         this.spawnFx(
           FX_KIND_BAZOOKA_BACKBLAST,
@@ -1327,7 +1328,7 @@ export class CombatFXStore {
     if (!slot.initialized) {
       slot.initialized = true;
       slot.prevWeaponType = input.weaponType;
-      slot.prevDryFireCooldownTicks = input.dryFireCooldownTicks;
+      slot.prevDryFireCooldownTicks = 0;
       slot.prevBowChargeTicks = input.bowChargeTicks;
       slot.wasThrowing = false;
       slot.wasMeleeAttacking = input.isMeleeAttacking || input.isUnarmedAttacking;
@@ -1695,10 +1696,12 @@ export class CombatFXStore {
         pose.offHandCounterweightY = 1;
       }
 
-      // Al entrar en throw con Granada o Molotov -> emitir 1 chispa de pasador / mecha
+      // Al entrar en throw con Granada, Molotov o granada lanzada desde inventario rápido -> 1 chispa de pin
       if (
         !slot.wasThrowing &&
-        (input.weaponType === WeaponType.Grenade || input.weaponType === WeaponType.Molotov)
+        (input.weaponType === WeaponType.Grenade ||
+          input.weaponType === WeaponType.Molotov ||
+          profile.kind !== 'throwable')
       ) {
         const dir = input.facingRight ? 1 : -1;
         this.spawnFx(

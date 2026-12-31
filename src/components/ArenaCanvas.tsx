@@ -101,6 +101,7 @@ import {
 } from '../game/fighter/LocomotionPhase';
 import {
   FighterDynamicsStore,
+  getFighterMassKg,
   StepFighterDynamicsInput,
 } from '../game/fighter/FighterLiveDynamics';
 import {
@@ -119,6 +120,11 @@ import {
   type FighterMatchPhase,
   type StepFighterExpressionInput,
 } from '../game/fighter/FighterExpression';
+import {
+  ArticulatedDeathStore,
+  renderArticulatedDeathWorldFX,
+  type StepArticulatedDeathInput,
+} from '../game/fighter/ArticulatedDeath';
 import {
   computeGroundedShadowInto,
   createGroundedShadowScratch,
@@ -1004,6 +1010,25 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     locomotionPhase: 0,
     locomotionMode: 'idle',
     matchPhase: 'fighting',
+  });
+  // Subfase 3D: Motor de Muerte Realista Articulada F1 -> F6 (0 allocs en 60 Hz y render)
+  const deathStoreRef = useRef<ArticulatedDeathStore>(new ArticulatedDeathStore());
+  const deathInputScratchRef = useRef<StepArticulatedDeathInput>({
+    id: 0,
+    slug: 'ninja',
+    dtSec: 1 / 60,
+    worldTick: 0,
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    facingRight: true,
+    isAlive: true,
+    lastHitDir: 0,
+    groundY: 501,
+    equippedWeapon: WeaponType.Fists,
+    isHolstered: false,
+    reduceImpactFlashes: false,
   });
   const combatTipScratchRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const playerTipParamsScratchRef = useRef<SamplePlayerRigbyWeaponTipParams>({
@@ -4176,6 +4201,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     combatFXStoreRef.current.reset();
     clothStoreRef.current.reset();
     expressionStoreRef.current.reset();
+    deathStoreRef.current.reset();
     s.keys = {};
     s.keysJustPressed = {};
     mobileDirectAimRef.current = {
@@ -12939,6 +12965,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       const clothIn = clothInputScratchRef.current;
       const exprStore = expressionStoreRef.current;
       const exprIn = expressionInputScratchRef.current;
+      const deathStore = deathStoreRef.current;
+      const deathIn = deathInputScratchRef.current;
       const clothEnabledNow = gameSettingsRef.current.graphicsQuality !== 'classic';
       const activeWorldId = s.worldConfig?.id || worldId || 'classic';
       const combatTipOut = combatTipScratchRef.current;
@@ -13190,6 +13218,31 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         exprIn.matchPhase = p1MatchPhase;
         exprStore.stepInto(exprIn);
 
+        // Subfase 3D: Muerte Realista Articulada F1 -> F6 para P1 (0 allocs en 60 Hz)
+        deathIn.id = p1.id;
+        deathIn.slug = p1Slug;
+        deathIn.dtSec = 1 / 60;
+        deathIn.worldTick = s.worldTick;
+        deathIn.x = p1.x;
+        deathIn.y = p1.y;
+        deathIn.vx = p1.velocityX;
+        deathIn.vy = p1.velocityY;
+        deathIn.facingRight = p1.facingRight;
+        deathIn.isAlive = p1.isAlive;
+        deathIn.lastHitDir = p1.lastHitDir || 0;
+        deathIn.groundY = p1Pose.trajectory.groundY;
+        deathIn.equippedWeapon = p1.equippedWeapon;
+        deathIn.isHolstered = p1.equipState === 'holstered' || p1.equipState === 'holstering';
+        deathIn.reduceImpactFlashes = reduceImpactFlashesNow;
+        const p1DeathPose = deathStore.stepInto(deathIn);
+        if (p1DeathPose && p1DeathPose.justHitFloor) {
+          emitDustPuffs(p1.x, p1DeathPose.groundY, 4, 0);
+          const p1MassKg = getFighterMassKg(p1Slug);
+          if (p1MassKg >= 95) {
+            s.screenShake = Math.max(s.screenShake, p1MassKg >= 120 ? 3.4 : 2.1);
+          }
+        }
+
         if (clothEnabledNow) {
           clothIn.id = p1.id;
           clothIn.slug = p1Slug;
@@ -13208,6 +13261,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           clothIn.liveHeadDy = p1Pose.headWorldDelta.y;
           clothIn.liveTorsoDx = p1Pose.torsoWorldDelta.x;
           clothIn.liveTorsoDy = p1Pose.torsoWorldDelta.y;
+          clothIn.koHeadX = p1DeathPose ? p1DeathPose.headWorldX : undefined;
+          clothIn.koHeadY = p1DeathPose ? p1DeathPose.headWorldY : undefined;
+          clothIn.koTorsoX = p1DeathPose ? p1DeathPose.torsoWorldX : undefined;
+          clothIn.koTorsoY = p1DeathPose ? p1DeathPose.torsoWorldY : undefined;
           clothStore.stepInto(clothIn);
         }
       }
@@ -13550,6 +13607,31 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           exprIn.matchPhase = bMatchPhase;
           exprStore.stepInto(exprIn);
 
+          // Subfase 3D: Muerte Realista Articulada F1 -> F6 para Bot / J2 (0 allocs en 60 Hz)
+          deathIn.id = b.id;
+          deathIn.slug = bSlug;
+          deathIn.dtSec = 1 / 60;
+          deathIn.worldTick = s.worldTick;
+          deathIn.x = b.x;
+          deathIn.y = b.y;
+          deathIn.vx = b.velocityX;
+          deathIn.vy = b.velocityY;
+          deathIn.facingRight = b.facingRight;
+          deathIn.isAlive = b.isAlive;
+          deathIn.lastHitDir = b.lastHitDir || 0;
+          deathIn.groundY = bPose.trajectory.groundY;
+          deathIn.equippedWeapon = b.equippedWeapon;
+          deathIn.isHolstered = b.equipState === 'holstered' || b.equipState === 'holstering';
+          deathIn.reduceImpactFlashes = reduceImpactFlashesNow;
+          const bDeathPose = deathStore.stepInto(deathIn);
+          if (bDeathPose && bDeathPose.justHitFloor) {
+            emitDustPuffs(b.x, bDeathPose.groundY, 4, 0);
+            const bMassKg = getFighterMassKg(bSlug);
+            if (bMassKg >= 95) {
+              s.screenShake = Math.max(s.screenShake, bMassKg >= 120 ? 3.4 : 2.1);
+            }
+          }
+
           if (clothEnabledNow) {
             clothIn.id = b.id;
             clothIn.slug = bSlug;
@@ -13568,6 +13650,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             clothIn.liveHeadDy = bPose.headWorldDelta.y;
             clothIn.liveTorsoDx = bPose.torsoWorldDelta.x;
             clothIn.liveTorsoDy = bPose.torsoWorldDelta.y;
+            clothIn.koHeadX = bDeathPose ? bDeathPose.headWorldX : undefined;
+            clothIn.koHeadY = bDeathPose ? bDeathPose.headWorldY : undefined;
+            clothIn.koTorsoX = bDeathPose ? bDeathPose.torsoWorldX : undefined;
+            clothIn.koTorsoY = bDeathPose ? bDeathPose.torsoWorldY : undefined;
             clothStore.stepInto(clothIn);
           }
         }
@@ -15619,16 +15705,47 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             (charId === 'bot' && botSlug) || deadPlayerRigbySlug
           );
           if (isRigbyDeadTarget) {
-            // Caída física de péndulo invertido + cuerpo plano al ras del suelo + sangre estática al impactar
-            const floorY = p.y + GameConstants.HitboxStand.y / 2 + 2;
-            const deadFallProgress = fighterDynamicsRef.current.getPose(p.id)?.deathFallProgress ?? 1;
+            // Subfase 3D: Muerte Realista Articulada (F1 -> F6) con fallback clásico retrocompatible
+            const deadPose = deathStoreRef.current.getPose(p.id);
+            const floorY = deadPose ? deadPose.groundY : p.y + GameConstants.HitboxStand.y / 2 + 2;
+            const deadFallProgress =
+              deadPose?.fallProgress ?? fighterDynamicsRef.current.getPose(p.id)?.deathFallProgress ?? 1;
+            const deadReduceFlashes = Boolean(gameSettingsRef.current.reduceImpactFlashes);
             ctx.save();
             ctx.translate(p.x, floorY);
             ctx.globalAlpha = 0.96;
             const renderedDead =
-              (charId === 'bot' && botSlug && renderDeadBotRigby(ctx, botSlug, p.facingRight, deadFallProgress)) ||
-              (deadPlayerRigbySlug && renderDeadPlayerRigby(ctx, deadPlayerRigbySlug, p.facingRight, deadFallProgress));
+              (charId === 'bot' &&
+                botSlug &&
+                renderDeadBotRigby(ctx, botSlug, p.facingRight, deadFallProgress, deadPose, deadReduceFlashes)) ||
+              (deadPlayerRigbySlug &&
+                renderDeadPlayerRigby(
+                  ctx,
+                  deadPlayerRigbySlug,
+                  p.facingRight,
+                  deadFallProgress,
+                  deadPose,
+                  deadReduceFlashes
+                ));
             ctx.restore();
+            if (rigDebugUrlRef.current) {
+              renderFighterDebugOverlay({
+                ctx: worldCtx,
+                fighter: p,
+                charId,
+                charW,
+                charH,
+                rigDebug: true,
+                slug: deadPlayerRigbySlug || botSlug || charId,
+                livePose: fighterDynamicsRef.current.getPose(p.id),
+                combatPose: combatFXStoreRef.current.getPose(p.id),
+                expressionPose: expressionStoreRef.current.getPose(p.id),
+                clothStore: clothStoreRef.current,
+                deathPose: deadPose,
+                worldId: s.worldConfig?.id || worldId || 'classic',
+                worldTick: s.worldTick,
+              });
+            }
             // Jamás caer al busto de retrato rotado si el luchador pertenece al pipeline Rigby2D
             return;
           }
@@ -17153,6 +17270,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             combatPose: combatFXStoreRef.current.getPose(p.id),
             expressionPose: expressionStoreRef.current.getPose(p.id),
             clothStore: clothStoreRef.current,
+            deathPose: deathStoreRef.current.getPose(p.id),
             worldId: s.worldConfig?.id || worldId || 'classic',
             worldTick: s.worldTick,
           });
@@ -17215,6 +17333,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       if (renderClothNow) {
         renderClothSecondaryMotion(fighterCtx ?? worldCtx, clothStoreRef.current, 'front');
       }
+
+      // 10.75 SUBFASE 3D — FX DE MUERTE ARTICULADA (gotas balísticas, polvo F4 y arma desprendida en worldCtx)
+      renderArticulatedDeathWorldFX(
+        worldCtx,
+        deathStoreRef.current,
+        s.weaponImages,
+        Boolean(gSet.reduceImpactFlashes)
+      );
 
       // 10.8. FOGONAZOS DEL CAÑÓN REALISTAS (1–2 frames cálidos, sin shadowBlur)
       renderMuzzleFlashes(ctx, s.muzzleFlashes);

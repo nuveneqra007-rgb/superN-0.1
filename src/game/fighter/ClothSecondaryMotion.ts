@@ -421,6 +421,11 @@ export interface StepClothInput {
   liveHeadDy: number;
   liveTorsoDx: number;
   liveTorsoDy: number;
+  /** Subfase 3D: Anclas reales de cabeza/torso en espacio mundo durante caída KO F1..F6 */
+  koHeadX?: number;
+  koHeadY?: number;
+  koTorsoX?: number;
+  koTorsoY?: number;
 }
 
 export interface ClothFighterSlot {
@@ -653,9 +658,32 @@ export class ClothSecondaryMotionStore {
       let ax = fx + dir * cfg.anchorOffsetX + liveDx;
       let ay = fy + cfg.anchorOffsetY + liveDy;
       if (!input.isAlive) {
-        // Al caer KO, acercar el ancla al plano del suelo para drapeado natural
-        ax = fx - dir * 16 + dir * cfg.anchorOffsetX * 0.4;
-        ay = floorY - 3 < groundY - 7 ? floorY - 3 : groundY - 7;
+        // Subfase 3D: Si existen anclas articuladas KO reales, acoplar el nodo 0 a cabeza/torso en caída F1..F6
+        const useKoHead =
+          cfg.anchorPart === 'head' &&
+          input.koHeadX !== undefined &&
+          input.koHeadY !== undefined &&
+          Number.isFinite(input.koHeadX) &&
+          Number.isFinite(input.koHeadY);
+        const useKoTorso =
+          cfg.anchorPart === 'torso' &&
+          input.koTorsoX !== undefined &&
+          input.koTorsoY !== undefined &&
+          Number.isFinite(input.koTorsoX) &&
+          Number.isFinite(input.koTorsoY);
+        if (useKoHead) {
+          ax = input.koHeadX as number;
+          const ky = input.koHeadY as number;
+          ay = ky > floorY - 2 ? floorY - 2 : ky;
+        } else if (useKoTorso) {
+          ax = input.koTorsoX as number;
+          const ky = input.koTorsoY as number;
+          ay = ky > floorY - 2 ? floorY - 2 : ky;
+        } else {
+          // Fallback clásico si no se proveen coordenadas KO
+          ax = fx - dir * 16 + dir * cfg.anchorOffsetX * 0.4;
+          ay = floorY - 3 < groundY - 7 ? floorY - 3 : groundY - 7;
+        }
       } else if (ay > floorY - 2) {
         ay = floorY - 2;
       }

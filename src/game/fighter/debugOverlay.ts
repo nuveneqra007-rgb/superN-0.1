@@ -31,6 +31,7 @@ import {
   type BiomeWindSample,
   type ClothSecondaryMotionStore,
 } from './ClothSecondaryMotion';
+import type { ArticulatedDeathPose } from './ArticulatedDeath';
 
 export interface FighterDebugOverlayParams {
   ctx: CanvasRenderingContext2D;
@@ -44,6 +45,7 @@ export interface FighterDebugOverlayParams {
   combatPose?: FighterCombatPose | null;
   expressionPose?: FighterExpressionPose | null;
   clothStore?: ClothSecondaryMotionStore | null;
+  deathPose?: ArticulatedDeathPose | null;
   worldId?: string;
   worldTick?: number;
 }
@@ -139,8 +141,84 @@ export function renderFighterDebugOverlay({
   combatPose,
   expressionPose,
   clothStore,
+  deathPose,
 }: FighterDebugOverlayParams): void {
-  if (!fighter.isAlive) return;
+  if (!fighter.isAlive) {
+    if (!rigDebug || !deathPose || !deathPose.active) return;
+
+    const fx = Math.round(deathPose.feetWorldX);
+    const gy = Math.round(deathPose.groundY);
+    const legDeg = ((deathPose.legAngleRad * 180) / Math.PI).toFixed(0);
+    const torsoDeg = ((deathPose.torsoRelRad * 180) / Math.PI).toFixed(0);
+    const headDeg = ((deathPose.headRelRad * 180) / Math.PI).toFixed(0);
+
+    ctx.save();
+    // 1. Línea de suelo groundY
+    ctx.strokeStyle = 'rgba(16, 185, 129, 0.9)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(fx - 56, gy);
+    ctx.lineTo(fx + 56, gy);
+    ctx.stroke();
+
+    // 2. Cadena articulada KO (feet -> torso -> head)
+    ctx.strokeStyle = 'rgba(248, 113, 113, 0.92)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(fx, gy);
+    ctx.lineTo(Math.round(deathPose.torsoWorldX), Math.round(deathPose.torsoWorldY));
+    ctx.lineTo(Math.round(deathPose.headWorldX), Math.round(deathPose.headWorldY));
+    ctx.stroke();
+
+    drawAnchorDot(ctx, fx, gy, '#10b981', 'koFoot', true);
+    drawAnchorDot(ctx, deathPose.torsoWorldX, deathPose.torsoWorldY, '#fb923c', 'koTorso');
+    drawAnchorDot(ctx, deathPose.headWorldX, deathPose.headWorldY, '#f43f5e', 'koHead');
+
+    // 3. Vector del arma desprendida (si activa)
+    const dw = deathPose.droppedWeapon;
+    if (dw.active) {
+      drawAnchorDot(ctx, dw.x, dw.y, '#facc15', dw.settled ? 'wpn[REST]' : 'wpn');
+      if (!dw.settled) {
+        drawVectorArrow(ctx, dw.x, dw.y, dw.x + dw.vx * 0.14, dw.y + dw.vy * 0.14, '#fde047', 1.5);
+      }
+    }
+
+    // 4. Nodos de tela Verlet 2D sobre el cuerpo caído
+    const cSlot = clothStore ? clothStore.getSlot(fighter.id) : null;
+    if (cSlot && cSlot.active && cSlot.strandCount > 0) {
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+      ctx.lineWidth = 1;
+      for (let sIdx = 0; sIdx < cSlot.strandCount; sIdx++) {
+        const n = cSlot.nodeCounts[sIdx];
+        if (n < 2) continue;
+        const base = sIdx * CLOTH_MAX_NODES;
+        ctx.beginPath();
+        ctx.moveTo(Math.round(cSlot.x[base]), Math.round(cSlot.y[base]));
+        for (let i = 1; i < n; i++) {
+          ctx.lineTo(Math.round(cSlot.x[base + i]), Math.round(cSlot.y[base + i]));
+        }
+        ctx.stroke();
+      }
+    }
+
+    // 5. Etiqueta compacta KO (etapa F1..F6, groundY, ángulos)
+    const tagX = Math.round(deathPose.torsoWorldX - 46);
+    const tagY = Math.round(gy - 34);
+    const line1 = `KO ${deathPose.stage} legs=${deathPose.legsFrameKind} gY=${gy}`;
+    const line2 = `L=${legDeg}° T=${torsoDeg}° H=${headDeg}° pool=${Math.round(deathPose.bloodPoolProgress * 100)}%`;
+    ctx.font = 'bold 9px monospace';
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
+    ctx.fillRect(tagX - 3, tagY - 10, 166, 22);
+    ctx.strokeStyle = 'rgba(248, 113, 113, 0.75)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(tagX - 3, tagY - 10, 166, 22);
+    ctx.fillStyle = '#fca5a5';
+    ctx.fillText(line1, tagX, tagY - 1);
+    ctx.fillStyle = '#fde68a';
+    ctx.fillText(line2, tagX, tagY + 9);
+    ctx.restore();
+    return;
+  }
 
   const facingRight = fighter.aimFacingRight ?? fighter.facingRight;
   const dir: 1 | -1 = facingRight ? 1 : -1;

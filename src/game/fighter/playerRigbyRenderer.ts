@@ -31,6 +31,7 @@ import {
 import type { LiveFighterPose } from './FighterLiveDynamics';
 import type { FighterCombatPose } from './CombatFX';
 import type { FighterExpressionPose } from './FighterExpression';
+import { getClosedLegsWalkFrameIndex, type ArticulatedDeathPose } from './ArticulatedDeath';
 
 export type PlayerRigbySlug = 'ninja' | 'gymrat' | 'santaclo';
 
@@ -1808,20 +1809,240 @@ export function renderDeadPlayerRigby(
   ctx: CanvasRenderingContext2D,
   slug: PlayerRigbySlug,
   facingRight = true,
-  deathFallProgress = 1
+  deathFallProgress = 1,
+  deathPose?: ArticulatedDeathPose | null,
+  reduceImpactFlashes = false
 ): boolean {
+  const entry = PLAYER_RIGBY_META.players[slug];
+  if (!entry) return false;
+
+  const scale = PLAYER_RIGBY_BASE_SCALE * entry.scale;
+  const originX = PLAYER_RIGBY_META.origin[0];
+  const originY = PLAYER_RIGBY_META.origin[1];
+  const dir = facingRight ? 1 : -1;
+
+  // Subfase 3D: Render articulado de 5 segmentos (F1 -> F6) con 2 cortes en cintura y brazos IK relajados
+  if (deathPose && deathPose.active) {
+    const legsImg = loadCachedImage(entry.legsSheetUrl);
+    const torsoImg = loadCachedImage(entry.torsoUrl);
+    const headImg = loadCachedImage(entry.headUrl);
+    const uaRImg = loadCachedImage(entry.upperArmRUrl);
+    const uaLImg = loadCachedImage(entry.upperArmLUrl);
+    const faRImg = loadCachedImage(entry.forearmRUrl);
+    const faLImg = loadCachedImage(entry.forearmLUrl);
+
+    if (
+      entry.torsoBox &&
+      entry.headBox &&
+      entry.headLocal &&
+      entry.shoulderRLocal &&
+      entry.shoulderLLocal &&
+      isImgReady(legsImg) &&
+      isImgReady(torsoImg) &&
+      isImgReady(headImg) &&
+      isImgReady(uaRImg) &&
+      isImgReady(uaLImg) &&
+      isImgReady(faRImg) &&
+      isImgReady(faLImg)
+    ) {
+      const idleFrames = getPlayerRigbyAnimFrames(slug, 'idle');
+      const walkFrames = getPlayerRigbyAnimFrames(slug, 'walk');
+      let legsFrame = idleFrames[0];
+      if (deathPose.legsFrameKind === 'buckle' && walkFrames.length > 1) {
+        legsFrame = walkFrames[1];
+      } else if (deathPose.legsFrameKind === 'closed' && walkFrames.length > 0) {
+        const closedIdx = getClosedLegsWalkFrameIndex(slug);
+        legsFrame = walkFrames[closedIdx < walkFrames.length ? closedIdx : walkFrames.length - 1];
+      }
+
+      const [lsx, lsy, lsw, lsh] = legsFrame.rect;
+      const hipCellX = legsFrame.hip ? legsFrame.hip[0] : originX;
+      const hipCellY = legsFrame.hip ? legsFrame.hip[1] : originY - 33.0;
+      const hipX = (hipCellX - originX) * scale;
+      const hipY = (hipCellY - originY) * scale;
+
+      const torsoRad = deathPose.torsoRelRad;
+      const headWorldRad = torsoRad + deathPose.headRelRad;
+      const cosT = Math.cos(torsoRad);
+      const sinT = Math.sin(torsoRad);
+
+      const hlx = entry.headLocal[0] * scale;
+      const hly = -entry.headLocal[1] * scale;
+      const neckX = hipX + hlx * cosT - hly * sinT;
+      const neckY = hipY + hlx * sinT + hly * cosT;
+
+      const srx = entry.shoulderRLocal[0] * scale;
+      const sry = -entry.shoulderRLocal[1] * scale;
+      const shoulderRX = hipX + srx * cosT - sry * sinT;
+      const shoulderRY = hipY + srx * sinT + sry * cosT;
+
+      const slx = entry.shoulderLLocal[0] * scale;
+      const sly = -entry.shoulderLLocal[1] * scale;
+      const shoulderLX = hipX + slx * cosT - sly * sinT;
+      const shoulderLY = hipY + slx * sinT + sly * cosT;
+
+      const p = deathPose.fallProgress;
+      const lieThicknessY = 7.5 * p;
+      const fallRot = deathPose.fallDir * deathPose.legAngleRad;
+      const [tox, toy, tw, th] = entry.torsoBox;
+      const [hox, hoy, hw, hh] = entry.headBox;
+      const torsoW = torsoImg.naturalWidth || torsoImg.width;
+      const torsoH = torsoImg.naturalHeight || torsoImg.height;
+
+      const prevSmooth = ctx.imageSmoothingEnabled;
+      ctx.imageSmoothingEnabled = false;
+
+      ctx.save();
+      // 1. Sombra de contacto progresiva bajo el cuerpo cayendo
+      ctx.fillStyle = 'rgba(6, 8, 12, 0.48)';
+      ctx.beginPath();
+      ctx.ellipse(
+        deathPose.fallDir * 16 * p * scale,
+        -1,
+        (17 + 19 * p) * scale,
+        4,
+        0,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+
+      // 2. Charco de sangre pixel-art progresivo (25% -> 100%) bajo la cabeza al impactar F4..F6
+      if (deathPose.bloodPoolProgress > 0.02) {
+        const bp = deathPose.bloodPoolProgress > 1 ? 1 : deathPose.bloodPoolProgress;
+        const poolScale = 0.25 + 0.75 * bp;
+        const bx = Math.round(deathPose.fallDir * 44 * scale);
+        const wOuter = Math.max(6, Math.round(24 * poolScale));
+        const wMid = Math.max(4, Math.round(18 * poolScale));
+        const wHi = Math.max(2, Math.round(8 * poolScale));
+        ctx.fillStyle = '#450a0a';
+        ctx.fillRect(bx - (wOuter >> 1), -2, wOuter, 3);
+        ctx.fillRect(bx - Math.round(wOuter * 0.38), -4, Math.max(4, Math.round(wOuter * 0.74)), 2);
+        ctx.fillStyle = '#7f1d1d';
+        ctx.fillRect(bx - (wMid >> 1), -2, wMid, 2);
+        ctx.fillRect(bx - Math.round(wMid * 0.34), -3, Math.max(3, Math.round(wMid * 0.68)), 2);
+        ctx.fillStyle = reduceImpactFlashes ? '#991b1b' : '#b91c1c';
+        ctx.fillRect(bx - (wHi >> 1), -2, wHi, 1);
+      }
+
+      // 3. Cadena articulada de 5 segmentos pivotada en los pies
+      ctx.save();
+      ctx.translate(0, -lieThicknessY - deathPose.feetLiftY);
+      ctx.rotate(fallRot);
+      ctx.scale(dir, 1);
+
+      // 3A. Brazo lejano (2-Bone IK relajado)
+      drawPaintedIKArm(
+        ctx,
+        uaLImg,
+        faLImg,
+        shoulderLX,
+        shoulderLY,
+        shoulderLX + deathPose.farArmTargetX,
+        shoulderLY + deathPose.farArmTargetY,
+        scale,
+        entry.upperArmLen ?? 14.0,
+        entry.forearmLen ?? 14.0,
+        1,
+        entry.uaPivot,
+        entry.faPivot
+      );
+
+      // 3B. Piernas (idle / buckle / pies cerrados walk[7|6])
+      ctx.drawImage(
+        legsImg,
+        lsx,
+        lsy,
+        lsw,
+        lsh,
+        -originX * scale,
+        -originY * scale,
+        lsw * scale,
+        lsh * scale
+      );
+
+      // 3C. Cintura con sistema de 2 cortes (0 KB extra, 0 doble cinturón) + Torso superior
+      if (torsoW > 0 && torsoH > 0) {
+        const cutLow = 0.66;
+        const cutHigh = 0.72;
+        const srcLowY = Math.round(torsoH * cutLow);
+        const srcLowH = torsoH - srcLowY;
+        const beltW = tw * 1.04 * scale;
+        const beltH = th * (1 - cutLow) * scale;
+        const beltX = (tox - tw * 0.02) * scale;
+        const beltY = (toy + th * cutLow + 0.8) * scale;
+
+        ctx.save();
+        ctx.translate(hipX, hipY);
+        ctx.rotate(torsoRad * 0.42);
+        ctx.drawImage(torsoImg, 0, srcLowY, torsoW, srcLowH, beltX, beltY, beltW, beltH);
+        ctx.restore();
+
+        const srcUpH = Math.round(torsoH * cutHigh);
+        ctx.save();
+        ctx.translate(hipX, hipY);
+        ctx.rotate(torsoRad);
+        ctx.drawImage(torsoImg, 0, 0, torsoW, srcUpH, tox * scale, toy * scale, tw * scale, th * cutHigh * scale);
+        ctx.restore();
+      } else {
+        ctx.save();
+        ctx.translate(hipX, hipY);
+        ctx.rotate(torsoRad);
+        ctx.drawImage(torsoImg, tox * scale, toy * scale, tw * scale, th * scale);
+        ctx.restore();
+      }
+
+      // 3D. Cabeza articulada + herida de sien pixel-art
+      ctx.save();
+      ctx.translate(neckX, neckY);
+      ctx.rotate(headWorldRad);
+      ctx.drawImage(headImg, hox * scale, hoy * scale, hw * scale, hh * scale);
+      if (deathPose.headBloodAlpha > 0.05) {
+        const prevA = ctx.globalAlpha;
+        ctx.globalAlpha = prevA * deathPose.headBloodAlpha * (reduceImpactFlashes ? 0.65 : 1);
+        const wx = Math.round((hox + hw * 0.56) * scale);
+        const wy = Math.round((hoy + hh * 0.44) * scale);
+        ctx.fillStyle = '#7f1d1d';
+        ctx.fillRect(wx - 2, wy, 4, 3);
+        ctx.fillStyle = reduceImpactFlashes ? '#991b1b' : '#dc2626';
+        ctx.fillRect(wx - 1, wy + 1, 2, 2);
+        ctx.fillRect(wx + 1, wy + 2, 2, 1);
+        ctx.globalAlpha = prevA;
+      }
+      ctx.restore();
+
+      // 3E. Brazo cercano (2-Bone IK relajado)
+      drawPaintedIKArm(
+        ctx,
+        uaRImg,
+        faRImg,
+        shoulderRX,
+        shoulderRY,
+        shoulderRX + deathPose.nearArmTargetX,
+        shoulderRY + deathPose.nearArmTargetY,
+        scale,
+        entry.upperArmLen ?? 14.0,
+        entry.forearmLen ?? 14.0,
+        1,
+        entry.uaPivot,
+        entry.faPivot
+      );
+
+      ctx.restore();
+      ctx.restore();
+
+      ctx.imageSmoothingEnabled = prevSmooth;
+      return true;
+    }
+  }
+
+  // Fallback clásico 100 % retrocompatible (si no se pasa deathPose o aún cargan assets articulados)
   const sheetImg = getPlayerRigbySheetImage(slug);
   if (!isImgReady(sheetImg)) {
     return false;
   }
-  const entry = PLAYER_RIGBY_META.players[slug];
-  if (!entry) return false;
   const frame = getPlayerRigbyAnimFrames(slug, 'idle')[0];
-  const scale = PLAYER_RIGBY_BASE_SCALE * entry.scale;
-  const originX = PLAYER_RIGBY_META.origin[0];
-  const originY = PLAYER_RIGBY_META.origin[1];
   const [sx, sy, sw, sh] = frame.rect;
-  const dir = facingRight ? 1 : -1;
   const p = Number.isFinite(deathFallProgress)
     ? Math.max(0, Math.min(1, deathFallProgress))
     : 1;

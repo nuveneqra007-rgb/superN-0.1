@@ -65,6 +65,10 @@ export interface EmissiveFighterSnapshot {
   hasLockedAim?: boolean;
   fsm: PlayerFSMState;
   faction?: BotFaction | string;
+  liveHeadDx?: number;
+  liveHeadDy?: number;
+  liveTorsoDx?: number;
+  liveTorsoDy?: number;
 }
 
 export interface ComputedEmissiveNode {
@@ -255,11 +259,13 @@ export function computeFighterEmissiveNodes(
   for (let i = 0; i < profile.emitters.length; i++) {
     const em = profile.emitters[i];
     const crouchDy = isCrouching ? (em.region === 'head' ? 11 : 6) : 0;
+    const liveDx = em.region === 'head' ? (fighter.liveHeadDx ?? 0) : (fighter.liveTorsoDx ?? 0);
+    const liveDy = em.region === 'head' ? (fighter.liveHeadDy ?? 0) : (fighter.liveTorsoDy ?? 0);
     const pulse = 1 - em.pulseAmp * 0.5 + Math.sin(timeSec * em.pulseSpeed + fighter.id * 1.7 + i * 1.3) * (em.pulseAmp * 0.5);
     const alpha = Math.max(0.1, Math.min(1, (em.alpha + (isAimActive ? em.aimBoost : 0)) * pulse));
 
-    const cx = fighter.x + em.dx * dir;
-    const cy = fighter.y + em.dy + crouchDy;
+    const cx = fighter.x + em.dx * dir + liveDx;
+    const cy = fighter.y + em.dy + crouchDy + liveDy;
     nodes.push({
       x: Math.round(cx - em.w * 0.5),
       y: Math.round(cy - em.h * 0.5),
@@ -309,8 +315,8 @@ export function renderFighterEmissives(
         const dir = f.facingRight ? 1 : -1;
         const pulse = 0.86 + 0.14 * Math.sin(timeSec * 3.4 + f.id);
         dynLights.push({
-          x: f.x + pl.dx * dir,
-          y: f.y + pl.dy,
+          x: f.x + pl.dx * dir + (f.liveTorsoDx ?? 0),
+          y: f.y + pl.dy + (f.liveTorsoDy ?? 0),
           radiusPx: pl.radiusPx,
           intensity: pl.intensity * pulse,
           color: pl.color,

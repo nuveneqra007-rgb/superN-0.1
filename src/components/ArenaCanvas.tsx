@@ -89,6 +89,17 @@ import {
   getPlayerLocomotionProfile,
 } from '../game/fighter/LocomotionPhase';
 import {
+  FighterDynamicsStore,
+  StepFighterDynamicsInput,
+} from '../game/fighter/FighterLiveDynamics';
+import {
+  computeGroundedShadowInto,
+  createGroundedShadowScratch,
+  drawGroundedShadow,
+  GroundedShadowGeometry,
+  GroundedShadowParams,
+} from '../game/fighter/GroundedShadow';
+import {
   MAX_SHELL_CASINGS,
   MOBILE_MAX_SHELL_CASINGS,
   renderShellCasings,
@@ -239,7 +250,10 @@ import {
   renderPixelCrate,
   renderPixelBarrel,
 } from '../game/world/mapRenderer';
-import { renderFighterEmissives } from '../game/render/FighterEmissives';
+import {
+  EmissiveFighterSnapshot,
+  renderFighterEmissives,
+} from '../game/render/FighterEmissives';
 
 export interface TutorialStepInfo {
   title: string;
@@ -858,6 +872,50 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     key: '',
   });
   const lastHudSigRef = useRef<string>('');
+
+  // Fase 3A v2.0: Motor físico de cinemática viva (0 allocations en el loop fijo de 60 Hz y render)
+  const fighterDynamicsRef = useRef<FighterDynamicsStore>(new FighterDynamicsStore());
+  const dynamicsInputScratchRef = useRef<StepFighterDynamicsInput>({
+    id: 0,
+    slug: 'ninja',
+    dtSec: 1 / 60,
+    worldTick: 0,
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    onGround: true,
+    facingRight: true,
+    isAlive: true,
+    fsm: PlayerFSMState.Idle,
+    isRolling: false,
+    rollProgress: 0,
+    isAiming: false,
+    hasLockedAim: false,
+    hitstunTicks: 0,
+    hitFlashTicks: 0,
+    lastHitDir: 0,
+    health: 100,
+    maxHealth: 100,
+    locomotionPhase: 0,
+    locomotionMode: 'idle',
+    reduceImpactFlashes: false,
+    platforms: [],
+  });
+  const shadowScratchRef = useRef<GroundedShadowGeometry>(createGroundedShadowScratch());
+  const shadowParamsScratchRef = useRef<GroundedShadowParams>({
+    x: 0,
+    y: 0,
+    slug: 'ninja',
+    onGround: true,
+    isAlive: true,
+    fsm: PlayerFSMState.Idle,
+    isRolling: false,
+    rootScaleX: 1,
+    platforms: [],
+  });
+  const hitFlashScratchCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const emissiveSnapshotsScratchRef = useRef<EmissiveFighterSnapshot[]>([]);
   const p1NearRackRef = useRef<boolean>(false);
   const renderSurfaceRef = useRef<RenderSurface | null>(null);
   const glCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -1386,17 +1444,20 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     const shooterBotRigbySlug =
       shooterCharId === 'bot' ? getBotSpriteSlug(shooter.faction) : null;
     const shooterPlayerRigbySlug = toPlayerRigbySlug(shooterCharId);
+    const shooterRootPose = fighterDynamicsRef.current.getPose(shooter.id)?.rootPose;
     const rigbyMuzzleWorld = shooterBotRigbySlug
       ? computeBotRigbyMuzzleWorld({
           slug: shooterBotRigbySlug,
           bot: shooter,
           worldTick: s.worldTick,
+          rootPose: shooterRootPose,
         })
       : shooterPlayerRigbySlug
       ? computePlayerRigbyMuzzleWorld({
           slug: shooterPlayerRigbySlug,
           player: shooter,
           worldTick: s.worldTick,
+          rootPose: shooterRootPose,
         })
       : null;
 
@@ -3921,6 +3982,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     const s = stateRef.current;
 
     // Limpiar entradas activas y mira móvil para evitar que el luchador arranque corriendo solo al iniciar ronda 2+
+    fighterDynamicsRef.current.reset();
     s.keys = {};
     s.keysJustPressed = {};
     mobileDirectAimRef.current = {
@@ -12422,6 +12484,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                       slug: bRigbySlug,
                       bot: b,
                       worldTick: s.worldTick,
+                      rootPose: fighterDynamicsRef.current.getPose(b.id)?.rootPose,
                     });
                     emitWeaponFire(b, muzzlePos.x, muzzlePos.y, undefined, '#f87171');
                   }
@@ -12444,6 +12507,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                       anim: 'throw',
                       weaponType: b.rigbyThrowWeaponType || WeaponType.Grenade,
                       worldTick: s.worldTick,
+                      rootPose: fighterDynamicsRef.current.getPose(b.id)?.rootPose,
                     });
                     s.projectiles.push({
                       id: s.nextEntityId++,
@@ -12582,6 +12646,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       p1.isMovingHorizontally = p1IsMovingState;
 
       const p1RigbySlug = toPlayerRigbySlug(playerFaction || BotFaction.Ninja);
+      let p1FootfallRun = false;
 
       if (p1IsMovingState) {
         // Al sobrepasar el umbral de velocidad (200 px/s), activar carrera
@@ -12602,6 +12667,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           p1.locomotionMode = mode;
           p1.animFrame = res.frameIndex;
           p1.animFrameTimer = 0;
+          if (res.footfallTriggered && mode === 'run') {
+            p1FootfallRun = true;
+          }
         } else {
           const isRunning = mode === 'run';
           const totalFrames = isRunning
@@ -12639,6 +12707,77 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         p1.animSpeed = 1.0;
       }
 
+      // Helper de polvo ligero para pisadas, derrape, aterrizaje y rebote KO (0 allocs en el paso de dinámicas)
+      const emitDustPuffs = (fx: number, fy: number, count: number, dirBiasX: number) => {
+        if (s.particles.length > 260) return;
+        for (let i = 0; i < count; i++) {
+          const spread = (i - (count - 1) * 0.5) * 28;
+          s.particles.push({
+            x: fx + (i - count * 0.5) * 4,
+            y: fy - 2,
+            vx: dirBiasX + spread + (Math.random() - 0.5) * 26,
+            vy: -22 - Math.random() * 32,
+            life: 14 + Math.floor(Math.random() * 8),
+            maxLife: 22,
+            color: '#cbd5e1',
+            size: 2.2 + Math.random() * 1.4,
+          });
+        }
+      };
+
+      const dynStore = fighterDynamicsRef.current;
+      const dynIn = dynamicsInputScratchRef.current;
+      const reduceImpactFlashesNow = Boolean(gameSettingsRef.current.reduceImpactFlashes);
+
+      // Paso fijo 60 Hz de Cinemática Física Viva para P1
+      {
+        const p1Slug = p1RigbySlug || getBotSpriteSlug(p1.faction) || 'ninja';
+        const p1IsRolling =
+          p1.fsm === PlayerFSMState.Roll || s.p1Controller.state === ControllerState.Roll;
+        dynIn.id = p1.id;
+        dynIn.slug = p1Slug;
+        dynIn.dtSec = 1 / 60;
+        dynIn.worldTick = s.worldTick;
+        dynIn.x = p1.x;
+        dynIn.y = p1.y;
+        dynIn.vx = p1.velocityX;
+        dynIn.vy = p1.velocityY;
+        dynIn.onGround = p1.onGround;
+        dynIn.facingRight = p1.facingRight;
+        dynIn.isAlive = p1.isAlive;
+        dynIn.fsm = p1.fsm;
+        dynIn.isRolling = p1IsRolling;
+        dynIn.rollProgress = s.p1Controller.rollProgress;
+        dynIn.isAiming = Boolean(p1.isAiming);
+        dynIn.hasLockedAim = Boolean(p1.hasLockedAim);
+        dynIn.hitstunTicks = p1.hitstunTicks || 0;
+        dynIn.hitFlashTicks = p1.hitFlashTicks || 0;
+        dynIn.lastHitDir = p1.lastHitDir || 0;
+        dynIn.health = p1.health;
+        dynIn.maxHealth = p1.maxHealth;
+        dynIn.locomotionPhase = p1.locomotionPhase ?? 0;
+        dynIn.locomotionMode = p1.locomotionMode ?? 'idle';
+        dynIn.reduceImpactFlashes = reduceImpactFlashesNow;
+        dynIn.platforms = s.platforms;
+        const p1Pose = dynStore.stepInto(dynIn);
+        const p1FeetY = p1.y + GameConstants.HitboxStand.y * 0.5;
+        if (p1Pose.landingDust) {
+          emitDustPuffs(p1.x, p1FeetY, 3 + Math.round(p1Pose.landingIntensity * 3), 0);
+        }
+        if (p1Pose.skidDust) {
+          emitDustPuffs(p1.x, p1FeetY, 2, p1.velocityX >= 0 ? -36 : 36);
+        }
+        if (p1Pose.koBounceDust) {
+          emitDustPuffs(p1.x, p1FeetY, 3, 0);
+        }
+        if (p1FootfallRun) {
+          emitDustPuffs(p1.x, p1FeetY, 1, p1.facingRight ? -24 : 24);
+        }
+        if (p1Pose.landingTremor > 0) {
+          s.screenShake = Math.max(s.screenShake, p1Pose.landingTremor);
+        }
+      }
+
       // 2. BOTS / J2: Detección de movimiento horizontal y animación sincronizada
       for (const inst of s.bots) {
         const b = inst.state;
@@ -12662,6 +12801,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           : botSlug
             ? getBotLocomotionProfile(botSlug)
             : null;
+        let bFootfallRun = false;
 
         if (bIsMovingState) {
           const mode: 'walk' | 'run' = bSpeed >= PLAYER_CONFIG.RUN_THRESHOLD ? 'run' : 'walk';
@@ -12680,6 +12820,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             b.locomotionMode = mode;
             b.animFrame = res.frameIndex;
             b.animFrameTimer = 0;
+            if (res.footfallTriggered && mode === 'run') {
+              bFootfallRun = true;
+            }
           } else {
             const isRunning = mode === 'run' && !!s.botSheetConfig?.hasRunSheet;
             const totalFrames = isRunning
@@ -12712,6 +12855,60 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           b.animFrame = 0;
           b.animFrameTimer = 0;
           b.animSpeed = 1.0;
+        }
+
+        // Paso fijo 60 Hz de Cinemática Física Viva para Bot / J2
+        {
+          const bSlug = heroSlug || botSlug || 'thug';
+          const bIsHumanP2 = isTwoPlayerLocal && inst.id === 2;
+          const bIsRolling =
+            b.fsm === PlayerFSMState.Roll ||
+            (inst.controller ? inst.controller.state === ControllerState.Roll : false);
+          const bRollProg = bIsHumanP2
+            ? s.p2Controller.rollProgress
+            : Math.min(1, Math.max(0, 1 - b.rollTicks / (GameConstants.RollDurationTicks || 18)));
+          dynIn.id = b.id;
+          dynIn.slug = bSlug;
+          dynIn.dtSec = 1 / 60;
+          dynIn.worldTick = s.worldTick;
+          dynIn.x = b.x;
+          dynIn.y = b.y;
+          dynIn.vx = b.velocityX;
+          dynIn.vy = b.velocityY;
+          dynIn.onGround = b.onGround;
+          dynIn.facingRight = b.facingRight;
+          dynIn.isAlive = b.isAlive;
+          dynIn.fsm = b.fsm;
+          dynIn.isRolling = bIsRolling;
+          dynIn.rollProgress = bRollProg;
+          dynIn.isAiming = Boolean(b.isAiming);
+          dynIn.hasLockedAim = Boolean(b.hasLockedAim);
+          dynIn.hitstunTicks = b.hitstunTicks || 0;
+          dynIn.hitFlashTicks = b.hitFlashTicks || 0;
+          dynIn.lastHitDir = b.lastHitDir || 0;
+          dynIn.health = b.health;
+          dynIn.maxHealth = b.maxHealth;
+          dynIn.locomotionPhase = b.locomotionPhase ?? 0;
+          dynIn.locomotionMode = b.locomotionMode ?? 'idle';
+          dynIn.reduceImpactFlashes = reduceImpactFlashesNow;
+          dynIn.platforms = s.platforms;
+          const bPose = dynStore.stepInto(dynIn);
+          const bFeetY = b.y + GameConstants.HitboxStand.y * 0.5;
+          if (bPose.landingDust) {
+            emitDustPuffs(b.x, bFeetY, 3 + Math.round(bPose.landingIntensity * 3), 0);
+          }
+          if (bPose.skidDust) {
+            emitDustPuffs(b.x, bFeetY, 2, b.velocityX >= 0 ? -36 : 36);
+          }
+          if (bPose.koBounceDust) {
+            emitDustPuffs(b.x, bFeetY, 3, 0);
+          }
+          if (bFootfallRun) {
+            emitDustPuffs(b.x, bFeetY, 1, b.facingRight ? -24 : 24);
+          }
+          if (bPose.landingTremor > 0) {
+            s.screenShake = Math.max(s.screenShake, bPose.landingTremor);
+          }
         }
 
         // Reloj de animación Rigby2D para los 15 bots canónicos (15 FPS base, arranque en frame 0 al cambiar estado)
@@ -14761,14 +14958,15 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             (charId === 'bot' && botSlug) || deadPlayerRigbySlug
           );
           if (isRigbyDeadTarget) {
-            // Cuerpo 100% plano al ras del suelo (sin inclinación fantasma) + sangre estática en la cabeza
+            // Caída física de péndulo invertido + cuerpo plano al ras del suelo + sangre estática al impactar
             const floorY = p.y + GameConstants.HitboxStand.y / 2 + 2;
+            const deadFallProgress = fighterDynamicsRef.current.getPose(p.id)?.deathFallProgress ?? 1;
             ctx.save();
             ctx.translate(p.x, floorY);
             ctx.globalAlpha = 0.96;
             const renderedDead =
-              (charId === 'bot' && botSlug && renderDeadBotRigby(ctx, botSlug, p.facingRight)) ||
-              (deadPlayerRigbySlug && renderDeadPlayerRigby(ctx, deadPlayerRigbySlug, p.facingRight));
+              (charId === 'bot' && botSlug && renderDeadBotRigby(ctx, botSlug, p.facingRight, deadFallProgress)) ||
+              (deadPlayerRigbySlug && renderDeadPlayerRigby(ctx, deadPlayerRigbySlug, p.facingRight, deadFallProgress));
             ctx.restore();
             // Jamás caer al busto de retrato rotado si el luchador pertenece al pipeline Rigby2D
             return;
@@ -14810,11 +15008,33 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           return;
         }
 
+        let usingHitFlashScratch = false;
+        const hitScratchOffsetX = 80;
+        const hitScratchOffsetY = 96;
         if (fighterCtx) {
           ctx = fighterCtx;
+        } else if (p.hitFlashTicks > 0) {
+          let scratch = hitFlashScratchCanvasRef.current;
+          if (!scratch && typeof document !== 'undefined') {
+            scratch = document.createElement('canvas');
+            scratch.width = 160;
+            scratch.height = 160;
+            hitFlashScratchCanvasRef.current = scratch;
+          }
+          const sCtx = scratch ? scratch.getContext('2d') : null;
+          if (scratch && sCtx) {
+            sCtx.clearRect(0, 0, scratch.width, scratch.height);
+            sCtx.imageSmoothingEnabled = false;
+            ctx = sCtx;
+            usingHitFlashScratch = true;
+          }
         }
         ctx.save();
-        ctx.translate(p.x, p.y);
+        if (usingHitFlashScratch) {
+          ctx.translate(hitScratchOffsetX, hitScratchOffsetY);
+        } else {
+          ctx.translate(p.x, p.y);
+        }
 
         const isRolling =
           p.fsm === PlayerFSMState.Roll ||
@@ -14828,16 +15048,25 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           ctx.globalAlpha = 0.5;
         }
 
-        // F7.3: Reacción física/visual al recibir golpe (flinch + destello blanco seco de 2 frames)
-        const flinch = computeFlinchTransform({
-          hitstunTicks: p.hitstunTicks || 0,
-          hitFlashTicks: p.hitFlashTicks || 0,
-          facingRight: p.facingRight,
-          lastHitDir: p.lastHitDir,
-        });
-        if (flinch.offsetX !== 0 || flinch.tiltRad !== 0) {
-          ctx.translate(flinch.offsetX, 0);
-          ctx.rotate(flinch.tiltRad);
+        const playerRigbySlug = charId !== 'bot' ? toPlayerRigbySlug(charId) : null;
+        const isRigbyFighter = Boolean((charId === 'bot' && botSlug) || playerRigbySlug);
+        const livePose = fighterDynamicsRef.current.getPose(p.id);
+        const reduceImpactFlashes = Boolean(gameSettingsRef.current.reduceImpactFlashes);
+
+        // F7.3: Solo sprites legacy no-Rigby usan rotación al centro; Rigby2D usa whiplash direccional anclado en pies
+        let showLegacyWhiteFlash = false;
+        if (!isRigbyFighter) {
+          const flinch = computeFlinchTransform({
+            hitstunTicks: p.hitstunTicks || 0,
+            hitFlashTicks: p.hitFlashTicks || 0,
+            facingRight: p.facingRight,
+            lastHitDir: p.lastHitDir,
+          });
+          showLegacyWhiteFlash = flinch.showWhiteFlash;
+          if (flinch.offsetX !== 0 || flinch.tiltRad !== 0) {
+            ctx.translate(flinch.offsetX, 0);
+            ctx.rotate(flinch.tiltRad);
+          }
         }
 
         // Aura pulsante durante la carga de Heavy Smash
@@ -14880,8 +15109,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
         // Rama exclusiva 100% Rigby2D para los 15 bots canónicos y los 3 protagonistas (cero mezcla con sprites legacy ni retratos)
         let renderedByBotRigby = false;
-        const playerRigbySlug = charId !== 'bot' ? toPlayerRigbySlug(charId) : null;
-        const isRigbyFighter = Boolean((charId === 'bot' && botSlug) || playerRigbySlug);
         if (charId === 'bot' && botSlug) {
           const rigbyRollProgress = isP1
             ? s.p1Controller.rollProgress
@@ -14908,6 +15135,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             isRolling: Boolean(isRolling),
             rollProgress: rigbyRollProgress,
             isHolstered: isHumanHolstered,
+            livePose,
+            reduceImpactFlashes,
           });
         } else if (playerRigbySlug) {
           preloadPlayerRigbySheet(playerRigbySlug);
@@ -14935,6 +15164,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             isRolling: Boolean(isRolling),
             rollProgress: heroRollProgress,
             isHolstered: isHeroHolstered,
+            livePose,
+            reduceImpactFlashes,
           });
         }
 
@@ -16055,8 +16286,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           ctx.fillRect(drawX + 18, drawY + 10, 8, 8);
         }
 
-        if (flinch.showWhiteFlash) {
-          // Flash de impacto rápido sin ctx.filter (overlay aditivo ligero sobre el cuerpo del luchador)
+        if (showLegacyWhiteFlash) {
+          // Flash de impacto rápido para sprites legacy sin ctx.filter
           ctx.save();
           ctx.globalCompositeOperation = 'lighter';
           ctx.fillStyle = 'rgba(255, 255, 255, 0.48)';
@@ -16122,16 +16353,24 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           }
         }
 
-        // Destello blanco rápido en impacto (Hit Flash Feedback retro)
-        if (p.hitFlashTicks > 0) {
+        // Destello blanco rápido en impacto (solo sobre canvas transparente: fighterCtx o hitFlashScratchCanvas, jamás bloque blanco sobre el mapa en Classic 2D)
+        if (p.hitFlashTicks > 0 && (ctx === fighterCtx || usingHitFlashScratch)) {
+          const flashScale = reduceImpactFlashes ? 0.4 : 1.0;
           ctx.save();
           ctx.globalCompositeOperation = 'source-atop';
-          ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.92, p.hitFlashTicks * 0.25)})`;
-          ctx.fillRect(drawX - 2, drawY - 2, charW + 4, charH + 4);
+          ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.92, p.hitFlashTicks * 0.25) * flashScale})`;
+          ctx.fillRect(drawX - 18, drawY - 18, charW + 36, charH + 36);
           ctx.restore();
         }
 
         ctx.restore();
+        if (usingHitFlashScratch && hitFlashScratchCanvasRef.current) {
+          worldCtx.drawImage(
+            hitFlashScratchCanvasRef.current,
+            Math.round(p.x - hitScratchOffsetX),
+            Math.round(p.y - hitScratchOffsetY)
+          );
+        }
         ctx = worldCtx;
 
         // Lote 10 - Parte 5: Nametags sin solapamiento (desplazamiento vertical de 10px por solape a < 40px)
@@ -16237,46 +16476,40 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         }
       };
 
-      // 9.5 SOMBRA BAJO LOS PIES (CONTACTO Y PESO VISUAL EN EL SUELO / PLATAFORMAS)
-      const renderGroundedShadow = (p: PlayerState) => {
+      // 9.5 SOMBRA BAJO LOS PIES (CONTACTO REAL ANCLADO A SUELAS + RECORTE DE PLATAFORMA, 0 ALLOCS)
+      const shadowGeom = shadowScratchRef.current;
+      const shadowParams = shadowParamsScratchRef.current;
+      const renderGroundedShadow = (p: PlayerState, slug: string) => {
         if (!p.isAlive) return;
-        const isBigFighter =
-          p.name.includes('TANQUE') ||
-          p.name.includes('MUTANTE') ||
-          p.name.includes('BERSERKER') ||
-          p.name.includes('SANTA') ||
-          p.faction === BotFaction.Santa;
-        const charHalfH = isBigFighter ? 41 : 37;
-        const baseW = isBigFighter ? 24 : 19;
-        const baseH = 5;
-
-        // Encontrar plataforma más cercana debajo de los pies
-        let groundY = 501; // Superficie por defecto del suelo
-        for (const plat of s.platforms) {
-          if (p.x >= plat.x - 10 && p.x <= plat.x + plat.w + 10 && plat.y >= p.y - 5) {
-            if (plat.y < groundY) groundY = plat.y;
-          }
-        }
-
-        const feetY = p.y + charHalfH;
-        const dist = Math.max(0, groundY - feetY);
-
-        if (dist < 220) {
-          const shadowScale = Math.max(0.35, 1 - dist / 220);
-          const shadowAlpha = p.onGround ? 0.52 : Number((0.52 * shadowScale).toFixed(3));
-          ctx.save();
-          ctx.fillStyle = `rgba(6, 8, 12, ${shadowAlpha})`;
-          ctx.beginPath();
-          const targetY = p.onGround ? feetY - 2 : groundY - 1;
-          ctx.ellipse(p.x, targetY, baseW * shadowScale, baseH * shadowScale, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
+        const lp = fighterDynamicsRef.current.getPose(p.id);
+        shadowParams.x = p.x;
+        shadowParams.y = p.y;
+        shadowParams.slug = slug;
+        shadowParams.onGround = p.onGround;
+        shadowParams.isAlive = p.isAlive;
+        shadowParams.fsm = p.fsm;
+        shadowParams.isRolling = p.fsm === PlayerFSMState.Roll;
+        shadowParams.rootScaleX = lp ? lp.rootPose.scaleX : 1;
+        shadowParams.platforms = s.platforms;
+        shadowParams.precomputedGroundY = lp ? lp.trajectory.groundY : undefined;
+        shadowParams.precomputedPlatMinX = lp ? lp.trajectory.groundPlatMinX : undefined;
+        shadowParams.precomputedPlatMaxX = lp ? lp.trajectory.groundPlatMaxX : undefined;
+        if (computeGroundedShadowInto(shadowParams, shadowGeom)) {
+          drawGroundedShadow(ctx, shadowGeom);
         }
       };
 
-      renderGroundedShadow(s.p1);
+      const p1ShadowSlug =
+        toPlayerRigbySlug(playerFaction || BotFaction.Ninja) ||
+        getBotSpriteSlug(s.p1.faction) ||
+        'ninja';
+      renderGroundedShadow(s.p1, p1ShadowSlug);
       for (const inst of s.bots) {
-        renderGroundedShadow(inst.state);
+        const bShadowSlug =
+          toPlayerRigbySlug(inst.faction) ||
+          getBotSpriteSlug(inst.state.faction) ||
+          'thug';
+        renderGroundedShadow(inst.state, bShadowSlug);
       }
 
       try {
@@ -16695,10 +16928,45 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           explosionHeat = Math.max(explosionHeat, Math.min(1, hotParticleCount / 22));
         }
 
-        // 6) Visores, ópticas nocturnas y reactores emisivos (Boss_Tank, Assassin, Sniper, MetroCop, Mutant)
+        // 6) Visores, ópticas nocturnas y reactores emisivos sincronizados con cinemática viva (0 allocs por frame)
+        const emSnaps = emissiveSnapshotsScratchRef.current;
+        const totalEmFighters = 1 + s.bots.length;
+        while (emSnaps.length < totalEmFighters) {
+          emSnaps.push({
+            id: 0,
+            x: 0,
+            y: 0,
+            health: 0,
+            facingRight: true,
+            fsm: PlayerFSMState.Idle,
+          });
+        }
+        emSnaps.length = totalEmFighters;
+        const writeEmSnap = (slotIdx: number, st: PlayerState) => {
+          const snap = emSnaps[slotIdx];
+          const lp = fighterDynamicsRef.current.getPose(st.id);
+          snap.id = st.id;
+          snap.x = st.x;
+          snap.y = st.y;
+          snap.health = st.health;
+          snap.facingRight = st.facingRight;
+          snap.aimFacingRight = st.aimFacingRight;
+          snap.isAiming = st.isAiming;
+          snap.hasLockedAim = st.hasLockedAim;
+          snap.fsm = st.fsm;
+          snap.faction = st.faction;
+          snap.liveHeadDx = lp ? lp.headWorldDelta.x : 0;
+          snap.liveHeadDy = lp ? lp.headWorldDelta.y : 0;
+          snap.liveTorsoDx = lp ? lp.torsoWorldDelta.x : 0;
+          snap.liveTorsoDy = lp ? lp.torsoWorldDelta.y : 0;
+        };
+        writeEmSnap(0, s.p1);
+        for (let bi = 0; bi < s.bots.length; bi++) {
+          writeEmSnap(bi + 1, s.bots[bi].state);
+        }
         renderFighterEmissives(
           emissiveCtx,
-          [s.p1, ...s.bots.map((b) => b.state)],
+          emSnaps,
           s.worldTick / 60,
           dynLights,
           8

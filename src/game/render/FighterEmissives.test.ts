@@ -128,3 +128,46 @@ test('Sniper intensifica su óptica al apuntar y Boss_Tank emite 3 focos + luz p
   assert.equal(touchedShadow, false);
   assert.equal(touchedFilter, false);
 });
+
+test('FighterEmissives aplica liveHeadDx/Dy y liveTorsoDx/Dy sobre emisores y luz puntual de Boss_Tank', () => {
+  const baseTank = {
+    id: 9,
+    x: 500,
+    y: 420,
+    health: 220,
+    facingRight: true,
+    fsm: PlayerFSMState.Run,
+    faction: BotFaction.Boss_Tank,
+  };
+  const shiftedTank = {
+    ...baseTank,
+    liveHeadDx: 4,
+    liveHeadDy: -3,
+    liveTorsoDx: 2,
+    liveTorsoDy: 5,
+  };
+
+  const baseNodes = computeFighterEmissiveNodes(baseTank, 0.5);
+  const shiftedNodes = computeFighterEmissiveNodes(shiftedTank, 0.5);
+  assert.equal(baseNodes.length, 3);
+  assert.equal(shiftedNodes.length, 3);
+
+  // Focos 0 y 1 son region='head' (+4, -3)
+  assert.equal(shiftedNodes[0].x - baseNodes[0].x, 4);
+  assert.equal(shiftedNodes[0].y - baseNodes[0].y, -3);
+  assert.equal(shiftedNodes[1].x - baseNodes[1].x, 4);
+  assert.equal(shiftedNodes[1].y - baseNodes[1].y, -3);
+
+  // Foco 2 es region='torso' (+2, +5)
+  assert.equal(shiftedNodes[2].x - baseNodes[2].x, 2);
+  assert.equal(shiftedNodes[2].y - baseNodes[2].y, 5);
+
+  const baseLights: WorldPointLight[] = [];
+  const shiftedLights: WorldPointLight[] = [];
+  renderFighterEmissives(null, [baseTank], 0.5, baseLights, 8);
+  renderFighterEmissives(null, [shiftedTank], 0.5, shiftedLights, 8);
+  assert.equal(baseLights.length, 1);
+  assert.equal(shiftedLights.length, 1);
+  assert.equal(shiftedLights[0].x - baseLights[0].x, 2);
+  assert.equal(shiftedLights[0].y - baseLights[0].y, 5);
+});

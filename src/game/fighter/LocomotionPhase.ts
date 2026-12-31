@@ -191,17 +191,33 @@ function quantizeScale32(v: number): number {
   return Math.round(clamped * 32) / 32;
 }
 
+export function quantizeRootPoseInto(
+  src: RootPoseTransform,
+  out: RootPoseTransform
+): void {
+  out.offsetX = quantizeHalfPx(src.offsetX);
+  out.offsetY = quantizeHalfPx(src.offsetY);
+  out.scaleX = quantizeScale32(src.scaleX);
+  out.scaleY = quantizeScale32(src.scaleY);
+  out.rotationRad = Number.isFinite(src.rotationRad)
+    ? (src.rotationRad === 0 ? 0 : src.rotationRad)
+    : 0;
+  out.pivotY = Number.isFinite(src.pivotY)
+    ? (src.pivotY === 0 ? 0 : src.pivotY)
+    : 0;
+}
+
 export function quantizeRootPose(pose: RootPoseTransform): RootPoseTransform {
-  const rotationRad = Number.isFinite(pose.rotationRad) ? (pose.rotationRad === 0 ? 0 : pose.rotationRad) : 0;
-  const pivotY = Number.isFinite(pose.pivotY) ? (pose.pivotY === 0 ? 0 : pose.pivotY) : 0;
-  return {
-    offsetX: quantizeHalfPx(pose.offsetX),
-    offsetY: quantizeHalfPx(pose.offsetY),
-    scaleX: quantizeScale32(pose.scaleX),
-    scaleY: quantizeScale32(pose.scaleY),
-    rotationRad,
-    pivotY,
+  const out: RootPoseTransform = {
+    offsetX: 0,
+    offsetY: 0,
+    scaleX: 1,
+    scaleY: 1,
+    rotationRad: 0,
+    pivotY: 0,
   };
+  quantizeRootPoseInto(pose, out);
+  return out;
 }
 
 export function isIdentityRootPose(pose?: RootPoseTransform | null): boolean {
@@ -229,11 +245,53 @@ export function applyRootPoseToCanvas(
   pose?: RootPoseTransform | null
 ): void {
   if (!pose || isIdentityRootPose(pose)) return;
-  const q = quantizeRootPose(pose);
-  ctx.translate(q.offsetX, q.offsetY + q.pivotY);
-  if (q.rotationRad !== 0) ctx.rotate(q.rotationRad);
-  if (q.scaleX !== 1 || q.scaleY !== 1) ctx.scale(q.scaleX, q.scaleY);
-  ctx.translate(0, -q.pivotY);
+  const offsetX = quantizeHalfPx(pose.offsetX);
+  const offsetY = quantizeHalfPx(pose.offsetY);
+  const scaleX = quantizeScale32(pose.scaleX);
+  const scaleY = quantizeScale32(pose.scaleY);
+  const rotationRad = Number.isFinite(pose.rotationRad)
+    ? (pose.rotationRad === 0 ? 0 : pose.rotationRad)
+    : 0;
+  const pivotY = Number.isFinite(pose.pivotY)
+    ? (pose.pivotY === 0 ? 0 : pose.pivotY)
+    : 0;
+  ctx.translate(offsetX, offsetY + pivotY);
+  if (rotationRad !== 0) ctx.rotate(rotationRad);
+  if (scaleX !== 1 || scaleY !== 1) ctx.scale(scaleX, scaleY);
+  ctx.translate(0, -pivotY);
+}
+
+export function applyRootPoseToPointInto(
+  x: number,
+  y: number,
+  pose: RootPoseTransform | null | undefined,
+  out: { x: number; y: number }
+): void {
+  if (!pose || isIdentityRootPose(pose)) {
+    out.x = x;
+    out.y = y;
+    return;
+  }
+  const offsetX = quantizeHalfPx(pose.offsetX);
+  const offsetY = quantizeHalfPx(pose.offsetY);
+  const scaleX = quantizeScale32(pose.scaleX);
+  const scaleY = quantizeScale32(pose.scaleY);
+  const rotationRad = Number.isFinite(pose.rotationRad)
+    ? (pose.rotationRad === 0 ? 0 : pose.rotationRad)
+    : 0;
+  const pivotY = Number.isFinite(pose.pivotY)
+    ? (pose.pivotY === 0 ? 0 : pose.pivotY)
+    : 0;
+  const lx = x;
+  const ly = y - pivotY;
+  const sx = lx * scaleX;
+  const sy = ly * scaleY;
+  const cosR = Math.cos(rotationRad);
+  const sinR = Math.sin(rotationRad);
+  const rx = sx * cosR - sy * sinR;
+  const ry = sx * sinR + sy * cosR;
+  out.x = rx + offsetX;
+  out.y = ry + offsetY + pivotY;
 }
 
 export function applyRootPoseToPoint(
@@ -241,20 +299,7 @@ export function applyRootPoseToPoint(
   y: number,
   pose?: RootPoseTransform | null
 ): { x: number; y: number } {
-  if (!pose || isIdentityRootPose(pose)) {
-    return { x, y };
-  }
-  const q = quantizeRootPose(pose);
-  const lx = x;
-  const ly = y - q.pivotY;
-  const sx = lx * q.scaleX;
-  const sy = ly * q.scaleY;
-  const cosR = Math.cos(q.rotationRad);
-  const sinR = Math.sin(q.rotationRad);
-  const rx = sx * cosR - sy * sinR;
-  const ry = sx * sinR + sy * cosR;
-  return {
-    x: rx + q.offsetX,
-    y: ry + q.offsetY + q.pivotY,
-  };
+  const out = { x, y };
+  applyRootPoseToPointInto(x, y, pose, out);
+  return out;
 }

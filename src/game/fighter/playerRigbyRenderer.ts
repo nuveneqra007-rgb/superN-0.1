@@ -27,6 +27,7 @@ import {
   getPlayerLocomotionProfile,
   RootPoseTransform,
 } from './LocomotionPhase';
+import type { LiveFighterPose } from './FighterLiveDynamics';
 
 export type PlayerRigbySlug = 'ninja' | 'gymrat' | 'santaclo';
 
@@ -1051,10 +1052,24 @@ export interface RenderPlayerRigbyParams {
   rollProgress: number;
   isHolstered?: boolean;
   rootPose?: RootPoseTransform;
+  livePose?: LiveFighterPose;
+  reduceImpactFlashes?: boolean;
 }
 
 export function renderPlayerRigby(params: RenderPlayerRigbyParams): boolean {
-  const { ctx, slug, player, weaponImages, worldTick, isRolling, rollProgress, isHolstered, rootPose } = params;
+  const {
+    ctx,
+    slug,
+    player,
+    weaponImages,
+    worldTick,
+    isRolling,
+    rollProgress,
+    isHolstered,
+    rootPose,
+    livePose,
+    reduceImpactFlashes,
+  } = params;
   const fullSheetImg = getPlayerRigbySheetImage(slug);
   if (!isImgReady(fullSheetImg)) {
     return false;
@@ -1065,7 +1080,10 @@ export function renderPlayerRigby(params: RenderPlayerRigbyParams): boolean {
 
   const anim = resolvePlayerRigbyAnim(player, isRolling);
   const frames = getPlayerRigbyAnimFrames(slug, anim);
-  const frameIdx = selectPlayerRigbyFrameIndex(anim, frames, player, worldTick, rollProgress, slug);
+  let frameIdx = selectPlayerRigbyFrameIndex(anim, frames, player, worldTick, rollProgress, slug);
+  if (anim === 'roll' && livePose?.rollState.active) {
+    frameIdx = Math.min(frames.length - 1, Math.max(0, livePose.rollState.frameIndex));
+  }
   const frame = frames[frameIdx];
 
   const scale = PLAYER_RIGBY_BASE_SCALE * entry.scale;
@@ -1138,27 +1156,33 @@ export function renderPlayerRigby(params: RenderPlayerRigbyParams): boolean {
       isImgReady(headImg)
   );
 
+  const extraTorsoRad = livePose ? livePose.extraTorsoRad : 0;
+  const extraHeadRad = livePose ? livePose.extraHeadRad : 0;
+  const liveHipSwayX = livePose ? livePose.hipSwayX * 0.45 : 0;
+
   const drawArticulatedBody = (offsetXShift = 0): void => {
     if (!canRenderArticulated || !wt || !legsImg || !torsoImg || !headImg || !entry.torsoBox || !entry.headBox) {
       return;
     }
     const [tox, toy, tw, th] = entry.torsoBox;
     const [hox, hoy, hw, hh] = entry.headBox;
+    const clampedTorsoRad = Math.max(-0.58, Math.min(0.58, wt.torsoRad + extraTorsoRad));
+    const clampedHeadRad = Math.max(-0.85, Math.min(0.85, wt.headWorldRad + extraHeadRad));
 
     // 1. Piernas en movimiento (walk/run/jump/idle/combat stance)
     ctx.drawImage(legsImg, sx, sy, sw, sh, destX + offsetXShift, destY, destW, destH);
 
-    // 2. Torso articulado en vivo desde la cintura (hip) siguiendo el apuntado, retroceso y golpes!
+    // 2. Torso articulado en vivo desde la cintura (hip) siguiendo el apuntado, retroceso, lean y whiplash
     ctx.save();
-    ctx.translate(wt.hipX + offsetXShift, wt.hipY);
-    ctx.rotate(wt.torsoRad);
+    ctx.translate(wt.hipX + offsetXShift + liveHipSwayX, wt.hipY);
+    ctx.rotate(clampedTorsoRad);
     ctx.drawImage(torsoImg, tox * scale, toy * scale, tw * scale, th * scale);
     ctx.restore();
 
-    // 3. Cabeza articulada en vivo desde el cuello (neck) mirando directo por la mira o al objetivo!
+    // 3. Cabeza articulada en vivo desde el cuello (neck) con head-lag y mirada táctica
     ctx.save();
-    ctx.translate(wt.neckX + offsetXShift, wt.neckY);
-    ctx.rotate(wt.headWorldRad);
+    ctx.translate(wt.neckX + offsetXShift + liveHipSwayX, wt.neckY);
+    ctx.rotate(clampedHeadRad);
     ctx.drawImage(headImg, hox * scale, hoy * scale, hw * scale, hh * scale);
     ctx.restore();
   };
@@ -1167,8 +1191,10 @@ export function renderPlayerRigby(params: RenderPlayerRigbyParams): boolean {
   ctx.imageSmoothingEnabled = false;
 
   ctx.save();
-  applyRootPoseToCanvas(ctx, rootPose);
+  const effectiveRootPose = livePose?.rootPose ?? rootPose;
+  applyRootPoseToCanvas(ctx, effectiveRootPose);
 
+  let isRollSpinning = false;
   if (player.fsm === PlayerFSMState.KnockedDown) {
     ctx.translate(0, feetLocalY - 12);
     ctx.rotate(-Math.PI / 2);
@@ -1176,23 +1202,40 @@ export function renderPlayerRigby(params: RenderPlayerRigbyParams): boolean {
   } else if (player.fsm === PlayerFSMState.GetUp) {
     const remaining = Math.max(0, player.getUpTicks);
     const progress = Math.min(1, Math.max(0, 1 - remaining / 16));
-    const angle = (-Math.PI / 2) * (1 - progress);
-    ctx.translate(0, feetLocalY - 12);
+    const c1 = 1.70158;
+    const c3 = c1 + 1;
+    const eased = 1 + c3 * Math.pow(progress - 1, 3) + c1 * Math.pow(progress - 1, 2);
+    const angle = (-Math.PI / 2) * (1 - eased);
+    const pushArcY = -Math.sin(progress * Math.PI) * 3.5;
+    const settle = progress > 0.72 ? Math.sin(((progress - 0.72) / 0.28) * Math.PI) * 0.06 : 0;
+    ctx.translate(0, feetLocalY - 12 + pushArcY);
     ctx.rotate(angle);
+    if (settle > 0.001) {
+      ctx.scale(1 + settle, 1 - settle);
+    }
     ctx.translate(0, -(feetLocalY - 12));
   } else if (anim === 'roll') {
-    // Rodada en 3 fases estabilizada al suelo:
-    //   [0.00..0.14) agachado entrando (0°)
-    //   [0.14..0.86] bolita compacta girando 360° con elevación tangencial EXACTA (0 px bajo el piso!)
-    //   (0.86..1.00] desplegando a postura normal (0°)
+    const rs = livePose?.rollState;
     const prog = Math.min(1, Math.max(0, rollProgress));
-    if (prog >= 0.14 && prog <= 0.86) {
-      const spinT = (prog - 0.14) / 0.72;
+    if (rs && rs.active) {
+      if (rs.angleRad > 0.001) {
+        isRollSpinning = true;
+        const spinT = Math.min(1, Math.max(0, (prog - 0.14) / 0.64));
+        const ballEnv = Math.sin(spinT * Math.PI);
+        const pivotX = 12 * scale;
+        const pivotY = feetLocalY - 23 * scale;
+        ctx.translate(pivotX, pivotY - rs.liftY);
+        ctx.rotate(rs.angleRad);
+        ctx.scale(1 - 0.10 * ballEnv, 1 - 0.04 * ballEnv);
+        ctx.translate(-pivotX, -pivotY);
+      }
+    } else if (prog >= 0.14 && prog <= 0.78) {
+      isRollSpinning = true;
+      const spinT = (prog - 0.14) / 0.64;
       const rollAngle = spinT * Math.PI * 2;
       const ballEnv = Math.sin(spinT * Math.PI);
       const pivotX = 12 * scale;
       const pivotY = feetLocalY - 23 * scale;
-      // Alcance vertical real del ovillo al rotar: impide que la cabeza o pies traspasen el suelo en 90°/270°
       const halfW = 33 * scale * (1 - 0.10 * ballEnv);
       const halfH = 19 * scale;
       const reachDown = Math.hypot(halfW * Math.sin(rollAngle), halfH * Math.cos(rollAngle));
@@ -1207,15 +1250,22 @@ export function renderPlayerRigby(params: RenderPlayerRigbyParams): boolean {
     ctx.translate(0, feetLocalY);
     ctx.scale(1.04, 0.84);
     ctx.translate(0, -feetLocalY);
-  } else if (((player.gymratLandingTicks || 0) > 0 || (player.santaLandingTicks || 0) > 0) && player.onGround) {
-    ctx.translate(0, feetLocalY);
-    ctx.scale(1.06, 0.93);
-    ctx.translate(0, -feetLocalY);
   }
 
   const bodySheet = canRenderLiveIK && armlessImg ? armlessImg : fullSheetImg;
 
-  // 0. Estela Shinobi Afterimage exclusiva del Ninja durante Taijutsu / cortes rápidos
+  // 0A. Estela translúcida de 2 copias durante el giro activo del Roll (0 shadowBlur, 0 allocs)
+  if (isRollSpinning) {
+    const flashScale = reduceImpactFlashes ? 0.4 : 1.0;
+    ctx.save();
+    ctx.globalAlpha = 0.22 * flashScale;
+    ctx.drawImage(bodySheet, sx, sy, sw, sh, destX - 7, destY, destW, destH);
+    ctx.globalAlpha = 0.12 * flashScale;
+    ctx.drawImage(bodySheet, sx, sy, sw, sh, destX - 14, destY, destW, destH);
+    ctx.restore();
+  }
+
+  // 0B. Estela Shinobi Afterimage exclusiva del Ninja durante Taijutsu / cortes rápidos
   const isNinjaStrikeAfterimage =
     slug === 'ninja' &&
     (isUnarmedAnim(anim) || anim === 'melee1h' || anim === 'melee2h') &&
@@ -1381,7 +1431,8 @@ export function renderPlayerRigby(params: RenderPlayerRigbyParams): boolean {
 export function renderDeadPlayerRigby(
   ctx: CanvasRenderingContext2D,
   slug: PlayerRigbySlug,
-  facingRight = true
+  facingRight = true,
+  deathFallProgress = 1
 ): boolean {
   const sheetImg = getPlayerRigbySheetImage(slug);
   if (!isImgReady(sheetImg)) {
@@ -1395,41 +1446,46 @@ export function renderDeadPlayerRigby(
   const originY = PLAYER_RIGBY_META.origin[1];
   const [sx, sy, sw, sh] = frame.rect;
   const dir = facingRight ? 1 : -1;
+  const p = Number.isFinite(deathFallProgress)
+    ? Math.max(0, Math.min(1, deathFallProgress))
+    : 1;
 
-  // El contexto entra ya trasladado al ras del suelo (p.x, floorY) sin rotación previa:
-  // Acostamos el cuerpo 100% plano (±90° exactos) sobre la superficie y pintamos sangre estática en la cabeza.
+  // Caída física de péndulo invertido: de pie (p = 0) hasta 100% plano (±90°, p = 1).
   const bodyCenterAboveFeet = 40 * scale;
   const lieThicknessY = 9 * scale;
   const headFloorX = -dir * 35 * scale;
+  const showBloodPool = p >= 0.85;
 
   const prevSmooth = ctx.imageSmoothingEnabled;
   ctx.imageSmoothingEnabled = false;
 
   ctx.save();
-  // 1. Sombra de contacto plana bajo todo el cuerpo acostado
+  // 1. Sombra de contacto escalando suavemente conforme el cuerpo cae al suelo
   ctx.fillStyle = 'rgba(6, 8, 12, 0.48)';
   ctx.beginPath();
-  ctx.ellipse(0, -1, 34 * scale, 4, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, -1, (18 + 16 * p) * scale, 4, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // 2. Charquito pequeño y estático de sangre pixel-art orgánico bajo la cabeza (0 shadowBlur)
-  const bx = Math.round(headFloorX);
-  ctx.fillStyle = '#450a0a';
-  ctx.fillRect(bx - 12, -2, 24, 3);
-  ctx.fillRect(bx - 9, -4, 17, 2);
-  ctx.fillRect(bx - 15, -1, 2, 2);
-  ctx.fillStyle = '#7f1d1d';
-  ctx.fillRect(bx - 10, -2, 19, 2);
-  ctx.fillRect(bx - 7, -3, 13, 2);
-  ctx.fillStyle = '#b91c1c';
-  ctx.fillRect(bx - 5, -2, 7, 1);
-  ctx.fillRect(bx + 4, -1, 3, 1);
+  // 2. Charquito pequeño y estático de sangre pixel-art orgánico solo al impactar el suelo (p >= 0.85)
+  if (showBloodPool) {
+    const bx = Math.round(headFloorX);
+    ctx.fillStyle = '#450a0a';
+    ctx.fillRect(bx - 12, -2, 24, 3);
+    ctx.fillRect(bx - 9, -4, 17, 2);
+    ctx.fillRect(bx - 15, -1, 2, 2);
+    ctx.fillStyle = '#7f1d1d';
+    ctx.fillRect(bx - 10, -2, 19, 2);
+    ctx.fillRect(bx - 7, -3, 13, 2);
+    ctx.fillStyle = '#b91c1c';
+    ctx.fillRect(bx - 5, -2, 7, 1);
+    ctx.fillRect(bx + 4, -1, 3, 1);
+  }
 
-  // 3. Cuerpo sólido acostado plano al ras del suelo
+  // 3. Cuerpo sólido cayendo con ángulo físico hasta quedar plano al ras del suelo
   ctx.save();
-  ctx.translate(0, -lieThicknessY);
-  ctx.rotate(-dir * (Math.PI / 2));
-  ctx.translate(0, bodyCenterAboveFeet);
+  ctx.translate(0, -lieThicknessY * p);
+  ctx.rotate(-dir * (Math.PI / 2) * p);
+  ctx.translate(0, bodyCenterAboveFeet * p);
   ctx.drawImage(
     sheetImg,
     sx,
@@ -1443,14 +1499,16 @@ export function renderDeadPlayerRigby(
   );
   ctx.restore();
 
-  // 4. Un poquito de sangre estática pintada en la cabeza/sien
-  const hx = Math.round(headFloorX + dir * 2);
-  const hy = Math.round(-lieThicknessY - 3);
-  ctx.fillStyle = '#7f1d1d';
-  ctx.fillRect(hx - 2, hy, 5, 3);
-  ctx.fillStyle = '#dc2626';
-  ctx.fillRect(hx - 1, hy + 1, 3, 2);
-  ctx.fillRect(hx - dir * 3, hy + 2, 2, 2);
+  // 4. Un poquito de sangre estática pintada en la cabeza/sien al tocar el piso
+  if (showBloodPool) {
+    const hx = Math.round(headFloorX + dir * 2);
+    const hy = Math.round(-lieThicknessY - 3);
+    ctx.fillStyle = '#7f1d1d';
+    ctx.fillRect(hx - 2, hy, 5, 3);
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(hx - 1, hy + 1, 3, 2);
+    ctx.fillRect(hx - dir * 3, hy + 2, 2, 2);
+  }
   ctx.restore();
 
   ctx.imageSmoothingEnabled = prevSmooth;

@@ -21,12 +21,14 @@ import { BotSpriteSlug } from './botSpritePack';
 import {
   applyRootPoseToCanvas,
   applyRootPoseToPoint,
+  applyRootPoseToPointInto,
   computeIdleFrameIndex,
   getBotLocomotionProfile,
   getEffectiveFrameCount,
   RootPoseTransform,
 } from './LocomotionPhase';
 import type { LiveFighterPose } from './FighterLiveDynamics';
+import type { FighterCombatPose } from './CombatFX';
 
 export type BotRigbyAnimName =
   | 'idle'
@@ -558,39 +560,67 @@ export interface BotRigbyWeaponTransform {
   muzzleLocalY: number;
 }
 
+const BOT_CURVE_2H_TORSO: readonly number[] = [-0.30, -0.24, 0.16, 0.36, 0.30, 0.18, 0.10, 0.04];
+const BOT_CURVE_1H_TORSO: readonly number[] = [-0.22, 0.12, 0.28, 0.22, 0.12, 0.05];
+const BOT_CURVE_THROW_TORSO: readonly number[] = [-0.24, -0.30, 0.12, 0.28, 0.18, 0.06];
+const BOT_THROW_ARC: readonly number[] = [-1.6, -2.1, -0.8, 0.05, 0.45, 0.25];
+const BOT_ARM_ARC_1H: readonly number[] = [-1.75, -0.55, 0.12, 0.65, 0.48, 0.18];
+const BOT_ARM_ARC_2H: readonly number[] = [-2.05, -1.55, -0.55, 0.22, 0.72, 0.55, 0.32, 0.08];
+
+const _botUpperBodyScratch = { torsoRad: 0, headWorldRad: 0 };
+const _botTipPointScratch = { x: 0, y: 0 };
+const _botTipTransformScratch: BotRigbyWeaponTransform = {
+  showWeapon: false,
+  useLiveIK: false,
+  useArticulatedUpperBody: false,
+  drawWeaponOverNearArm: false,
+  hipX: 0,
+  hipY: 0,
+  neckX: 0,
+  neckY: 0,
+  torsoRad: 0,
+  headWorldRad: 0,
+  shoulderRX: 0,
+  shoulderRY: 0,
+  shoulderLX: 0,
+  shoulderLY: 0,
+  handX: 0,
+  handY: 0,
+  foregripX: null,
+  foregripY: null,
+  offHandRestX: 0,
+  offHandRestY: 0,
+  angleRad: 0,
+  drawW: 0,
+  drawH: 0,
+  offsetX: 0,
+  offsetY: 0,
+  drawFistOverlay: false,
+  fistSize: 6,
+  handColor: '#d9a47a',
+  muzzleLocalX: 0,
+  muzzleLocalY: 0,
+};
+
 function clampBotRad(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
 }
 
-function computeBotArticulatedUpperBody(params: {
-  slug: BotSpriteSlug;
-  anim: BotRigbyAnimName;
-  frame: BotRigbyFrameMeta;
-  frameIndex: number;
-  mount: 'bazooka' | 'heavy_hip' | 'bow' | 'rifle' | 'pistol' | 'melee_2h' | 'melee_1h' | 'throwable';
-  clampedAim: number;
-  isAimActive: boolean;
-  isMeleeAnim: boolean;
-  isThrowAnim: boolean;
-  recoil: number;
-  recoilControl: number;
-  worldTick: number;
-}): { torsoRad: number; headWorldRad: number } {
-  const {
-    slug,
-    anim,
-    frame,
-    frameIndex,
-    mount,
-    clampedAim,
-    isAimActive,
-    isMeleeAnim,
-    isThrowAnim,
-    recoil,
-    recoilControl,
-    worldTick,
-  } = params;
-
+function computeBotArticulatedUpperBodyInto(
+  slug: BotSpriteSlug,
+  anim: BotRigbyAnimName,
+  frame: BotRigbyFrameMeta,
+  frameIndex: number,
+  mount: 'bazooka' | 'heavy_hip' | 'bow' | 'rifle' | 'pistol' | 'melee_2h' | 'melee_1h' | 'throwable',
+  clampedAim: number,
+  isAimActive: boolean,
+  isMeleeAnim: boolean,
+  isThrowAnim: boolean,
+  recoil: number,
+  recoilControl: number,
+  worldTick: number,
+  out: { torsoRad: number; headWorldRad: number }
+): void {
   const baseTorsoRad = ((frame.baseTorsoDeg ?? 0) * Math.PI) / 180;
   const baseHeadRelRad = ((frame.baseHeadDeg ?? 0) * Math.PI) / 180;
 
@@ -616,33 +646,38 @@ function computeBotArticulatedUpperBody(params: {
 
     const desiredHeadWorld = clampBotRad(clampedAim * 0.72 - recoilHeadKick, -0.96, 0.86);
     const headRelRad = clampBotRad(desiredHeadWorld - torsoRad, -0.56, 0.50);
-    return { torsoRad, headWorldRad: torsoRad + headRelRad };
+    out.torsoRad = torsoRad;
+    out.headWorldRad = torsoRad + headRelRad;
+    return;
   }
 
   if (isMeleeAnim) {
     if (anim === 'melee2h') {
-      const curve2H = [-0.30, -0.24, 0.16, 0.36, 0.30, 0.18, 0.10, 0.04];
-      const idx = Math.min(curve2H.length - 1, Math.max(0, frameIndex));
+      const idx = Math.min(BOT_CURVE_2H_TORSO.length - 1, Math.max(0, frameIndex));
       const amp = slug === 'berserker' || slug === 'tank' || slug === 'mutant' ? 1.12 : 1.0;
-      const torsoRad = clampBotRad(curve2H[idx] * amp, -0.42, 0.42);
+      const torsoRad = clampBotRad(BOT_CURVE_2H_TORSO[idx] * amp, -0.42, 0.42);
       const headRelRad = clampBotRad(-torsoRad * 0.48, -0.24, 0.24);
-      return { torsoRad, headWorldRad: torsoRad + headRelRad };
+      out.torsoRad = torsoRad;
+      out.headWorldRad = torsoRad + headRelRad;
+      return;
     }
 
-    const curve1H = [-0.22, 0.12, 0.28, 0.22, 0.12, 0.05];
-    const idx = Math.min(curve1H.length - 1, Math.max(0, frameIndex));
-    const torsoRad = clampBotRad(curve1H[idx], -0.36, 0.38);
+    const idx = Math.min(BOT_CURVE_1H_TORSO.length - 1, Math.max(0, frameIndex));
+    const torsoRad = clampBotRad(BOT_CURVE_1H_TORSO[idx], -0.36, 0.38);
     const headRelRad = clampBotRad(-torsoRad * 0.54, -0.26, 0.26);
-    return { torsoRad, headWorldRad: torsoRad + headRelRad };
+    out.torsoRad = torsoRad;
+    out.headWorldRad = torsoRad + headRelRad;
+    return;
   }
 
   if (isThrowAnim) {
-    const curveThrow = [-0.24, -0.30, 0.12, 0.28, 0.18, 0.06];
-    const idx = Math.min(curveThrow.length - 1, Math.max(0, frameIndex));
-    const torsoRad = clampBotRad(curveThrow[idx] + clampedAim * 0.22, -0.44, 0.42);
+    const idx = Math.min(BOT_CURVE_THROW_TORSO.length - 1, Math.max(0, frameIndex));
+    const torsoRad = clampBotRad(BOT_CURVE_THROW_TORSO[idx] + clampedAim * 0.22, -0.44, 0.42);
     const desiredHeadWorld = clampBotRad(clampedAim * 0.48 + torsoRad * 0.35, -0.68, 0.62);
     const headRelRad = clampBotRad(desiredHeadWorld - torsoRad, -0.42, 0.38);
-    return { torsoRad, headWorldRad: torsoRad + headRelRad };
+    out.torsoRad = torsoRad;
+    out.headWorldRad = torsoRad + headRelRad;
+    return;
   }
 
   const breatheRot = anim === 'idle' ? Math.sin(worldTick * 0.08) * 0.018 : 0;
@@ -651,7 +686,8 @@ function computeBotArticulatedUpperBody(params: {
     mount === 'rifle' || mount === 'pistol' || mount === 'bazooka' || mount === 'heavy_hip' || mount === 'bow';
   const subtleLook = isFirearm && Math.abs(clampedAim) > 0.08 ? clampedAim * 0.22 : 0;
   const headRelRad = clampBotRad(baseHeadRelRad + subtleLook, -0.36, 0.36);
-  return { torsoRad, headWorldRad: torsoRad + headRelRad };
+  out.torsoRad = torsoRad;
+  out.headWorldRad = torsoRad + headRelRad;
 }
 
 function classifyBotWeaponMount(
@@ -681,11 +717,7 @@ function classifyBotWeaponMount(
   return 'melee_1h';
 }
 
-/**
- * Calcula la transformación exacta de `weapon_socket` (y Live 2-Bone IK cuando el bot tiene malla orgánica)
- * en coordenadas locales del luchador (ya dentro del contexto traducido a `(p.x, p.y)` y espejado por `scale(facing, 1)`).
- */
-export function computeBotRigbyWeaponTransform(params: {
+export interface ComputeBotRigbyWeaponTransformParams {
   slug: BotSpriteSlug;
   anim: BotRigbyAnimName;
   frame: BotRigbyFrameMeta;
@@ -695,9 +727,16 @@ export function computeBotRigbyWeaponTransform(params: {
   aimAngle?: number;
   isAiming?: boolean;
   recoilProgress?: number;
+  bowChargeTicks?: number;
   worldTick?: number;
   isHolstered?: boolean;
-}): BotRigbyWeaponTransform {
+  combatPose?: FighterCombatPose;
+}
+
+function computeBotRigbyWeaponTransformInto(
+  params: ComputeBotRigbyWeaponTransformParams,
+  out: BotRigbyWeaponTransform
+): BotRigbyWeaponTransform {
   const botMeta = BOT_RIGBY_META.bots[params.slug];
   const scale = BOT_RIGBY_BASE_SCALE * botMeta.scale;
   const originX = BOT_RIGBY_META.origin[0];
@@ -754,55 +793,70 @@ export function computeBotRigbyWeaponTransform(params: {
   const isThrowAnim = params.anim === 'throw';
   const fIdx = params.frameIndex ?? 0;
   const tick = params.worldTick ?? 0;
+  const cp = params.combatPose;
   const recoil = Math.min(1, Math.max(0, params.recoilProgress ?? 0));
   const recoilControl =
     params.slug === 'tank' || params.slug === 'soldier' || params.slug === 'sniper' ? 0.65 : 1.0;
   const recoilKick = recoil * (grip.recoilKickX ?? 2.4) * recoilControl;
   const recoilRot = recoil * (grip.recoilRotRad ?? -0.1) * recoilControl;
+  const effRecoilKick = cp ? 0 : recoilKick;
+  const effRecoilRot = cp ? cp.recoilRotRad + cp.dryFireShakeRot : recoilRot;
+  const cpOffX = cp ? cp.recoilVecX + cp.dryFireShakeX + cp.continuousVibX : 0;
+  const cpOffY = cp ? cp.recoilVecY + cp.continuousVibY : 0;
   const breathe = params.anim === 'idle' ? Math.sin(tick * 0.08) * 0.5 : Math.sin(tick * 0.34) * 1.0;
 
-  const hipCell = params.frame.hip ?? [originX, originY - 33.0];
-  const hipX = (hipCell[0] - originX) * scale;
-  const hipY = feetLocalY + (hipCell[1] - originY) * scale;
+  const hipCellX = params.frame.hip ? params.frame.hip[0] : originX;
+  const hipCellY = params.frame.hip ? params.frame.hip[1] : originY - 33.0;
+  const hipX = (hipCellX - originX) * scale;
+  const hipY = feetLocalY + (hipCellY - originY) * scale;
 
-  const posture = computeBotArticulatedUpperBody({
-    slug: params.slug,
-    anim: params.anim,
-    frame: params.frame,
-    frameIndex: fIdx,
+  computeBotArticulatedUpperBodyInto(
+    params.slug,
+    params.anim,
+    params.frame,
+    fIdx,
     mount,
     clampedAim,
     isAimActive,
     isMeleeAnim,
     isThrowAnim,
-    recoil,
+    cp ? 0 : recoil,
     recoilControl,
-    worldTick: tick,
-  });
+    tick,
+    _botUpperBodyScratch
+  );
 
-  const torsoRad = posture.torsoRad;
-  const headWorldRad = posture.headWorldRad;
+  const torsoRad = clampBotRad(_botUpperBodyScratch.torsoRad + (cp ? cp.torsoKickRad : 0), -0.55, 0.55);
+  const headWorldRad = clampBotRad(_botUpperBodyScratch.headWorldRad + (cp ? cp.headNodRad : 0), -0.96, 0.86);
 
   let neckX = hipX;
   let neckY = hipY - 32.0 * scale;
-  const shRCell = params.frame.shoulderR ?? [70.0, 54.0];
-  const shLCell = params.frame.shoulderL ?? [84.0, 55.0];
-  let shoulderRX = (shRCell[0] - originX) * scale;
-  let shoulderRY = feetLocalY + (shRCell[1] - originY) * scale;
-  let shoulderLX = (shLCell[0] - originX) * scale;
-  let shoulderLY = feetLocalY + (shLCell[1] - originY) * scale;
+  const shRCellX = params.frame.shoulderR ? params.frame.shoulderR[0] : 70.0;
+  const shRCellY = params.frame.shoulderR ? params.frame.shoulderR[1] : 54.0;
+  const shLCellX = params.frame.shoulderL ? params.frame.shoulderL[0] : 84.0;
+  const shLCellY = params.frame.shoulderL ? params.frame.shoulderL[1] : 55.0;
+  let shoulderRX = (shRCellX - originX) * scale;
+  let shoulderRY = feetLocalY + (shRCellY - originY) * scale;
+  let shoulderLX = (shLCellX - originX) * scale;
+  let shoulderLY = feetLocalY + (shLCellY - originY) * scale;
 
   if (hasArticulatedMeta && botMeta.headLocal && botMeta.shoulderRLocal && botMeta.shoulderLLocal) {
     const cosT = Math.cos(torsoRad);
     const sinT = Math.sin(torsoRad);
-    const toWorldFromHip = (pt: [number, number]): [number, number] => {
-      const lx = pt[0] * scale;
-      const ly = -pt[1] * scale;
-      return [hipX + lx * cosT - ly * sinT, hipY + lx * sinT + ly * cosT];
-    };
-    [neckX, neckY] = toWorldFromHip(botMeta.headLocal);
-    [shoulderRX, shoulderRY] = toWorldFromHip(botMeta.shoulderRLocal);
-    [shoulderLX, shoulderLY] = toWorldFromHip(botMeta.shoulderLLocal);
+    const hlx = botMeta.headLocal[0] * scale;
+    const hly = -botMeta.headLocal[1] * scale;
+    neckX = hipX + hlx * cosT - hly * sinT;
+    neckY = hipY + hlx * sinT + hly * cosT;
+
+    const srx = botMeta.shoulderRLocal[0] * scale;
+    const sry = -botMeta.shoulderRLocal[1] * scale;
+    shoulderRX = hipX + srx * cosT - sry * sinT;
+    shoulderRY = hipY + srx * sinT + sry * cosT;
+
+    const slx = botMeta.shoulderLLocal[0] * scale;
+    const sly = -botMeta.shoulderLLocal[1] * scale;
+    shoulderLX = hipX + slx * cosT - sly * sinT;
+    shoulderLY = hipY + slx * sinT + sly * cosT;
   }
 
   let handX = (params.frame.hand[0] - originX) * scale;
@@ -817,36 +871,37 @@ export function computeBotRigbyWeaponTransform(params: {
     const wideTorsoBonus = (botMeta.upperArmLen ?? 14.0) >= 14.5 ? 2.5 : 0;
 
     if (mount === 'bazooka') {
-      angleRad = (isAimActive ? clampedAim : -0.06) + recoilRot;
+      angleRad = (isAimActive ? clampedAim : -0.06) + effRecoilRot;
       const cosA = Math.cos(angleRad);
       const sinA = Math.sin(angleRad);
       const pivotX = shoulderRX + 5.5 + wideTorsoBonus;
       const pivotY = shoulderRY - 4.2 + breathe * 0.4;
-      handX = pivotX + cosA * (5.5 - recoilKick) - sinA * 1.0;
-      handY = pivotY + sinA * (5.5 - recoilKick) + cosA * 1.0;
+      handX = pivotX + cosA * (5.5 - effRecoilKick) - sinA * 1.0 + cpOffX;
+      handY = pivotY + sinA * (5.5 - effRecoilKick) + cosA * 1.0 + cpOffY;
     } else if (mount === 'heavy_hip') {
-      angleRad = (isAimActive ? clampedAim * 0.85 : 0.12) + recoilRot;
+      angleRad = (isAimActive ? clampedAim * 0.85 : 0.12) + effRecoilRot;
       const cosA = Math.cos(angleRad);
       const sinA = Math.sin(angleRad);
       const pivotX = shoulderRX + 5.5 + wideTorsoBonus;
       const pivotY = shoulderRY + 9.0 + breathe * 0.5;
-      handX = pivotX + cosA * (6.0 - recoilKick);
-      handY = pivotY + sinA * (6.0 - recoilKick);
-      if (params.anim === 'heavy_hold' && params.frame.event === 'impact') {
+      handX = pivotX + cosA * (6.0 - effRecoilKick) + cpOffX;
+      handY = pivotY + sinA * (6.0 - effRecoilKick) + cpOffY;
+      if (!cp && params.anim === 'heavy_hold' && params.frame.event === 'impact') {
         const vib = grip.chainsawVibration ?? 1.2;
         handX += Math.sin(tick * 2.3) * vib;
         handY += Math.cos(tick * 2.9) * vib;
       }
     } else if (mount === 'bow') {
-      angleRad = isAimActive ? clampedAim : -0.10;
+      angleRad = (isAimActive ? clampedAim : -0.10) + (cp ? cp.recoilRotRad : 0);
       const cosA = Math.cos(angleRad);
       const sinA = Math.sin(angleRad);
       const bowDist = isAimActive ? 16.0 : 12.5;
-      const bowX = shoulderLX + cosA * bowDist;
-      const bowY = shoulderLY + sinA * bowDist + breathe * 0.4;
-      const drawPull = isAimActive
-        ? 4.0 + computeBowChargeMetrics(16).drawPullbackPx * 0.55
+      const bowX = shoulderLX + cosA * bowDist + (cp ? cp.recoilVecX : 0);
+      const bowY = shoulderLY + sinA * bowDist + breathe * 0.4 + (cp ? cp.recoilVecY : 0);
+      const baseDrawPull = isAimActive
+        ? 4.0 + computeBowChargeMetrics(params.bowChargeTicks ?? 16).drawPullbackPx * 0.55
         : 2.0;
+      const drawPull = Math.max(0.5, baseDrawPull + (cp ? cp.bowReleasePullPx : 0));
       handX = bowX;
       handY = bowY;
       foregripX = bowX;
@@ -854,23 +909,23 @@ export function computeBotRigbyWeaponTransform(params: {
       offHandRestX = bowX - cosA * drawPull;
       offHandRestY = bowY - sinA * drawPull;
     } else if (mount === 'rifle') {
-      angleRad = (isAimActive ? clampedAim : 0.14) + recoilRot;
+      angleRad = (isAimActive ? clampedAim : 0.14) + effRecoilRot;
       const cosA = Math.cos(angleRad);
       const sinA = Math.sin(angleRad);
       const aimUpFrac = isAimActive ? Math.max(0, -clampedAim) / 1.48 : 0;
       const pivotX = shoulderRX + (isAimActive ? 5.5 + aimUpFrac * 5.0 : 5.0) + wideTorsoBonus;
       const pivotY = shoulderRY + (isAimActive ? 2.2 - aimUpFrac * 2.0 : 5.8) + breathe * 0.5;
-      const reach = (isAimActive ? 6.8 + aimUpFrac * 4.2 : 5.5) - recoilKick;
-      handX = pivotX + cosA * reach;
-      handY = pivotY + sinA * reach;
+      const reach = (isAimActive ? 6.8 + aimUpFrac * 4.2 : 5.5) - effRecoilKick;
+      handX = pivotX + cosA * reach + cpOffX;
+      handY = pivotY + sinA * reach + cpOffY;
     } else if (mount === 'pistol') {
-      angleRad = (isAimActive ? clampedAim : 0.24) + recoilRot;
+      angleRad = (isAimActive ? clampedAim : 0.24) + effRecoilRot;
       const cosA = Math.cos(angleRad);
       const sinA = Math.sin(angleRad);
-      const reach = (isAimActive ? 17.5 + wideTorsoBonus * 1.4 : 12.5 + wideTorsoBonus) - recoilKick;
+      const reach = (isAimActive ? 17.5 + wideTorsoBonus * 1.4 : 12.5 + wideTorsoBonus) - effRecoilKick;
       const dropY = isAimActive ? 0.5 : 6.5;
-      handX = shoulderRX + cosA * reach;
-      handY = shoulderRY + sinA * reach + dropY + breathe * 0.5;
+      handX = shoulderRX + cosA * reach + cpOffX;
+      handY = shoulderRY + sinA * reach + dropY + breathe * 0.5 + cpOffY;
       if (isAimActive) {
         foregripX = handX - cosA * 1.5;
         foregripY = handY - sinA * 1.5 + 1.5;
@@ -880,8 +935,10 @@ export function computeBotRigbyWeaponTransform(params: {
       }
     } else if (mount === 'throwable') {
       if (isThrowAnim) {
-        const throwArc = [-1.6, -2.1, -0.8, 0.05, 0.45, 0.25];
-        const a = throwArc[Math.min(throwArc.length - 1, Math.max(0, fIdx))];
+        const a =
+          cp && cp.throwActive
+            ? cp.throwArcAngleRad
+            : BOT_THROW_ARC[Math.min(BOT_THROW_ARC.length - 1, Math.max(0, fIdx))];
         angleRad = a;
         handX = shoulderRX + Math.cos(a) * 16.0;
         handY = shoulderRY + Math.sin(a) * 16.0;
@@ -890,13 +947,11 @@ export function computeBotRigbyWeaponTransform(params: {
         handX = shoulderRX + 11.5;
         handY = shoulderRY + 9.0 + breathe;
       }
-      offHandRestX = shoulderLX + 5;
-      offHandRestY = shoulderLY + 11 + breathe;
+      offHandRestX = shoulderLX + 5 + (cp && cp.throwActive ? cp.offHandCounterweightX : 0);
+      offHandRestY = shoulderLY + 11 + breathe + (cp && cp.throwActive ? cp.offHandCounterweightY : 0);
     } else {
       if (isMeleeAnim) {
-        const armArc1H = [-1.75, -0.55, 0.12, 0.65, 0.48, 0.18];
-        const armArc2H = [-2.05, -1.55, -0.55, 0.22, 0.72, 0.55, 0.32, 0.08];
-        const curve = params.anim === 'melee2h' ? armArc2H : armArc1H;
+        const curve = params.anim === 'melee2h' ? BOT_ARM_ARC_2H : BOT_ARM_ARC_1H;
         const armAng = curve[Math.min(curve.length - 1, Math.max(0, fIdx))];
         const reach = params.anim === 'melee2h' ? 14.5 : 17.0;
         handX = shoulderRX + Math.cos(armAng) * reach;
@@ -915,8 +970,8 @@ export function computeBotRigbyWeaponTransform(params: {
     }
 
     if (mount !== 'bow' && foregripX === null && grip.foregripX !== undefined && grip.foregripY !== undefined) {
-      const fgLocalX = (grip.foregripX - grip.gripX) * drawW;
-      const fgLocalY = (grip.foregripY - grip.gripY) * drawH;
+      const fgLocalX = (grip.foregripX - grip.gripX) * drawW + (cp ? cp.foregripLocalDx : 0);
+      const fgLocalY = (grip.foregripY - grip.gripY) * drawH + (cp ? cp.foregripLocalDy : 0);
       const cosA = Math.cos(angleRad);
       const sinA = Math.sin(angleRad);
       foregripX = handX + fgLocalX * cosA - fgLocalY * sinA;
@@ -929,13 +984,17 @@ export function computeBotRigbyWeaponTransform(params: {
     if (grip.waistMountY) {
       handY += grip.waistMountY * botMeta.scale;
     }
-    if (params.anim === 'heavy_hold' && params.frame.event === 'impact') {
+    if (!cp && params.anim === 'heavy_hold' && params.frame.event === 'impact') {
       const vib = grip.chainsawVibration ?? 1.2;
       handX += Math.sin(tick * 2.3) * vib;
       handY += Math.cos(tick * 2.9) * vib;
     }
     const baseAngleRad = (params.frame.angleDeg * Math.PI) / 180;
-    angleRad = isAimActive ? baseAngleRad + clampedAim : baseAngleRad;
+    angleRad = isAimActive ? baseAngleRad + clampedAim + effRecoilRot : baseAngleRad;
+    if (isAimActive || mount === 'heavy_hip') {
+      handX += cpOffX;
+      handY += cpOffY;
+    }
   }
 
   // Boca exacta del arma en espacio local (usada para proyectiles y fogonazos)
@@ -946,38 +1005,109 @@ export function computeBotRigbyWeaponTransform(params: {
   const muzzleLocalX = handX + mx * cosA - my * sinA;
   const muzzleLocalY = handY + mx * sinA + my * cosA;
 
-  return {
-    showWeapon,
-    useLiveIK,
-    useArticulatedUpperBody: hasArticulatedMeta,
-    drawWeaponOverNearArm: mount === 'pistol' || mount === 'throwable',
-    hipX,
-    hipY,
-    neckX,
-    neckY,
-    torsoRad,
-    headWorldRad,
-    shoulderRX,
-    shoulderRY,
-    shoulderLX,
-    shoulderLY,
-    handX,
-    handY,
-    foregripX,
-    foregripY,
-    offHandRestX,
-    offHandRestY,
-    angleRad,
-    drawW,
-    drawH,
-    offsetX,
-    offsetY,
-    drawFistOverlay: showWeapon && !grip.shoulderMountY,
-    fistSize: Math.round(6 * botMeta.scale),
-    handColor: botMeta.handColor,
-    muzzleLocalX,
-    muzzleLocalY,
-  };
+  out.showWeapon = showWeapon;
+  out.useLiveIK = useLiveIK;
+  out.useArticulatedUpperBody = hasArticulatedMeta;
+  out.drawWeaponOverNearArm = mount === 'pistol' || mount === 'throwable';
+  out.hipX = hipX;
+  out.hipY = hipY;
+  out.neckX = neckX;
+  out.neckY = neckY;
+  out.torsoRad = torsoRad;
+  out.headWorldRad = headWorldRad;
+  out.shoulderRX = shoulderRX;
+  out.shoulderRY = shoulderRY;
+  out.shoulderLX = shoulderLX;
+  out.shoulderLY = shoulderLY;
+  out.handX = handX;
+  out.handY = handY;
+  out.foregripX = foregripX;
+  out.foregripY = foregripY;
+  out.offHandRestX = offHandRestX;
+  out.offHandRestY = offHandRestY;
+  out.angleRad = angleRad;
+  out.drawW = drawW;
+  out.drawH = drawH;
+  out.offsetX = offsetX;
+  out.offsetY = offsetY;
+  out.drawFistOverlay = showWeapon && !grip.shoulderMountY;
+  out.fistSize = Math.round(6 * botMeta.scale);
+  out.handColor = botMeta.handColor;
+  out.muzzleLocalX = muzzleLocalX;
+  out.muzzleLocalY = muzzleLocalY;
+  return out;
+}
+
+/**
+ * Calcula la transformación exacta de `weapon_socket` (y Live 2-Bone IK cuando el bot tiene malla orgánica)
+ * en coordenadas locales del luchador (ya dentro del contexto traducido a `(p.x, p.y)` y espejado por `scale(facing, 1)`).
+ */
+export function computeBotRigbyWeaponTransform(
+  params: ComputeBotRigbyWeaponTransformParams
+): BotRigbyWeaponTransform {
+  return computeBotRigbyWeaponTransformInto(params, {
+    showWeapon: false,
+    useLiveIK: false,
+    useArticulatedUpperBody: false,
+    drawWeaponOverNearArm: false,
+    hipX: 0,
+    hipY: 0,
+    neckX: 0,
+    neckY: 0,
+    torsoRad: 0,
+    headWorldRad: 0,
+    shoulderRX: 0,
+    shoulderRY: 0,
+    shoulderLX: 0,
+    shoulderLY: 0,
+    handX: 0,
+    handY: 0,
+    foregripX: null,
+    foregripY: null,
+    offHandRestX: 0,
+    offHandRestY: 0,
+    angleRad: 0,
+    drawW: 0,
+    drawH: 0,
+    offsetX: 0,
+    offsetY: 0,
+    drawFistOverlay: false,
+    fistSize: 6,
+    handColor: '#d9a47a',
+    muzzleLocalX: 0,
+    muzzleLocalY: 0,
+  });
+}
+
+export interface SampleBotRigbyWeaponTipParams extends ComputeBotRigbyWeaponTransformParams {
+  worldX: number;
+  worldY: number;
+  facingRight: boolean;
+  rootPose?: RootPoseTransform | null;
+}
+
+/**
+ * Muestra la punta exacta del arma del bot en espacio de mundo con CERO asignaciones.
+ * Garantiza delta ≤ 0.5 px respecto a computeBotRigbyWeaponTransform + rootPose.
+ */
+export function sampleBotRigbyWeaponTipInto(
+  params: SampleBotRigbyWeaponTipParams,
+  out: { x: number; y: number }
+): boolean {
+  computeBotRigbyWeaponTransformInto(params, _botTipTransformScratch);
+  if (!_botTipTransformScratch.showWeapon) {
+    return false;
+  }
+  applyRootPoseToPointInto(
+    _botTipTransformScratch.muzzleLocalX,
+    _botTipTransformScratch.muzzleLocalY,
+    params.rootPose,
+    _botTipPointScratch
+  );
+  const dir = params.facingRight ? 1 : -1;
+  out.x = params.worldX + dir * _botTipPointScratch.x;
+  out.y = params.worldY + _botTipPointScratch.y;
+  return true;
 }
 
 function drawBotPaintedIKArm(
@@ -1034,11 +1164,12 @@ function drawBotPaintedIKArm(
 export function computeBotRigbyMuzzleWorld(params: {
   slug: BotSpriteSlug;
   bot: Pick<PlayerState, 'x' | 'y' | 'facingRight' | 'aimFacingRight' | 'aimAngle' | 'isAiming' | 'fsm' | 'equippedWeapon' | 'rigbyActionAnim' | 'rigbyActionElapsed' | 'rigbyAnim' | 'rigbyAnimTime'> &
-    Partial<Pick<PlayerState, 'hasLockedAim' | 'lockedAimAngle' | 'lockedAimFacingRight' | 'isAlive' | 'isGrappling' | 'locomotionPhase'>>;
+    Partial<Pick<PlayerState, 'hasLockedAim' | 'lockedAimAngle' | 'lockedAimFacingRight' | 'isAlive' | 'isGrappling' | 'locomotionPhase' | 'bowChargeTicks'>>;
   anim?: BotRigbyAnimName;
   weaponType?: WeaponType;
   worldTick?: number;
   rootPose?: RootPoseTransform;
+  combatPose?: FighterCombatPose;
 }): { x: number; y: number; handWorldX: number; handWorldY: number } {
   const anim = params.anim ?? params.bot.rigbyActionAnim ?? params.bot.rigbyAnim ?? 'shoot2h';
   const weaponType = params.weaponType ?? params.bot.equippedWeapon;
@@ -1085,7 +1216,9 @@ export function computeBotRigbyMuzzleWorld(params: {
     fsm: params.bot.fsm,
     aimAngle: effectiveAimAngle,
     isAiming: effectiveIsAiming,
+    bowChargeTicks: params.bot.bowChargeTicks,
     worldTick: params.worldTick ?? 0,
+    combatPose: params.combatPose,
   });
 
   const facingRight = Boolean(params.bot.isAiming)
@@ -1118,6 +1251,7 @@ export interface RenderBotRigbyParams {
   overrideWeaponType?: WeaponType;
   rootPose?: RootPoseTransform;
   livePose?: LiveFighterPose;
+  combatPose?: FighterCombatPose;
   reduceImpactFlashes?: boolean;
 }
 
@@ -1138,6 +1272,7 @@ export function renderBotRigby(params: RenderBotRigbyParams): boolean {
     isHolstered,
     rootPose,
     livePose,
+    combatPose,
     reduceImpactFlashes,
   } = params;
   const sheetImg = getBotRigbySheetImage(slug);
@@ -1208,8 +1343,10 @@ export function renderBotRigby(params: RenderBotRigbyParams): boolean {
           aimAngle: effAim.isAimVisualActive ? effAim.aimAngle : (bot.aimAngle ?? 0),
           isAiming: effAim.isAimVisualActive,
           recoilProgress,
+          bowChargeTicks: bot.bowChargeTicks,
           worldTick,
           isHolstered,
+          combatPose,
         })
       : null;
 

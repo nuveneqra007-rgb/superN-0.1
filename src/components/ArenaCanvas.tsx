@@ -66,21 +66,32 @@ import {
   resolveNinjaAimBodyFrame,
   resolveNinjaFirearmArmFrame,
 } from '../game/fighter/layeredRenderer';
-import { getBotSpriteSlug } from '../game/fighter/botSpritePack';
+import { type BotSpriteSlug, getBotSpriteSlug } from '../game/fighter/botSpritePack';
 import {
   computeBotRigbyMuzzleWorld,
+  getBotRigbyAnimFramesForSlug,
+  getBotRigbyFeetLocalY,
   preloadBotRigbySheet,
   renderBotRigby,
   renderDeadBotRigby,
   resolveBotRigbyAnim,
   resolveBotRigbyAttackAnim,
+  sampleBotRigbyWeaponTipInto,
+  type SampleBotRigbyWeaponTipParams,
+  selectBotRigbyFrameIndex,
   stepBotRigbyAction,
 } from '../game/fighter/botRigbyRenderer';
 import {
   computePlayerRigbyMuzzleWorld,
+  getPlayerRigbyAnimFrames,
+  getPlayerRigbyFeetLocalY,
   preloadPlayerRigbySheet,
   renderDeadPlayerRigby,
   renderPlayerRigby,
+  resolvePlayerRigbyAnim,
+  samplePlayerRigbyWeaponTipInto,
+  type SamplePlayerRigbyWeaponTipParams,
+  selectPlayerRigbyFrameIndex,
   toPlayerRigbySlug,
 } from '../game/fighter/playerRigbyRenderer';
 import {
@@ -92,6 +103,12 @@ import {
   FighterDynamicsStore,
   StepFighterDynamicsInput,
 } from '../game/fighter/FighterLiveDynamics';
+import {
+  CombatFXStore,
+  renderCombatFXEmissives,
+  renderCombatFXTrails,
+  type StepFighterCombatInput,
+} from '../game/fighter/CombatFX';
 import {
   computeGroundedShadowInto,
   createGroundedShadowScratch,
@@ -901,7 +918,85 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     locomotionMode: 'idle',
     reduceImpactFlashes: false,
     platforms: [],
+    combatLungeX: 0,
   });
+  // Subfase 3B: Motor de Combate Vivo (0 allocations en el loop fijo de 60 Hz y render)
+  const combatFXStoreRef = useRef<CombatFXStore>(new CombatFXStore());
+  const combatInputScratchRef = useRef<StepFighterCombatInput>({
+    id: 0,
+    slug: 'ninja',
+    dtSec: 1 / 60,
+    worldTick: 0,
+    x: 0,
+    y: 0,
+    facingRight: true,
+    isAlive: true,
+    isRolling: false,
+    isRunning: false,
+    locomotionPhase: 0,
+    hitstunTicks: 0,
+    weaponType: WeaponType.Fists,
+    isAiming: false,
+    hasLockedAim: false,
+    aimAngle: 0,
+    isFiring: false,
+    isMeleeAttacking: false,
+    isUnarmedAttacking: false,
+    isThrowAttacking: false,
+    animName: 'idle',
+    animFrame: 0,
+    attackCooldown: 0,
+    dryFireCooldownTicks: 0,
+    bowChargeTicks: 0,
+    reduceImpactFlashes: false,
+  });
+  const combatTipScratchRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const playerTipParamsScratchRef = useRef<SamplePlayerRigbyWeaponTipParams>({
+    slug: 'ninja',
+    anim: 'idle',
+    frame: getPlayerRigbyAnimFrames('ninja', 'idle')[0],
+    frameIndex: 0,
+    swordComboStep: 0,
+    weaponType: WeaponType.Katana,
+    fsm: PlayerFSMState.Idle,
+    aimAngle: 0,
+    isAiming: false,
+    recoilProgress: 0,
+    bowChargeTicks: 0,
+    worldTick: 0,
+    isHolstered: false,
+    combatPose: undefined,
+    worldX: 0,
+    worldY: 0,
+    facingRight: true,
+    rootPose: null,
+  });
+  const botTipParamsScratchRef = useRef<SampleBotRigbyWeaponTipParams>({
+    slug: 'thug',
+    anim: 'idle',
+    frame: getBotRigbyAnimFramesForSlug('thug', 'idle')[0],
+    frameIndex: 0,
+    weaponType: WeaponType.Katana,
+    fsm: PlayerFSMState.Idle,
+    aimAngle: 0,
+    isAiming: false,
+    recoilProgress: 0,
+    bowChargeTicks: 0,
+    worldTick: 0,
+    isHolstered: false,
+    combatPose: undefined,
+    worldX: 0,
+    worldY: 0,
+    facingRight: true,
+    rootPose: null,
+  });
+  const botFrameOptsScratchRef = useRef<{
+    rollProgress?: number;
+    velocityY?: number;
+    slug?: BotSpriteSlug;
+    locomotionPhase?: number;
+    worldTick?: number;
+  }>({});
   const shadowScratchRef = useRef<GroundedShadowGeometry>(createGroundedShadowScratch());
   const shadowParamsScratchRef = useRef<GroundedShadowParams>({
     x: 0,
@@ -1445,12 +1540,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       shooterCharId === 'bot' ? getBotSpriteSlug(shooter.faction) : null;
     const shooterPlayerRigbySlug = toPlayerRigbySlug(shooterCharId);
     const shooterRootPose = fighterDynamicsRef.current.getPose(shooter.id)?.rootPose;
+    const shooterCombatPose = combatFXStoreRef.current.getPose(shooter.id);
     const rigbyMuzzleWorld = shooterBotRigbySlug
       ? computeBotRigbyMuzzleWorld({
           slug: shooterBotRigbySlug,
           bot: shooter,
           worldTick: s.worldTick,
           rootPose: shooterRootPose,
+          combatPose: shooterCombatPose,
         })
       : shooterPlayerRigbySlug
       ? computePlayerRigbyMuzzleWorld({
@@ -1458,6 +1555,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           player: shooter,
           worldTick: s.worldTick,
           rootPose: shooterRootPose,
+          combatPose: shooterCombatPose,
         })
       : null;
 
@@ -1557,6 +1655,19 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     const recoilTicks = isPistolWeapon(shooter.equippedWeapon) ? 5 : 6;
     shooter.visualRecoilMaxTicks = recoilTicks;
     shooter.visualRecoilTicks = recoilTicks;
+
+    // Subfase 3B: Retroceso vectorial + ráfaga SMG + ciclo pump/bolt + fogonazo trasero de Bazooka (0 allocs)
+    combatFXStoreRef.current.notifyShotFired(
+      shooter.id,
+      shooter.equippedWeapon,
+      aimedMuzzleX,
+      aimedMuzzleY,
+      aimAngle,
+      facingRight,
+      s.worldTick,
+      Boolean(gameSettingsRef.current.reduceImpactFlashes),
+      shooterBotRigbySlug || shooterPlayerRigbySlug || undefined
+    );
 
     // TommyGun: elevación progresiva vertical de mira por ráfaga (sin arrastrar ni resetear lockedAimAngle)
     if (shooter.equippedWeapon === WeaponType.TommyGun && !shooter.hasLockedAim) {
@@ -2238,6 +2349,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           attacker.isTwoHandAttacking && attacker.twoHandAttackWeapon
             ? attacker.twoHandAttackWeapon
             : attacker.equippedWeapon;
+        combatFXStoreRef.current.notifyMeleeHitConnect(
+          attacker.id,
+          (attacker.x + target.x) * 0.5 + facingDir * 6,
+          target.y - 4,
+          facingDir,
+          wType,
+          Boolean(gameSettingsRef.current.reduceImpactFlashes)
+        );
         const soundProfile = getWeaponSoundProfile(wType);
         let extraDamage = 0;
         let extraStun = options.stunTicks ?? 24;
@@ -3983,6 +4102,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
     // Limpiar entradas activas y mira móvil para evitar que el luchador arranque corriendo solo al iniciar ronda 2+
     fighterDynamicsRef.current.reset();
+    combatFXStoreRef.current.reset();
     s.keys = {};
     s.keysJustPressed = {};
     mobileDirectAimRef.current = {
@@ -12485,6 +12605,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                       bot: b,
                       worldTick: s.worldTick,
                       rootPose: fighterDynamicsRef.current.getPose(b.id)?.rootPose,
+                      combatPose: combatFXStoreRef.current.getPose(b.id),
                     });
                     emitWeaponFire(b, muzzlePos.x, muzzlePos.y, undefined, '#f87171');
                   }
@@ -12508,6 +12629,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                       weaponType: b.rigbyThrowWeaponType || WeaponType.Grenade,
                       worldTick: s.worldTick,
                       rootPose: fighterDynamicsRef.current.getPose(b.id)?.rootPose,
+                      combatPose: combatFXStoreRef.current.getPose(b.id),
                     });
                     s.projectiles.push({
                       id: s.nextEntityId++,
@@ -12727,13 +12849,118 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
       const dynStore = fighterDynamicsRef.current;
       const dynIn = dynamicsInputScratchRef.current;
+      const combatStore = combatFXStoreRef.current;
+      const combatIn = combatInputScratchRef.current;
+      const combatTipOut = combatTipScratchRef.current;
+      const pTipParams = playerTipParamsScratchRef.current;
+      const bTipParams = botTipParamsScratchRef.current;
+      const botFrameOpts = botFrameOptsScratchRef.current;
       const reduceImpactFlashesNow = Boolean(gameSettingsRef.current.reduceImpactFlashes);
 
-      // Paso fijo 60 Hz de Cinemática Física Viva para P1
+      // Subfase 3B: Avanzar micro-FX globales 60 Hz (0 allocs)
+      combatStore.stepGlobalFx(1 / 60);
+
+      // Paso fijo 60 Hz de Combate Vivo (3B) + Cinemática Física Viva (3A) para P1
       {
-        const p1Slug = p1RigbySlug || getBotSpriteSlug(p1.faction) || 'ninja';
+        const p1BotSlug = getBotSpriteSlug(p1.faction);
+        const p1Slug = p1RigbySlug || p1BotSlug || 'ninja';
         const p1IsRolling =
           p1.fsm === PlayerFSMState.Roll || s.p1Controller.state === ControllerState.Roll;
+        const p1Weapon =
+          p1.isTwoHandAttacking && p1.twoHandAttackWeapon
+            ? p1.twoHandAttackWeapon
+            : p1.equippedWeapon;
+        const p1PlayerAnim = p1RigbySlug ? resolvePlayerRigbyAnim(p1, p1IsRolling) : null;
+        const p1PlayerFrames = p1RigbySlug && p1PlayerAnim
+          ? getPlayerRigbyAnimFrames(p1RigbySlug, p1PlayerAnim)
+          : null;
+        const p1BotAnim = !p1RigbySlug && p1BotSlug
+          ? (p1IsRolling ? 'roll' : resolveBotRigbyAnim(p1, p1.equippedWeapon))
+          : null;
+        const p1BotFrames = !p1RigbySlug && p1BotSlug && p1BotAnim
+          ? getBotRigbyAnimFramesForSlug(p1BotSlug, p1BotAnim)
+          : null;
+        let p1FrameIdx = 0;
+        if (p1RigbySlug && p1PlayerAnim && p1PlayerFrames) {
+          p1FrameIdx = selectPlayerRigbyFrameIndex(
+            p1PlayerAnim,
+            p1PlayerFrames,
+            p1,
+            s.worldTick,
+            s.p1Controller.rollProgress,
+            p1RigbySlug
+          );
+        } else if (p1BotSlug && p1BotAnim) {
+          botFrameOpts.rollProgress = s.p1Controller.rollProgress;
+          botFrameOpts.velocityY = p1.velocityY;
+          botFrameOpts.slug = p1BotSlug;
+          botFrameOpts.locomotionPhase = p1.locomotionPhase;
+          botFrameOpts.worldTick = s.worldTick;
+          const p1Elapsed = p1.rigbyActionAnim === p1BotAnim
+            ? (p1.rigbyActionElapsed ?? 0)
+            : (p1.rigbyAnimTime ?? 0);
+          p1FrameIdx = selectBotRigbyFrameIndex(p1BotAnim, p1Elapsed, botFrameOpts);
+        } else {
+          p1FrameIdx = p1.isMeleeComboAttacking
+            ? (p1.meleeAnimFrame || 0)
+            : p1.isTwoHandAttacking
+              ? (p1.twoHandAnimFrame || 0)
+              : p1.isSwordAttacking
+                ? (p1.swordAnimFrame || 0)
+                : p1.isOneHandAttacking
+                  ? (p1.oneHandAnimFrame || 0)
+                  : p1.isThrowing
+                    ? (p1.throwAnimFrame || 0)
+                    : (p1.animFrame || 0);
+        }
+        const p1AnimName = p1PlayerAnim || p1BotAnim || 'idle';
+        const p1IsUnarmed = Boolean(
+          p1.isMeleeComboAttacking ||
+            (p1Weapon === WeaponType.Fists && (p1.isOneHandAttacking || p1.isSwordAttacking))
+        );
+        const p1IsMelee = Boolean(
+          p1.isOneHandAttacking || p1.isSwordAttacking || p1.isTwoHandAttacking
+        );
+        const p1IsFiring = Boolean(
+          p1.isPistolShooting ||
+            p1.isRifleShooting ||
+            p1.autoFireActive ||
+            (p1.visualRecoilTicks || 0) > 0
+        );
+        const p1EffAim = p1.isAiming
+          ? (p1.aimAngle ?? 0)
+          : p1.hasLockedAim
+            ? (p1.lockedAimAngle ?? p1.aimAngle ?? 0)
+            : (p1.aimAngle ?? 0);
+
+        combatIn.id = p1.id;
+        combatIn.slug = p1Slug;
+        combatIn.dtSec = 1 / 60;
+        combatIn.worldTick = s.worldTick;
+        combatIn.x = p1.x;
+        combatIn.y = p1.y;
+        combatIn.facingRight = p1.facingRight;
+        combatIn.isAlive = p1.isAlive;
+        combatIn.isRolling = p1IsRolling;
+        combatIn.isRunning = p1.locomotionMode === 'run';
+        combatIn.locomotionPhase = p1.locomotionPhase ?? 0;
+        combatIn.hitstunTicks = p1.hitstunTicks || 0;
+        combatIn.weaponType = p1Weapon;
+        combatIn.isAiming = Boolean(p1.isAiming);
+        combatIn.hasLockedAim = Boolean(p1.hasLockedAim);
+        combatIn.aimAngle = p1EffAim;
+        combatIn.isFiring = p1IsFiring;
+        combatIn.isMeleeAttacking = p1IsMelee;
+        combatIn.isUnarmedAttacking = p1IsUnarmed;
+        combatIn.isThrowAttacking = Boolean(p1.isThrowing);
+        combatIn.animName = p1AnimName;
+        combatIn.animFrame = p1FrameIdx;
+        combatIn.attackCooldown = p1.attackCooldown || 0;
+        combatIn.dryFireCooldownTicks = p1.dryFireCooldownTicks || 0;
+        combatIn.bowChargeTicks = p1.bowChargeTicks || 0;
+        combatIn.reduceImpactFlashes = reduceImpactFlashesNow;
+        const p1CombatPose = combatStore.stepInto(combatIn);
+
         dynIn.id = p1.id;
         dynIn.slug = p1Slug;
         dynIn.dtSec = 1 / 60;
@@ -12759,7 +12986,69 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         dynIn.locomotionMode = p1.locomotionMode ?? 'idle';
         dynIn.reduceImpactFlashes = reduceImpactFlashesNow;
         dynIn.platforms = s.platforms;
+        dynIn.combatLungeX = p1CombatPose.rootLungeX;
         const p1Pose = dynStore.stepInto(dynIn);
+
+        if (p1CombatPose.shouldSampleTrail) {
+          if (p1Weapon === WeaponType.Fists || p1IsUnarmed) {
+            combatStore.sampleUnarmedTipAndRecord(
+              p1.id,
+              p1Slug,
+              Boolean(p1RigbySlug),
+              p1AnimName,
+              p1FrameIdx,
+              p1.x,
+              p1.y,
+              p1.facingRight,
+              p1RigbySlug ? getPlayerRigbyFeetLocalY(p1.fsm) : getBotRigbyFeetLocalY(p1.fsm),
+              p1Pose.rootPose
+            );
+          } else if (p1RigbySlug && p1PlayerAnim && p1PlayerFrames) {
+            pTipParams.slug = p1RigbySlug;
+            pTipParams.anim = p1PlayerAnim;
+            pTipParams.frame = p1PlayerFrames[p1FrameIdx] ?? p1PlayerFrames[0];
+            pTipParams.frameIndex = p1FrameIdx;
+            pTipParams.swordComboStep = p1.swordComboStep ?? 0;
+            pTipParams.weaponType = p1Weapon;
+            pTipParams.fsm = p1.fsm;
+            pTipParams.aimAngle = p1EffAim;
+            pTipParams.isAiming = Boolean(p1.isAiming || p1.hasLockedAim);
+            pTipParams.recoilProgress = 0;
+            pTipParams.bowChargeTicks = p1.bowChargeTicks ?? 0;
+            pTipParams.worldTick = s.worldTick;
+            pTipParams.isHolstered = false;
+            pTipParams.combatPose = p1CombatPose;
+            pTipParams.worldX = p1.x;
+            pTipParams.worldY = p1.y;
+            pTipParams.facingRight = p1.facingRight;
+            pTipParams.rootPose = p1Pose.rootPose;
+            if (samplePlayerRigbyWeaponTipInto(pTipParams, combatTipOut)) {
+              combatStore.recordTrailSample(p1.id, combatTipOut.x, combatTipOut.y);
+            }
+          } else if (p1BotSlug && p1BotAnim && p1BotFrames) {
+            bTipParams.slug = p1BotSlug;
+            bTipParams.anim = p1BotAnim;
+            bTipParams.frame = p1BotFrames[p1FrameIdx] ?? p1BotFrames[0];
+            bTipParams.frameIndex = p1FrameIdx;
+            bTipParams.weaponType = p1Weapon;
+            bTipParams.fsm = p1.fsm;
+            bTipParams.aimAngle = p1EffAim;
+            bTipParams.isAiming = Boolean(p1.isAiming || p1.hasLockedAim);
+            bTipParams.recoilProgress = 0;
+            bTipParams.bowChargeTicks = p1.bowChargeTicks ?? 0;
+            bTipParams.worldTick = s.worldTick;
+            bTipParams.isHolstered = false;
+            bTipParams.combatPose = p1CombatPose;
+            bTipParams.worldX = p1.x;
+            bTipParams.worldY = p1.y;
+            bTipParams.facingRight = p1.facingRight;
+            bTipParams.rootPose = p1Pose.rootPose;
+            if (sampleBotRigbyWeaponTipInto(bTipParams, combatTipOut)) {
+              combatStore.recordTrailSample(p1.id, combatTipOut.x, combatTipOut.y);
+            }
+          }
+        }
+
         const p1FeetY = p1.y + GameConstants.HitboxStand.y * 0.5;
         if (p1Pose.landingDust) {
           emitDustPuffs(p1.x, p1FeetY, 3 + Math.round(p1Pose.landingIntensity * 3), 0);
@@ -12857,7 +13146,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           b.animSpeed = 1.0;
         }
 
-        // Paso fijo 60 Hz de Cinemática Física Viva para Bot / J2
+        // Paso fijo 60 Hz de Combate Vivo (3B) + Cinemática Física Viva (3A) para Bot / J2
         {
           const bSlug = heroSlug || botSlug || 'thug';
           const bIsHumanP2 = isTwoPlayerLocal && inst.id === 2;
@@ -12867,6 +13156,116 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           const bRollProg = bIsHumanP2
             ? s.p2Controller.rollProgress
             : Math.min(1, Math.max(0, 1 - b.rollTicks / (GameConstants.RollDurationTicks || 18)));
+          const bWeapon =
+            (b.isThrowing || b.rigbyActionAnim === 'throw') && b.rigbyThrowWeaponType
+              ? b.rigbyThrowWeaponType
+              : b.isTwoHandAttacking && b.twoHandAttackWeapon
+                ? b.twoHandAttackWeapon
+                : b.equippedWeapon;
+
+          const bHeroAnim = heroSlug ? resolvePlayerRigbyAnim(b, bIsRolling) : null;
+          const bHeroFrames = heroSlug && bHeroAnim
+            ? getPlayerRigbyAnimFrames(heroSlug, bHeroAnim)
+            : null;
+          const bBotAnim = !heroSlug && botSlug
+            ? (bIsRolling ? 'roll' : resolveBotRigbyAnim(b, b.equippedWeapon))
+            : null;
+          const bBotFrames = !heroSlug && botSlug && bBotAnim
+            ? getBotRigbyAnimFramesForSlug(botSlug, bBotAnim)
+            : null;
+
+          let bFrameIdx = 0;
+          if (heroSlug && bHeroAnim && bHeroFrames) {
+            bFrameIdx = selectPlayerRigbyFrameIndex(
+              bHeroAnim,
+              bHeroFrames,
+              b,
+              s.worldTick,
+              bRollProg,
+              heroSlug
+            );
+          } else if (botSlug && bBotAnim) {
+            botFrameOpts.rollProgress = bRollProg;
+            botFrameOpts.velocityY = b.velocityY;
+            botFrameOpts.slug = botSlug;
+            botFrameOpts.locomotionPhase = b.locomotionPhase;
+            botFrameOpts.worldTick = s.worldTick;
+            const bElapsedSec = b.rigbyActionAnim === bBotAnim
+              ? (b.rigbyActionElapsed ?? 0)
+              : (b.rigbyAnimTime ?? 0);
+            bFrameIdx = selectBotRigbyFrameIndex(bBotAnim, bElapsedSec, botFrameOpts);
+          } else {
+            bFrameIdx = b.isMeleeComboAttacking
+              ? (b.meleeAnimFrame || 0)
+              : b.isTwoHandAttacking
+                ? (b.twoHandAnimFrame || 0)
+                : b.isSwordAttacking
+                  ? (b.swordAnimFrame || 0)
+                  : b.isOneHandAttacking
+                    ? (b.oneHandAnimFrame || 0)
+                    : b.isThrowing
+                      ? (b.throwAnimFrame || 0)
+                      : (b.animFrame || 0);
+          }
+
+          const bAnimName = bHeroAnim || bBotAnim || 'idle';
+          const bIsUnarmed = Boolean(
+            b.isMeleeComboAttacking ||
+              b.rigbyActionAnim === 'unarmed' ||
+              (bWeapon === WeaponType.Fists && (b.isOneHandAttacking || b.isSwordAttacking))
+          );
+          const bIsMelee = Boolean(
+            b.isOneHandAttacking ||
+              b.isSwordAttacking ||
+              b.isTwoHandAttacking ||
+              b.rigbyActionAnim === 'melee1h' ||
+              b.rigbyActionAnim === 'melee2h' ||
+              (bWeapon === WeaponType.Chainsaw && b.rigbyActionAnim === 'heavy_hold')
+          );
+          const bIsThrow = Boolean(b.isThrowing || b.rigbyActionAnim === 'throw');
+          const bIsFiring = Boolean(
+            b.isPistolShooting ||
+              b.isRifleShooting ||
+              b.autoFireActive ||
+              (b.visualRecoilTicks || 0) > 0 ||
+              b.rigbyActionAnim === 'shoot1h' ||
+              b.rigbyActionAnim === 'shoot2h' ||
+              b.rigbyActionAnim === 'heavy_hold'
+          );
+          const bEffAim = b.isAiming
+            ? (b.aimAngle ?? b.lockedAimAngle ?? 0)
+            : b.hasLockedAim
+              ? (b.lockedAimAngle ?? b.aimAngle ?? 0)
+              : (b.aimAngle ?? 0);
+
+          combatIn.id = b.id;
+          combatIn.slug = bSlug;
+          combatIn.dtSec = 1 / 60;
+          combatIn.worldTick = s.worldTick;
+          combatIn.x = b.x;
+          combatIn.y = b.y;
+          combatIn.facingRight = b.facingRight;
+          combatIn.isAlive = b.isAlive;
+          combatIn.isRolling = bIsRolling;
+          combatIn.isRunning = b.locomotionMode === 'run';
+          combatIn.locomotionPhase = b.locomotionPhase ?? 0;
+          combatIn.hitstunTicks = b.hitstunTicks || 0;
+          combatIn.weaponType = bWeapon;
+          combatIn.isAiming = Boolean(b.isAiming);
+          combatIn.hasLockedAim = Boolean(b.hasLockedAim);
+          combatIn.aimAngle = bEffAim;
+          combatIn.isFiring = bIsFiring;
+          combatIn.isMeleeAttacking = bIsMelee;
+          combatIn.isUnarmedAttacking = bIsUnarmed;
+          combatIn.isThrowAttacking = bIsThrow;
+          combatIn.animName = bAnimName;
+          combatIn.animFrame = bFrameIdx;
+          combatIn.attackCooldown = b.attackCooldown || 0;
+          combatIn.dryFireCooldownTicks = b.dryFireCooldownTicks || 0;
+          combatIn.bowChargeTicks = b.bowChargeTicks || 0;
+          combatIn.reduceImpactFlashes = reduceImpactFlashesNow;
+          const bCombatPose = combatStore.stepInto(combatIn);
+
           dynIn.id = b.id;
           dynIn.slug = bSlug;
           dynIn.dtSec = 1 / 60;
@@ -12892,7 +13291,69 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           dynIn.locomotionMode = b.locomotionMode ?? 'idle';
           dynIn.reduceImpactFlashes = reduceImpactFlashesNow;
           dynIn.platforms = s.platforms;
+          dynIn.combatLungeX = bCombatPose.rootLungeX;
           const bPose = dynStore.stepInto(dynIn);
+
+          if (bCombatPose.shouldSampleTrail) {
+            if (bWeapon === WeaponType.Fists || bIsUnarmed) {
+              combatStore.sampleUnarmedTipAndRecord(
+                b.id,
+                bSlug,
+                Boolean(heroSlug),
+                bAnimName,
+                bFrameIdx,
+                b.x,
+                b.y,
+                b.facingRight,
+                heroSlug ? getPlayerRigbyFeetLocalY(b.fsm) : getBotRigbyFeetLocalY(b.fsm),
+                bPose.rootPose
+              );
+            } else if (heroSlug && bHeroAnim && bHeroFrames) {
+              pTipParams.slug = heroSlug;
+              pTipParams.anim = bHeroAnim;
+              pTipParams.frame = bHeroFrames[bFrameIdx] ?? bHeroFrames[0];
+              pTipParams.frameIndex = bFrameIdx;
+              pTipParams.swordComboStep = b.swordComboStep ?? 0;
+              pTipParams.weaponType = bWeapon;
+              pTipParams.fsm = b.fsm;
+              pTipParams.aimAngle = bEffAim;
+              pTipParams.isAiming = Boolean(b.isAiming || b.hasLockedAim);
+              pTipParams.recoilProgress = 0;
+              pTipParams.bowChargeTicks = b.bowChargeTicks ?? 0;
+              pTipParams.worldTick = s.worldTick;
+              pTipParams.isHolstered = false;
+              pTipParams.combatPose = bCombatPose;
+              pTipParams.worldX = b.x;
+              pTipParams.worldY = b.y;
+              pTipParams.facingRight = b.facingRight;
+              pTipParams.rootPose = bPose.rootPose;
+              if (samplePlayerRigbyWeaponTipInto(pTipParams, combatTipOut)) {
+                combatStore.recordTrailSample(b.id, combatTipOut.x, combatTipOut.y);
+              }
+            } else if (botSlug && bBotAnim && bBotFrames) {
+              bTipParams.slug = botSlug;
+              bTipParams.anim = bBotAnim;
+              bTipParams.frame = bBotFrames[bFrameIdx] ?? bBotFrames[0];
+              bTipParams.frameIndex = bFrameIdx;
+              bTipParams.weaponType = bWeapon;
+              bTipParams.fsm = b.fsm;
+              bTipParams.aimAngle = bEffAim;
+              bTipParams.isAiming = Boolean(b.isAiming || b.hasLockedAim);
+              bTipParams.recoilProgress = 0;
+              bTipParams.bowChargeTicks = b.bowChargeTicks ?? 0;
+              bTipParams.worldTick = s.worldTick;
+              bTipParams.isHolstered = false;
+              bTipParams.combatPose = bCombatPose;
+              bTipParams.worldX = b.x;
+              bTipParams.worldY = b.y;
+              bTipParams.facingRight = b.facingRight;
+              bTipParams.rootPose = bPose.rootPose;
+              if (sampleBotRigbyWeaponTipInto(bTipParams, combatTipOut)) {
+                combatStore.recordTrailSample(b.id, combatTipOut.x, combatTipOut.y);
+              }
+            }
+          }
+
           const bFeetY = b.y + GameConstants.HitboxStand.y * 0.5;
           if (bPose.landingDust) {
             emitDustPuffs(b.x, bFeetY, 3 + Math.round(bPose.landingIntensity * 3), 0);
@@ -15139,6 +15600,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             rollProgress: rigbyRollProgress,
             isHolstered: isHumanHolstered,
             livePose,
+            combatPose: combatFXStoreRef.current.getPose(p.id),
             reduceImpactFlashes,
           });
         } else if (playerRigbySlug) {
@@ -15168,6 +15630,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             rollProgress: heroRollProgress,
             isHolstered: isHeroHolstered,
             livePose,
+            combatPose: combatFXStoreRef.current.getPose(p.id),
             reduceImpactFlashes,
           });
         }
@@ -16527,6 +16990,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
       // 10.8. FOGONAZOS DEL CAÑÓN REALISTAS (1–2 frames cálidos, sin shadowBlur)
       renderMuzzleFlashes(ctx, s.muzzleFlashes);
+      // 10.9. SUBFASE 3B — ESTELAS PIXEL-LOCKED, BACKBLAST Y CHISPAS DE CONTACTO (worldCtx, sin shadowBlur)
+      renderCombatFXTrails(ctx, combatFXStoreRef.current, Boolean(gSet.reduceImpactFlashes));
 
       // 11. PROYECTILES BALÍSTICOS REALISTAS Y ARROJADIZOS
       for (const pr of s.projectiles) {
@@ -16973,6 +17438,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           s.worldTick / 60,
           dynLights,
           8
+        );
+        renderCombatFXEmissives(
+          emissiveCtx,
+          combatFXStoreRef.current,
+          dynLights,
+          Boolean(gSet.reduceImpactFlashes)
         );
 
         if (emissiveCtx) {

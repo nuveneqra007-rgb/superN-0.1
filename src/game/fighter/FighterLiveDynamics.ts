@@ -273,6 +273,7 @@ export interface StepFighterDynamicsInput {
   reduceImpactFlashes: boolean;
   platforms: readonly PhysicsRect[];
   feetLocalY?: number;
+  combatLungeX?: number;
 }
 
 interface FighterDynamicsSlot {
@@ -881,7 +882,11 @@ export class FighterDynamicsStore {
       raw.rotationRad = 0;
       raw.pivotY = feetLocalY;
     } else {
-      raw.offsetX = slot.whiplashOffsetX + slot.hipSwaySmoothed * 0.35;
+      const combatLungeX =
+        input.combatLungeX !== undefined && Number.isFinite(input.combatLungeX)
+          ? input.combatLungeX
+          : 0;
+      raw.offsetX = slot.whiplashOffsetX + slot.hipSwaySmoothed * 0.35 + combatLungeX;
       raw.offsetY = punkOffsetY;
       raw.scaleX = scaleX;
       raw.scaleY = scaleY;

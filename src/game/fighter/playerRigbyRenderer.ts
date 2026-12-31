@@ -536,18 +536,19 @@ function computeArticulatedUpperBodyInto(
     const recoilTorsoKick = recoil * recoilTorsoAmp * recoilControl;
     const recoilHeadKick = recoil * 0.07 * recoilControl;
 
-    // Postura de tiro atlética ligeramente adelantada (+4.5°) que se arquea atrás al apuntar arriba y baja al apuntar abajo
-    const stanceBias = mount === 'bazooka' ? -0.04 : 0.08;
-    const torsoGain = mount === 'heavy_hip' ? 0.30 : 0.36;
+    // Postura de tiro atlética ligeramente adelantada (+3.5°) con giro orgánico acotado para nunca quebrar la cintura
+    const stanceBias = mount === 'bazooka' ? -0.03 : 0.06;
+    const torsoGain = mount === 'heavy_hip' ? 0.24 : 0.28;
     const torsoRad = clampRad(
       stanceBias + clampedAim * torsoGain - recoilTorsoKick,
-      -0.46,
-      0.44
+      -0.36,
+      0.32
     );
 
-    // Cabeza sigue la línea de tiro (~72% del ángulo) respetando límites anatómicos del cuello
-    const desiredHeadWorld = clampRad(clampedAim * 0.72 - recoilHeadKick, -0.96, 0.86);
-    const headRelRad = clampRad(desiredHeadWorld - torsoRad, -0.56, 0.50);
+    // Cabeza sigue la línea de tiro (~76% del ángulo) e inclina levemente hacia la mira en rifles
+    const sightTilt = mount === 'rifle' ? 0.05 : 0;
+    const desiredHeadWorld = clampRad(clampedAim * 0.76 + sightTilt - recoilHeadKick, -0.92, 0.84);
+    const headRelRad = clampRad(desiredHeadWorld - torsoRad, -0.58, 0.52);
     out.torsoRad = torsoRad;
     out.headWorldRad = torsoRad + headRelRad;
     return;
@@ -647,6 +648,8 @@ export interface ComputePlayerRigbyWeaponTransformParams {
   worldTick?: number;
   isHolstered?: boolean;
   combatPose?: FighterCombatPose;
+  extraTorsoRad?: number;
+  extraHeadRad?: number;
 }
 
 function computePlayerRigbyWeaponTransformInto(
@@ -719,10 +722,19 @@ function computePlayerRigbyWeaponTransformInto(
   const effRecoilRot = cp ? cp.recoilRotRad + cp.dryFireShakeRot : recoilRot;
   const cpOffX = cp ? cp.recoilVecX + cp.dryFireShakeX + cp.continuousVibX : 0;
   const cpOffY = cp ? cp.recoilVecY + cp.continuousVibY : 0;
-  const breathe = params.anim === 'idle' ? Math.sin(tick * 0.08) * 0.6 : Math.sin(tick * 0.34) * 1.1;
+  const isWalkAim = isAimActive && (params.anim === 'walk' || params.anim === 'run');
+  const breathe = isWalkAim
+    ? Math.sin(tick * 0.08) * 0.2
+    : params.anim === 'idle'
+      ? Math.sin(tick * 0.08) * 0.6
+      : Math.sin(tick * 0.34) * 1.1;
 
   const hipCellX = params.frame.hip ? params.frame.hip[0] : originX;
-  const hipCellY = params.frame.hip ? params.frame.hip[1] : originY - 33.0;
+  const rawHipCellY = params.frame.hip ? params.frame.hip[1] : originY - 33.0;
+  // Walk-and-Gun táctico: amortiguar el rebote vertical del paso en la cadera para mantener la mira firme
+  const idleFramesForHip = getPlayerRigbyAnimFrames(params.slug, 'idle');
+  const stanceHipCellY = idleFramesForHip[0]?.hip ? idleFramesForHip[0].hip[1] : rawHipCellY;
+  const hipCellY = isWalkAim ? rawHipCellY * 0.35 + stanceHipCellY * 0.65 : rawHipCellY;
   const hipX = (hipCellX - originX) * scale;
   const hipY = feetLocalY + (hipCellY - originY) * scale;
 
@@ -743,8 +755,18 @@ function computePlayerRigbyWeaponTransformInto(
     _playerUpperBodyScratch
   );
 
-  const torsoRad = clampRad(_playerUpperBodyScratch.torsoRad + (cp ? cp.torsoKickRad : 0), -0.55, 0.55);
-  const headWorldRad = clampRad(_playerUpperBodyScratch.headWorldRad + (cp ? cp.headNodRad : 0), -0.96, 0.86);
+  const extraTorso = params.extraTorsoRad ?? 0;
+  const extraHead = params.extraHeadRad ?? 0;
+  const torsoRad = clampRad(
+    _playerUpperBodyScratch.torsoRad + (cp ? cp.torsoKickRad : 0) + extraTorso,
+    -0.44,
+    0.40
+  );
+  const headWorldRad = clampRad(
+    _playerUpperBodyScratch.headWorldRad + (cp ? cp.headNodRad : 0) + extraHead,
+    -0.92,
+    0.86
+  );
 
   let neckX = hipX;
   let neckY = hipY - 32.0 * scale;
@@ -842,11 +864,11 @@ function computePlayerRigbyWeaponTransformInto(
       angleRad = (isAimActive ? clampedAim : isSantaLowReady ? 0.08 : 0.14) + effRecoilRot;
       const cosA = Math.cos(angleRad);
       const sinA = Math.sin(angleRad);
-      // Al apuntar alto, adelantamos y elevamos ligeramente el rifle para alinear la mira frente al rostro sin tapar la cara
+      // Culata apoyada en el hombro + elevación limpia al apuntar alto (-75°) sin tapar el rostro
       const aimUpFrac = isAimActive ? Math.max(0, -clampedAim) / 1.48 : 0;
-      const pivotX = shoulderRX + (isAimActive ? 5.5 + aimUpFrac * 5.0 : 5.0) + wideTorsoBonus;
-      const pivotY = shoulderRY + (isAimActive ? 2.2 - aimUpFrac * 2.0 : isSantaLowReady ? 4.2 : 5.8) + breathe * 0.5;
-      const reach = (isAimActive ? 6.8 + aimUpFrac * 4.2 : isSantaLowReady ? 6.0 : 5.5) - effRecoilKick;
+      const pivotX = shoulderRX + (isAimActive ? 3.5 + aimUpFrac * 4.5 : 4.2) + wideTorsoBonus;
+      const pivotY = shoulderRY + (isAimActive ? 1.8 - aimUpFrac * 1.8 : isSantaLowReady ? 4.2 : 5.6) + breathe * 0.4;
+      const reach = (isAimActive ? 5.8 + aimUpFrac * 3.8 : isSantaLowReady ? 5.8 : 5.2) - effRecoilKick;
       handX = pivotX + cosA * reach + cpOffX;
       handY = pivotY + sinA * reach + cpOffY;
     } else if (mount === 'pistol') {
@@ -1123,6 +1145,7 @@ export function computePlayerRigbyMuzzleWorld(params: {
   worldTick: number;
   rollProgress?: number;
   rootPose?: RootPoseTransform;
+  livePose?: LiveFighterPose;
   combatPose?: FighterCombatPose;
 }): { x: number; y: number; handWorldX: number; handWorldY: number } {
   const anim = resolvePlayerRigbyAnim(params.player, params.player.fsm === PlayerFSMState.Roll);
@@ -1157,6 +1180,8 @@ export function computePlayerRigbyMuzzleWorld(params: {
     bowChargeTicks: params.player.bowChargeTicks ?? 0,
     worldTick: params.worldTick,
     combatPose: params.combatPose,
+    extraTorsoRad: params.livePose?.extraTorsoRad ?? 0,
+    extraHeadRad: params.livePose?.extraHeadRad ?? 0,
   });
 
   const facingRight = effAim.isAimVisualActive
@@ -1164,8 +1189,9 @@ export function computePlayerRigbyMuzzleWorld(params: {
     : (params.player.aimFacingRight ?? params.player.facingRight);
   const dir = facingRight ? 1 : -1;
 
-  const muzzleLocal = applyRootPoseToPoint(wt.muzzleLocalX, wt.muzzleLocalY, params.rootPose);
-  const handLocal = applyRootPoseToPoint(wt.handX, wt.handY, params.rootPose);
+  const effRootPose = params.livePose?.rootPose ?? params.rootPose;
+  const muzzleLocal = applyRootPoseToPoint(wt.muzzleLocalX, wt.muzzleLocalY, effRootPose);
+  const handLocal = applyRootPoseToPoint(wt.handX, wt.handY, effRootPose);
 
   return {
     x: params.player.x + dir * muzzleLocal.x,
@@ -1241,6 +1267,8 @@ export function renderPlayerRigby(params: RenderPlayerRigbyParams): boolean {
     player.equippedWeapon !== WeaponType.Fists ? (weaponImages[player.equippedWeapon] ?? null) : null;
 
   const effAim = resolveEffectiveAimState(player);
+  const extraTorsoRad = livePose ? livePose.extraTorsoRad : 0;
+  const extraHeadRad = livePose ? livePose.extraHeadRad : 0;
   const wt =
     player.equippedWeapon !== WeaponType.Fists
       ? computePlayerRigbyWeaponTransform({
@@ -1258,6 +1286,8 @@ export function renderPlayerRigby(params: RenderPlayerRigbyParams): boolean {
           worldTick,
           isHolstered,
           combatPose,
+          extraTorsoRad,
+          extraHeadRad,
         })
       : null;
 
@@ -1292,33 +1322,55 @@ export function renderPlayerRigby(params: RenderPlayerRigbyParams): boolean {
       isImgReady(headImg)
   );
 
-  const extraTorsoRad = livePose ? livePose.extraTorsoRad : 0;
-  const extraHeadRad = livePose ? livePose.extraHeadRad : 0;
-  const liveHipSwayX = livePose ? livePose.hipSwayX * 0.45 : 0;
-
   const drawArticulatedBody = (offsetXShift = 0): void => {
     if (!canRenderArticulated || !wt || !legsImg || !torsoImg || !headImg || !entry.torsoBox || !entry.headBox) {
       return;
     }
     const [tox, toy, tw, th] = entry.torsoBox;
     const [hox, hoy, hw, hh] = entry.headBox;
-    const clampedTorsoRad = Math.max(-0.58, Math.min(0.58, wt.torsoRad + extraTorsoRad));
-    const clampedHeadRad = Math.max(-0.85, Math.min(0.85, wt.headWorldRad + extraHeadRad));
+    const torsoW = torsoImg.naturalWidth || torsoImg.width;
+    const torsoH = torsoImg.naturalHeight || torsoImg.height;
 
-    // 1. Piernas en movimiento (walk/run/jump/idle/combat stance)
+    // 1. Piernas alineadas (0 px vs hoja completa) y con pelvis sellada
     ctx.drawImage(legsImg, sx, sy, sw, sh, destX + offsetXShift, destY, destW, destH);
 
-    // 2. Torso articulado en vivo desde la cintura (hip) siguiendo el apuntado, retroceso, lean y whiplash
-    ctx.save();
-    ctx.translate(wt.hipX + offsetXShift + liveHipSwayX, wt.hipY);
-    ctx.rotate(clampedTorsoRad);
-    ctx.drawImage(torsoImg, tox * scale, toy * scale, tw * scale, th * scale);
-    ctx.restore();
+    // 2. Sistema de 2 cortes en cintura (0 KB extra, 0 doble cinturón):
+    //    - Faja / Cinturón (tercio inferior de torsoImg) rota al 42 % de la columna cubriendo la junta
+    //    - Torso superior (0..72 % de torsoImg, 6 % solape sobre la faja) rota al 100 % en cadena única con hombros/cabeza
+    if (torsoW > 0 && torsoH > 0) {
+      const cutLow = 0.66;
+      const cutHigh = 0.72;
+      const srcLowY = Math.round(torsoH * cutLow);
+      const srcLowH = torsoH - srcLowY;
+      const beltW = tw * 1.04 * scale;
+      const beltH = th * (1 - cutLow) * scale;
+      const beltX = (tox - tw * 0.02) * scale;
+      const beltY = (toy + th * cutLow + 0.8) * scale;
 
-    // 3. Cabeza articulada en vivo desde el cuello (neck) con head-lag y mirada táctica
+      ctx.save();
+      ctx.translate(wt.hipX + offsetXShift, wt.hipY);
+      ctx.rotate(wt.torsoRad * 0.42);
+      ctx.drawImage(torsoImg, 0, srcLowY, torsoW, srcLowH, beltX, beltY, beltW, beltH);
+      ctx.restore();
+
+      const srcUpH = Math.round(torsoH * cutHigh);
+      ctx.save();
+      ctx.translate(wt.hipX + offsetXShift, wt.hipY);
+      ctx.rotate(wt.torsoRad);
+      ctx.drawImage(torsoImg, 0, 0, torsoW, srcUpH, tox * scale, toy * scale, tw * scale, th * cutHigh * scale);
+      ctx.restore();
+    } else {
+      ctx.save();
+      ctx.translate(wt.hipX + offsetXShift, wt.hipY);
+      ctx.rotate(wt.torsoRad);
+      ctx.drawImage(torsoImg, tox * scale, toy * scale, tw * scale, th * scale);
+      ctx.restore();
+    }
+
+    // 3. Cabeza articulada desde neckX/Y (recalculado en cadena única con wt.torsoRad)
     ctx.save();
-    ctx.translate(wt.neckX + offsetXShift + liveHipSwayX, wt.neckY);
-    ctx.rotate(clampedHeadRad);
+    ctx.translate(wt.neckX + offsetXShift, wt.neckY);
+    ctx.rotate(wt.headWorldRad);
     ctx.drawImage(headImg, hox * scale, hoy * scale, hw * scale, hh * scale);
     ctx.restore();
   };

@@ -1539,7 +1539,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     const shooterBotRigbySlug =
       shooterCharId === 'bot' ? getBotSpriteSlug(shooter.faction) : null;
     const shooterPlayerRigbySlug = toPlayerRigbySlug(shooterCharId);
-    const shooterRootPose = fighterDynamicsRef.current.getPose(shooter.id)?.rootPose;
+    const shooterLivePose = fighterDynamicsRef.current.getPose(shooter.id);
+    const shooterRootPose = shooterLivePose?.rootPose;
     const shooterCombatPose = combatFXStoreRef.current.getPose(shooter.id);
     const rigbyMuzzleWorld = shooterBotRigbySlug
       ? computeBotRigbyMuzzleWorld({
@@ -1547,6 +1548,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           bot: shooter,
           worldTick: s.worldTick,
           rootPose: shooterRootPose,
+          livePose: shooterLivePose,
           combatPose: shooterCombatPose,
         })
       : shooterPlayerRigbySlug
@@ -1555,6 +1557,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           player: shooter,
           worldTick: s.worldTick,
           rootPose: shooterRootPose,
+          livePose: shooterLivePose,
           combatPose: shooterCombatPose,
         })
       : null;
@@ -12600,11 +12603,13 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                     if (pending.aimAngle !== undefined) {
                       b.aimAngle = pending.aimAngle;
                     }
+                    const bFireLivePose = fighterDynamicsRef.current.getPose(b.id);
                     const muzzlePos = computeBotRigbyMuzzleWorld({
                       slug: bRigbySlug,
                       bot: b,
                       worldTick: s.worldTick,
-                      rootPose: fighterDynamicsRef.current.getPose(b.id)?.rootPose,
+                      rootPose: bFireLivePose?.rootPose,
+                      livePose: bFireLivePose,
                       combatPose: combatFXStoreRef.current.getPose(b.id),
                     });
                     emitWeaponFire(b, muzzlePos.x, muzzlePos.y, undefined, '#f87171');
@@ -12622,13 +12627,15 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                     const throwVy = actionTarget
                       ? -260 - Math.max(0, (b.y - actionTarget.y) * 0.45)
                       : -260;
+                    const bThrowLivePose = fighterDynamicsRef.current.getPose(b.id);
                     const handPos = computeBotRigbyMuzzleWorld({
                       slug: bRigbySlug,
                       bot: b,
                       anim: 'throw',
                       weaponType: b.rigbyThrowWeaponType || WeaponType.Grenade,
                       worldTick: s.worldTick,
-                      rootPose: fighterDynamicsRef.current.getPose(b.id)?.rootPose,
+                      rootPose: bThrowLivePose?.rootPose,
+                      livePose: bThrowLivePose,
                       combatPose: combatFXStoreRef.current.getPose(b.id),
                     });
                     s.projectiles.push({
@@ -13018,6 +13025,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             pTipParams.worldTick = s.worldTick;
             pTipParams.isHolstered = false;
             pTipParams.combatPose = p1CombatPose;
+            pTipParams.extraTorsoRad = p1Pose.extraTorsoRad;
+            pTipParams.extraHeadRad = p1Pose.extraHeadRad;
             pTipParams.worldX = p1.x;
             pTipParams.worldY = p1.y;
             pTipParams.facingRight = p1.facingRight;
@@ -13039,6 +13048,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             bTipParams.worldTick = s.worldTick;
             bTipParams.isHolstered = false;
             bTipParams.combatPose = p1CombatPose;
+            bTipParams.extraTorsoRad = p1Pose.extraTorsoRad;
+            bTipParams.extraHeadRad = p1Pose.extraHeadRad;
             bTipParams.worldX = p1.x;
             bTipParams.worldY = p1.y;
             bTipParams.facingRight = p1.facingRight;
@@ -13323,6 +13334,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               pTipParams.worldTick = s.worldTick;
               pTipParams.isHolstered = false;
               pTipParams.combatPose = bCombatPose;
+              pTipParams.extraTorsoRad = bPose.extraTorsoRad;
+              pTipParams.extraHeadRad = bPose.extraHeadRad;
               pTipParams.worldX = b.x;
               pTipParams.worldY = b.y;
               pTipParams.facingRight = b.facingRight;
@@ -13344,6 +13357,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               bTipParams.worldTick = s.worldTick;
               bTipParams.isHolstered = false;
               bTipParams.combatPose = bCombatPose;
+              bTipParams.extraTorsoRad = bPose.extraTorsoRad;
+              bTipParams.extraHeadRad = bPose.extraHeadRad;
               bTipParams.worldX = b.x;
               bTipParams.worldY = b.y;
               bTipParams.facingRight = b.facingRight;

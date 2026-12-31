@@ -1087,4 +1087,164 @@ describe('CombatFX — Gate E: Stress 0-alloc (600 ticks x 8 luchadores) y presu
     assert.equal(touchedForbidden, false, 'Prohibido usar shadowBlur o ctx.filter');
     assert.ok(drawCalls > 0, 'Las pasadas de render deben emitir primitivas pixel-locked');
   });
+
+  it('Enlace natural de cintura: cadena única con extraTorsoRad (muzzle <= 0.5px), acotado orgánico -75°/+35° y Walk-and-Gun estable', () => {
+    const pFrames = getPlayerRigbyAnimFrames('ninja', 'shoot2h');
+    const frame = pFrames[1] ?? pFrames[0];
+
+    // 1) Rango orgánico de columna al apuntar extremo arriba (-75° = -1.31 rad) y abajo (+35° = +0.61 rad)
+    const upWt = computePlayerRigbyWeaponTransform({
+      slug: 'ninja',
+      anim: 'shoot2h',
+      frame,
+      frameIndex: 1,
+      weaponType: WeaponType.Sniper,
+      fsm: PlayerFSMState.Idle,
+      aimAngle: -1.31,
+      isAiming: true,
+      worldTick: 10,
+    });
+    const downWt = computePlayerRigbyWeaponTransform({
+      slug: 'ninja',
+      anim: 'shoot2h',
+      frame,
+      frameIndex: 1,
+      weaponType: WeaponType.Sniper,
+      fsm: PlayerFSMState.Idle,
+      aimAngle: 0.61,
+      isAiming: true,
+      worldTick: 10,
+    });
+    assert.ok(upWt.torsoRad >= -0.365 && upWt.torsoRad <= 0, `Torso arriba debe quedar orgánico [-0.36..0], got ${upWt.torsoRad}`);
+    assert.ok(downWt.torsoRad <= 0.325 && downWt.torsoRad > 0, `Torso abajo debe quedar orgánico (0..0.32], got ${downWt.torsoRad}`);
+    assert.ok(upWt.headWorldRad < -0.65 && downWt.headWorldRad > 0.35, 'Cabeza debe acompañar la línea de mira arriba/abajo');
+
+    // 2) Cadena cinemática única con extraTorsoRad: cuello, hombro y muzzleWorld rotan solidarios (<= 0.5 px)
+    const baseWt = computePlayerRigbyWeaponTransform({
+      slug: 'ninja',
+      anim: 'shoot2h',
+      frame,
+      frameIndex: 1,
+      weaponType: WeaponType.Rifle,
+      fsm: PlayerFSMState.Idle,
+      aimAngle: -0.45,
+      isAiming: true,
+      worldTick: 12,
+      extraTorsoRad: 0,
+    });
+    const leanedWt = computePlayerRigbyWeaponTransform({
+      slug: 'ninja',
+      anim: 'shoot2h',
+      frame,
+      frameIndex: 1,
+      weaponType: WeaponType.Rifle,
+      fsm: PlayerFSMState.Idle,
+      aimAngle: -0.45,
+      isAiming: true,
+      worldTick: 12,
+      extraTorsoRad: -0.14,
+    });
+    assert.ok(
+      Math.hypot(leanedWt.neckX - baseWt.neckX, leanedWt.neckY - baseWt.neckY) > 1.5,
+      'extraTorsoRad debe rotar neckX/Y solidariamente con el torso'
+    );
+    assert.ok(
+      Math.hypot(leanedWt.shoulderRX - baseWt.shoulderRX, leanedWt.shoulderRY - baseWt.shoulderRY) > 1.2,
+      'extraTorsoRad debe rotar shoulderR solidariamente con el torso'
+    );
+
+    const player = createPlayerState(1, 'Ninja', false, 320, 440);
+    player.onGround = true;
+    player.equippedWeapon = WeaponType.Rifle;
+    player.isAiming = true;
+    player.aimAngle = -0.45;
+    player.facingRight = true;
+    const dynStore = new FighterDynamicsStore();
+    const dynIn: StepFighterDynamicsInput = {
+      id: 1,
+      slug: 'ninja',
+      dtSec: 1 / 60,
+      worldTick: 12,
+      x: 320,
+      y: 440,
+      vx: 260,
+      vy: 0,
+      onGround: true,
+      facingRight: true,
+      isAlive: true,
+      fsm: PlayerFSMState.Run,
+      isRolling: false,
+      rollProgress: 0,
+      isAiming: true,
+      hasLockedAim: true,
+      hitstunTicks: 0,
+      hitFlashTicks: 0,
+      lastHitDir: 0,
+      health: 100,
+      maxHealth: 100,
+      locomotionPhase: 0.3,
+      locomotionMode: 'run',
+      reduceImpactFlashes: false,
+      platforms: [{ x: 0, y: 501, w: 960, h: 40 }],
+    };
+    const livePose = dynStore.stepInto(dynIn);
+    const muzzleW = computePlayerRigbyMuzzleWorld({
+      slug: 'ninja',
+      player,
+      worldTick: 12,
+      livePose,
+    });
+    const renderWt = computePlayerRigbyWeaponTransform({
+      slug: 'ninja',
+      anim: 'shoot2h',
+      frame,
+      frameIndex: 1,
+      weaponType: WeaponType.Rifle,
+      fsm: PlayerFSMState.Idle,
+      aimAngle: -0.45,
+      isAiming: true,
+      worldTick: 12,
+      extraTorsoRad: livePose.extraTorsoRad,
+      extraHeadRad: livePose.extraHeadRad,
+    });
+    const projected = applyRootPoseToPoint(renderWt.muzzleLocalX, renderWt.muzzleLocalY, livePose.rootPose);
+    const deltaMuzzle = Math.hypot(
+      muzzleW.x - (player.x + projected.x),
+      muzzleW.y - (player.y + projected.y)
+    );
+    assert.ok(deltaMuzzle <= 0.5, `Contrato muzzle <= 0.5px con livePose.extraTorsoRad falló: ${deltaMuzzle}`);
+
+    // 3) Walk-and-Gun estabilizado: al caminar apuntando, la cadera vertical rebota <= 45 % del recorrido crudo
+    const walkFrames = getPlayerRigbyAnimFrames('ninja', 'walk');
+    let rawMinY = Infinity;
+    let rawMaxY = -Infinity;
+    let stabMinY = Infinity;
+    let stabMaxY = -Infinity;
+    for (let i = 0; i < Math.min(6, walkFrames.length); i++) {
+      const wf = walkFrames[i];
+      if (wf.hip) {
+        rawMinY = Math.min(rawMinY, wf.hip[1]);
+        rawMaxY = Math.max(rawMaxY, wf.hip[1]);
+      }
+      const wAim = computePlayerRigbyWeaponTransform({
+        slug: 'ninja',
+        anim: 'walk',
+        frame: wf,
+        frameIndex: i,
+        weaponType: WeaponType.Rifle,
+        fsm: PlayerFSMState.Walk,
+        aimAngle: -0.3,
+        isAiming: true,
+        worldTick: 10,
+      });
+      stabMinY = Math.min(stabMinY, wAim.hipY);
+      stabMaxY = Math.max(stabMaxY, wAim.hipY);
+    }
+    const rawSpan = rawMaxY - rawMinY;
+    const stabSpan = stabMaxY - stabMinY;
+    assert.ok(
+      stabSpan < rawSpan * 0.55,
+      `Walk-and-Gun debe amortiguar rebote vertical de cadera (raw=${rawSpan.toFixed(2)}, stab=${stabSpan.toFixed(2)})`
+    );
+  });
 });

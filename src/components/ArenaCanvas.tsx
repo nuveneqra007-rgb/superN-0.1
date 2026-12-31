@@ -15008,12 +15008,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           return;
         }
 
+        const renderTargetCtx = fighterCtx ?? worldCtx;
         let usingHitFlashScratch = false;
         const hitScratchOffsetX = 80;
         const hitScratchOffsetY = 96;
-        if (fighterCtx) {
-          ctx = fighterCtx;
-        } else if (p.hitFlashTicks > 0) {
+        if (p.hitFlashTicks > 0) {
           let scratch = hitFlashScratchCanvasRef.current;
           if (!scratch && typeof document !== 'undefined') {
             scratch = document.createElement('canvas');
@@ -15027,7 +15026,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             sCtx.imageSmoothingEnabled = false;
             ctx = sCtx;
             usingHitFlashScratch = true;
+          } else {
+            ctx = renderTargetCtx;
           }
+        } else {
+          ctx = renderTargetCtx;
         }
         ctx.save();
         if (usingHitFlashScratch) {
@@ -16353,8 +16356,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           }
         }
 
-        // Destello blanco rápido en impacto (solo sobre canvas transparente: fighterCtx o hitFlashScratchCanvas, jamás bloque blanco sobre el mapa en Classic 2D)
-        if (p.hitFlashTicks > 0 && (ctx === fighterCtx || usingHitFlashScratch)) {
+        // Destello blanco rápido aislado en scratch transparente (0 bloque blanco en Classic 2D y 0 contagio entre luchadores en WebGL2)
+        if (p.hitFlashTicks > 0 && usingHitFlashScratch) {
           const flashScale = reduceImpactFlashes ? 0.4 : 1.0;
           ctx.save();
           ctx.globalCompositeOperation = 'source-atop';
@@ -16365,7 +16368,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
         ctx.restore();
         if (usingHitFlashScratch && hitFlashScratchCanvasRef.current) {
-          worldCtx.drawImage(
+          renderTargetCtx.drawImage(
             hitFlashScratchCanvasRef.current,
             Math.round(p.x - hitScratchOffsetX),
             Math.round(p.y - hitScratchOffsetY)

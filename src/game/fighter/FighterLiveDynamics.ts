@@ -278,6 +278,7 @@ export interface StepFighterDynamicsInput {
 interface FighterDynamicsSlot {
   initialized: boolean;
   slug: string;
+  worldScale: number;
   params: MassPhysicsParams;
   // Vertical squash/stretch spring
   squash: number;
@@ -327,6 +328,15 @@ function clamp(v: number, min: number, max: number): number {
   return v < min ? min : v > max ? max : v;
 }
 
+function resolveFighterWorldScale(slug: string): number {
+  const key = slug ? slug.trim().toLowerCase() : 'ninja';
+  if (key === 'ninja' || key === 'gymrat' || key === 'santaclo') {
+    return getPlayerLocomotionProfile(key).worldScale;
+  }
+  const botProf = getBotLocomotionProfile(key);
+  return botProf ? botProf.worldScale : 0.74;
+}
+
 function createFighterSlot(slug: string, massClass?: MassClass): FighterDynamicsSlot {
   const params: MassPhysicsParams = {
     massKg: MASS_REF_KG,
@@ -346,6 +356,7 @@ function createFighterSlot(slug: string, massClass?: MassClass): FighterDynamics
   return {
     initialized: false,
     slug,
+    worldScale: resolveFighterWorldScale(slug),
     params,
     squash: 0,
     squashVel: 0,
@@ -468,6 +479,7 @@ export class FighterDynamicsStore {
       this.slots.set(input.id, slot);
     } else if (slot.slug !== normSlug) {
       slot.slug = normSlug;
+      slot.worldScale = resolveFighterWorldScale(normSlug);
       computeMassPhysicsParams(getFighterMassKg(normSlug, input.massClass), slot.params);
     }
 
@@ -791,13 +803,15 @@ export class FighterDynamicsStore {
             slot.rollAngle = nextAngle;
           }
 
-          // Exact tangency to groundY
-          const rx = Math.max(12, feetLocalY * 0.78);
-          const ry = Math.max(14, feetLocalY);
+          // Exact tangency of real tucked sprite to groundY (matches renderer pivotY = feetLocalY - 23 * worldScale)
+          const ballEnv = Math.sin(spinT * Math.PI);
+          const rx = 33 * slot.worldScale * (1 - 0.10 * ballEnv);
+          const ry = 19 * slot.worldScale;
           const sinA = Math.sin(slot.rollAngle);
           const cosA = Math.cos(slot.rollAngle);
           const reachDown = Math.sqrt(rx * rx * sinA * sinA + ry * ry * cosA * cosA);
-          const pivotHeightAboveGround = Math.max(0, pose.trajectory.groundY - input.y);
+          const pivotWorldY = input.y + feetLocalY - 23 * slot.worldScale;
+          const pivotHeightAboveGround = Math.max(1, pose.trajectory.groundY - pivotWorldY);
           rs.liftY = Math.max(0, reachDown - pivotHeightAboveGround);
         } else {
           // Airborne roll: keep angular momentum, no ground lift

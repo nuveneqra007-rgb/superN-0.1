@@ -230,6 +230,7 @@ test('Gate C: roll acoplado a distancia real, freno contra muro y ángulo 0 en s
 
   let prevAngle = 0;
   let maxAngle = 0;
+  let maxLiftY = 0;
   const totalRollTicks = 21; // ~0.35s @ 60Hz
   for (let t = 1; t <= totalRollTicks; t++) {
     const progress = t / totalRollTicks;
@@ -248,6 +249,7 @@ test('Gate C: roll acoplado a distancia real, freno contra muro y ángulo 0 en s
     } else if (progress <= 0.78) {
       assert.ok(pose.rollState.angleRad >= prevAngle - 1e-6, 'Roll must never rotate backward');
       assert.ok(pose.rollState.liftY >= 0, 'Grounded roll liftY must be >= 0');
+      if (pose.rollState.liftY > maxLiftY) maxLiftY = pose.rollState.liftY;
       prevAngle = pose.rollState.angleRad;
       if (pose.rollState.angleRad > maxAngle) maxAngle = pose.rollState.angleRad;
     } else {
@@ -256,6 +258,7 @@ test('Gate C: roll acoplado a distancia real, freno contra muro y ángulo 0 en s
     }
   }
   assert.ok(maxAngle > Math.PI * 1.75, `Free roll should complete nearly 2π, got ${maxAngle}`);
+  assert.ok(maxLiftY > 3.0, `Grounded roll at 90°/270° must lift sprite tangent to floor, got maxLiftY=${maxLiftY.toFixed(2)}`);
 
   // Roll bloqueado contra muro (x sin desplazamiento -> rotación frena en vez de girar infinito)
   const wallStore = new FighterDynamicsStore();

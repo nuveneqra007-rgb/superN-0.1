@@ -1882,7 +1882,7 @@ export function renderDeadPlayerRigby(
       const shoulderLY = hipY + slx * sinT + sly * cosT;
 
       const p = deathPose.fallProgress;
-      const lieThicknessY = 7.5 * p;
+      const lieThicknessY = 8.5 * p;
       const fallRot = deathPose.fallDir * deathPose.legAngleRad;
       const [tox, toy, tw, th] = entry.torsoBox;
       const [hox, hoy, hw, hh] = entry.headBox;
@@ -1931,6 +1931,9 @@ export function renderDeadPlayerRigby(
       ctx.rotate(fallRot);
       ctx.scale(dir, 1);
 
+      const koElbowBend: 1 | -1 =
+        deathPose.stage === 'F5' || deathPose.stage === 'F6' ? deathPose.localFallSign : 1;
+
       // 3A. Brazo lejano (2-Bone IK relajado)
       drawPaintedIKArm(
         ctx,
@@ -1943,7 +1946,7 @@ export function renderDeadPlayerRigby(
         scale,
         entry.upperArmLen ?? 14.0,
         entry.forearmLen ?? 14.0,
-        1,
+        koElbowBend,
         entry.uaPivot,
         entry.faPivot
       );
@@ -2023,7 +2026,7 @@ export function renderDeadPlayerRigby(
         scale,
         entry.upperArmLen ?? 14.0,
         entry.forearmLen ?? 14.0,
-        1,
+        koElbowBend,
         entry.uaPivot,
         entry.faPivot
       );

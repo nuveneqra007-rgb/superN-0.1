@@ -586,7 +586,7 @@ export class ClothSecondaryMotionStore {
     const rawVy = input.vy;
     const vy = rawVy === rawVy ? (rawVy < -900 ? -900 : rawVy > 900 ? 900 : rawVy) : 0;
     const groundY = Number.isFinite(input.groundY) ? input.groundY : fy + 36;
-    const floorY = groundY - 1;
+    const floorY = input.isAlive ? groundY - 1 : groundY - 3;
     const headDx = clampFinite(input.liveHeadDx, 0, -40, 40);
     const headDy = clampFinite(input.liveHeadDy, 0, -40, 40);
     const torsoDx = clampFinite(input.liveTorsoDx, 0, -40, 40);
@@ -658,24 +658,23 @@ export class ClothSecondaryMotionStore {
       let ax = fx + dir * cfg.anchorOffsetX + liveDx;
       let ay = fy + cfg.anchorOffsetY + liveDy;
       if (!input.isAlive) {
-        // Subfase 3D: Si existen anclas articuladas KO reales, acoplar el nodo 0 a cabeza/torso en caída F1..F6
-        const useKoHead =
-          cfg.anchorPart === 'head' &&
+        // Subfase 3D: Si existen anclas articuladas KO reales, acoplar cuello/cabeza y cintura en caída F1..F6
+        const wantsHeadAnchor = cfg.anchorPart === 'head' || cfg.anchorOffsetY <= -10;
+        const hasKoHead =
           input.koHeadX !== undefined &&
           input.koHeadY !== undefined &&
           Number.isFinite(input.koHeadX) &&
           Number.isFinite(input.koHeadY);
-        const useKoTorso =
-          cfg.anchorPart === 'torso' &&
+        const hasKoTorso =
           input.koTorsoX !== undefined &&
           input.koTorsoY !== undefined &&
           Number.isFinite(input.koTorsoX) &&
           Number.isFinite(input.koTorsoY);
-        if (useKoHead) {
+        if (wantsHeadAnchor && hasKoHead) {
           ax = input.koHeadX as number;
           const ky = input.koHeadY as number;
           ay = ky > floorY - 2 ? floorY - 2 : ky;
-        } else if (useKoTorso) {
+        } else if (hasKoTorso) {
           ax = input.koTorsoX as number;
           const ky = input.koTorsoY as number;
           ay = ky > floorY - 2 ? floorY - 2 : ky;

@@ -327,7 +327,7 @@ function updateWorldAnchors(pose: ArticulatedDeathPose): void {
   const fallProgress = clamp(pose.legAngleRad / HALF_PI, 0, 1);
   pose.fallProgress = fallProgress;
 
-  const lieThicknessY = 7.5 * fallProgress;
+  const lieThicknessY = 8.5 * fallProgress;
   const baseY = pose.groundY - lieThicknessY - pose.feetLiftY;
   const thetaLeg = pose.fallDir * pose.legAngleRad;
   const sinLeg = Math.sin(thetaLeg);
@@ -362,34 +362,32 @@ function stepDroppedWeapon(dw: DroppedWeaponState, dt: number): void {
   dw.y += dw.vy * dt;
   dw.angleRad += dw.omega * dt;
 
-  const floorLimit = dw.groundY - 3;
+  const floorLimit = dw.groundY - 4;
   if (dw.y >= floorLimit) {
     dw.y = floorLimit;
     if (dw.bounces === 0 && Math.abs(dw.vy) > 45) {
       dw.bounces = 1;
-      dw.vy = -Math.abs(dw.vy) * 0.36;
-      dw.vx *= 0.58;
-      dw.omega *= 0.42;
+      dw.vy = -Math.abs(dw.vy) * 0.34;
+      dw.vx *= 0.56;
+      dw.omega *= 0.4;
     } else {
       dw.vy = 0;
-      const dampLin = Math.exp(-8.5 * dt);
-      const dampAng = Math.exp(-12.0 * dt);
+      const dampLin = Math.exp(-9.0 * dt);
+      const dampAng = Math.exp(-13.0 * dt);
       dw.vx *= dampLin;
       dw.omega *= dampAng;
 
-      // Alinear suavemente hacia horizontal (0 o π) para reposar plano sobre el piso
-      const cosA = Math.cos(dw.angleRad);
-      const targetAngle = cosA >= 0 ? 0 : Math.PI;
-      let diff = targetAngle - dw.angleRad;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
-      dw.angleRad += diff * Math.min(1, dt * 16);
+      // Alinear siempre boca arriba (targetAngle = 0, volteo horizontal por facingRight)
+      let normA = dw.angleRad % (Math.PI * 2);
+      if (normA > Math.PI) normA -= Math.PI * 2;
+      if (normA < -Math.PI) normA += Math.PI * 2;
+      dw.angleRad = normA + (0 - normA) * Math.min(1, dt * 16);
 
-      if (Math.abs(dw.vx) < 3.5 && Math.abs(dw.omega) < 0.35 && Math.abs(diff) < 0.08) {
+      if (Math.abs(dw.vx) < 3.5 && Math.abs(dw.omega) < 0.35 && Math.abs(dw.angleRad) < 0.08) {
         dw.vx = 0;
         dw.vy = 0;
         dw.omega = 0;
-        dw.angleRad = targetAngle;
+        dw.angleRad = 0;
         dw.settled = true;
       }
     }
@@ -589,19 +587,19 @@ export class ArticulatedDeathStore {
         pose.dropletLanded[i] = 0;
       }
 
-      // Desprender el arma equipada (solo si no son puños y no está enfundada)
+      // Desprender el arma equipada hacia delante de las manos para que caiga limpia junto al cuerpo (sin tapar el torso)
       const dw = pose.droppedWeapon;
       if (input.equippedWeapon !== WeaponType.Fists && !input.isHolstered) {
         dw.active = true;
         dw.weaponType = input.equippedWeapon;
         dw.facingRight = input.facingRight;
         dw.groundY = safeGroundY;
-        dw.x = safeX + dir * 10;
-        dw.y = Math.min(safeGroundY - 12, safeGroundY - 34);
-        dw.vx = fallDir * (64 + (1 - tMass) * 28) + clamp(input.vx * 0.25, -90, 90);
-        dw.vy = -(130 + (1 - tMass) * 35);
-        dw.angleRad = dir === 1 ? -0.25 : Math.PI + 0.25;
-        dw.omega = fallDir * (8.4 + (1 - tMass) * 3.0);
+        dw.x = safeX + dir * 13;
+        dw.y = Math.min(safeGroundY - 14, safeGroundY - 34);
+        dw.vx = dir * (44 + (1 - tMass) * 18) + clamp(input.vx * 0.2, -55, 55);
+        dw.vy = -(105 + (1 - tMass) * 28);
+        dw.angleRad = -0.35 * dir;
+        dw.omega = dir * (6.8 + (1 - tMass) * 2.2);
         dw.bounces = 0;
         dw.settled = false;
       } else {
@@ -677,15 +675,16 @@ export class ArticulatedDeathStore {
       pose.feetLiftY = 0;
       pose.headBloodAlpha = 0.92 + 0.08 * fallT;
       pose.bloodPoolProgress = 0;
-      // Brazos rezagados por inercia durante la caída libre
-      pose.nearArmTargetX = -sgn * (4 + 9 * fallT);
-      pose.nearArmTargetY = 14 - 8 * fallT;
-      pose.farArmTargetX = sgn * (7 - 3 * fallT);
-      pose.farArmTargetY = 14 - 10 * fallT;
+      // Brazos rezagados y abiertos hacia arriba/atrás por ingravidez en caída libre (F3)
+      pose.nearArmTargetX = -sgn * (8 + 7 * fallT);
+      pose.nearArmTargetY = 8 - 10 * fallT;
+      pose.farArmTargetX = -sgn * (4 + 6 * fallT);
+      pose.farArmTargetY = 6 - 11 * fallT;
 
       if (pose.legAngleRad >= HALF_PI) {
         pose.legAngleRad = HALF_PI;
         pose.stage = 'F4';
+        pose.legsFrameKind = 'closed';
         slot.stageElapsed = 0;
         if (!slot.hasHitFloor) {
           slot.hasHitFloor = true;
@@ -697,43 +696,44 @@ export class ArticulatedDeathStore {
         );
         slot.feetLiftAmp = Math.min(5.0, 1.0 + 11.0 * pose.koRestitution);
         pose.impactDustActive = true;
-        pose.impactDustDuration = 0.22;
-        pose.impactDustTimer = 0.22;
+        pose.impactDustDuration = 0.24;
+        pose.impactDustTimer = 0.24;
         pose.headBloodAlpha = 1.0;
 
         // 4 trazos radiales deterministas de polvo al golpear el piso
         const dustDir = pose.fallDir;
         pose.streakDx[0] = dustDir * -1.0;
         pose.streakDy[0] = -0.35;
-        pose.streakLen[0] = 10 + 4 * slot.tMass;
+        pose.streakLen[0] = 11 + 4 * slot.tMass;
 
         pose.streakDx[1] = dustDir * -0.55;
         pose.streakDy[1] = -0.82;
-        pose.streakLen[1] = 8 + 4 * slot.tMass;
+        pose.streakLen[1] = 10 + 4 * slot.tMass;
 
         pose.streakDx[2] = dustDir * 0.48;
         pose.streakDy[2] = -0.85;
-        pose.streakLen[2] = 9 + 4 * slot.tMass;
+        pose.streakLen[2] = 11 + 4 * slot.tMass;
 
         pose.streakDx[3] = dustDir * 1.0;
         pose.streakDy[3] = -0.32;
-        pose.streakLen[3] = 11 + 5 * slot.tMass;
+        pose.streakLen[3] = 12 + 5 * slot.tMass;
       }
     } else if (pose.stage === 'F4') {
       const u = clamp(slot.stageElapsed / F4_DURATION_SEC, 0, 1);
       const bounceEnv = Math.sin(u * Math.PI);
-      pose.legsFrameKind = u > 0.65 ? 'closed' : 'buckle';
+      // Piernas ya cerradas al golpear el piso (0 penetración de botas bajo groundY)
+      pose.legsFrameKind = 'closed';
       pose.legAngleRad = HALF_PI - bounceEnv * slot.bounceAmpRad;
       pose.feetLiftY = bounceEnv * slot.feetLiftAmp;
       pose.torsoRelRad = -bounceEnv * slot.bounceAmpRad * 0.55 * sgn;
       pose.headRelRad = (0.14 * bounceEnv - 0.04 * (1 - u)) * sgn;
       pose.headBloodAlpha = 1.0;
-      pose.bloodPoolProgress = 0.14 * u;
-      // Brazos rebotan contra el piso y se abren
-      pose.nearArmTargetX = -sgn * (11 + 4 * u);
-      pose.nearArmTargetY = 6 + 6 * u - bounceEnv * 4;
-      pose.farArmTargetX = sgn * (5 + 6 * u);
-      pose.farArmTargetY = 4 + 7 * u - bounceEnv * 3;
+      pose.bloodPoolProgress = 0.16 * u;
+      // Brazos golpean y rebotan suavemente hacia los costados del torso (sin hundirse bajo el piso)
+      pose.nearArmTargetX = -sgn * (10 - 6 * u + bounceEnv * 3);
+      pose.nearArmTargetY = 4 + 10 * u;
+      pose.farArmTargetX = -sgn * (6 - 4.5 * u + bounceEnv * 2);
+      pose.farArmTargetY = 3 + 9 * u;
 
       if (slot.stageElapsed >= F4_DURATION_SEC) {
         pose.stage = 'F5';
@@ -748,12 +748,12 @@ export class ArticulatedDeathStore {
       pose.torsoRelRad = (1 - u) * 0.04 * sgn;
       pose.headRelRad = (0.04 + (1 - u) * 0.05) * sgn;
       pose.headBloodAlpha = 1.0;
-      pose.bloodPoolProgress = 0.14 + 0.44 * u;
-      // Brazos relajados asentándose planos en el piso
-      pose.nearArmTargetX = -sgn * (14 - 2 * u);
-      pose.nearArmTargetY = 12 + 3 * u;
-      pose.farArmTargetX = sgn * (10 - 1 * u);
-      pose.farArmTargetY = 11 + 3 * u;
+      pose.bloodPoolProgress = 0.16 + 0.44 * u;
+      // Brazos relajados cayendo planos junto al costado/cadera (0 penetración bajo groundY)
+      pose.nearArmTargetX = -sgn * (4.0 - 1.5 * u);
+      pose.nearArmTargetY = 14 + 3 * u;
+      pose.farArmTargetX = -sgn * (1.5 - 1.0 * u);
+      pose.farArmTargetY = 12 + 3 * u;
 
       if (slot.stageElapsed >= F5_DURATION_SEC) {
         pose.stage = 'F6';
@@ -765,7 +765,7 @@ export class ArticulatedDeathStore {
         pose.headRelRad = 0.04 * sgn;
       }
     } else {
-      // F6: Reposo final articulado
+      // F6: Reposo final articulado (brazos relajados al costado del torso/cadera, pies juntos al ras del piso)
       pose.legsFrameKind = 'closed';
       pose.settled = true;
       pose.legAngleRad = HALF_PI;
@@ -773,10 +773,10 @@ export class ArticulatedDeathStore {
       pose.torsoRelRad = 0;
       pose.headRelRad = 0.04 * sgn;
       pose.headBloodAlpha = 1.0;
-      pose.nearArmTargetX = -sgn * 12;
-      pose.nearArmTargetY = 15;
-      pose.farArmTargetX = sgn * 9;
-      pose.farArmTargetY = 14;
+      pose.nearArmTargetX = -sgn * 2.5;
+      pose.nearArmTargetY = 17;
+      pose.farArmTargetX = -sgn * 0.5;
+      pose.farArmTargetY = 15;
       if (pose.bloodPoolProgress < 1) {
         pose.bloodPoolProgress = Math.min(1, pose.bloodPoolProgress + dt * 1.15);
       }
@@ -844,31 +844,34 @@ export function renderArticulatedDeathWorldFX(
       ctx.restore();
     }
 
-    // 2. Trazos radiales de polvo de impacto F4 sobre el piso
+    // 2. Trazos radiales de polvo de impacto F4 sobre el piso (respaldo oscuro #09090b + núcleo claro)
     if (pose.impactDustActive && pose.impactDustTimer > 0 && pose.impactDustDuration > 0) {
       const life = pose.impactDustTimer / pose.impactDustDuration; // 1 -> 0
       const expand = 1 - life;
       const originX = Math.round(pose.torsoWorldX);
-      const originY = Math.round(pose.groundY - 2);
+      const originY = Math.round(pose.groundY - 4);
       ctx.save();
       ctx.globalAlpha = life * dustAlphaScale;
-      ctx.strokeStyle = reduceImpactFlashes ? '#94a3b8' : '#e2e8f0';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#09090b';
+      ctx.lineWidth = 4;
       ctx.beginPath();
       for (let s = 0; s < DEATH_IMPACT_STREAKS; s++) {
         const sdx = pose.streakDx[s];
         const sdy = pose.streakDy[s];
         const sLen = pose.streakLen[s];
-        const startDist = 4 + expand * 10;
-        const endDist = startDist + sLen * (0.5 + 0.5 * life);
+        const startDist = 7 + expand * 10;
+        const endDist = startDist + sLen * (0.55 + 0.45 * life);
         ctx.moveTo(Math.round(originX + sdx * startDist), Math.round(originY + sdy * startDist));
         ctx.lineTo(Math.round(originX + sdx * endDist), Math.round(originY + sdy * endDist));
       }
       ctx.stroke();
+      ctx.strokeStyle = reduceImpactFlashes ? '#94a3b8' : '#f8fafc';
+      ctx.lineWidth = 2;
+      ctx.stroke();
       ctx.restore();
     }
 
-    // 3. Arma desprendida con sombra de contacto en el suelo
+    // 3. Arma desprendida con sombra de contacto en el suelo (siempre boca arriba al asentarse)
     const dw = pose.droppedWeapon;
     if (dw.active && dw.weaponType !== WeaponType.Fists) {
       const wImg = weaponImages[dw.weaponType] ?? null;
@@ -896,7 +899,7 @@ export function renderArticulatedDeathWorldFX(
         ctx.translate(Math.round(dw.x), Math.round(dw.y));
         ctx.rotate(dw.angleRad);
         if (!dw.facingRight) {
-          ctx.scale(1, -1);
+          ctx.scale(-1, 1);
         }
         drawWeaponSprite(
           ctx,

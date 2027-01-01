@@ -13236,7 +13236,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         deathIn.reduceImpactFlashes = reduceImpactFlashesNow;
         const p1DeathPose = deathStore.stepInto(deathIn);
         if (p1DeathPose && p1DeathPose.justHitFloor) {
-          emitDustPuffs(p1.x, p1DeathPose.groundY, 4, 0);
+          emitDustPuffs(p1DeathPose.torsoWorldX, p1DeathPose.groundY, 4, 0);
           const p1MassKg = getFighterMassKg(p1Slug);
           if (p1MassKg >= 95) {
             s.screenShake = Math.max(s.screenShake, p1MassKg >= 120 ? 3.4 : 2.1);
@@ -13625,7 +13625,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           deathIn.reduceImpactFlashes = reduceImpactFlashesNow;
           const bDeathPose = deathStore.stepInto(deathIn);
           if (bDeathPose && bDeathPose.justHitFloor) {
-            emitDustPuffs(b.x, bDeathPose.groundY, 4, 0);
+            emitDustPuffs(bDeathPose.torsoWorldX, bDeathPose.groundY, 4, 0);
             const bMassKg = getFighterMassKg(bSlug);
             if (bMassKg >= 95) {
               s.screenShake = Math.max(s.screenShake, bMassKg >= 120 ? 3.4 : 2.1);

@@ -456,12 +456,8 @@ export const CombatSystem = {
     let dealtDmg = wpn.damage * attacker.damageDealtModifier;
 
     // Habilidades de proyectil por arquetipo (BotExtended)
+    // Nota 4A: El crítico de Francotirador ahora es 100 % espacial por Headshot real (CombatPrecision.ts)
     const upperAttackerName = attacker.name.toUpperCase();
-    if (upperAttackerName.includes('FRANCOTIRADOR') || upperAttackerName.includes('SNIPER')) {
-      if (Math.random() < 0.25) {
-        dealtDmg = Math.round(dealtDmg * 1.5);
-      }
-    }
     if (upperAttackerName.includes('PISTOLERO') || upperAttackerName.includes('COWBOY')) {
       if (Math.random() < 0.15) {
         this.disarmPlayer(defender);
@@ -655,6 +651,8 @@ export const CombatSystem = {
     target.bowChargeRatio = 0;
     target.burstRemaining = 0;
     target.burstTickTimer = 0;
+    target.rollTicks = 0;
+    target.slideTicks = 0;
     target.isSliding = false;
     target.isAiming = false;
     clearFighterLockedAim(target);

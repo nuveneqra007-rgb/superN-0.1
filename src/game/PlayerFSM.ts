@@ -77,11 +77,12 @@ export const PlayerFSM = {
   canTransition(current: PlayerFSMState, next: PlayerFSMState, player?: PlayerState): boolean {
     if (current === PlayerFSMState.Dead) return false;
 
-    // Roll es ininterrumpible hasta completar su duración (salvo muerte o hitstun)
+    // Roll es ininterrumpible hasta completar su duración (salvo muerte, hitstun o derribo)
     if (
       current === PlayerFSMState.Roll &&
       next !== PlayerFSMState.Dead &&
-      next !== PlayerFSMState.Hitstun
+      next !== PlayerFSMState.Hitstun &&
+      next !== PlayerFSMState.KnockedDown
     ) {
       if (next === PlayerFSMState.Idle && (!player || player.rollTicks <= 0)) {
         return true;
@@ -175,8 +176,13 @@ export const PlayerFSM = {
     }
   },
 
-  onExitState(_p: PlayerState, _state: PlayerFSMState): void {
-    // exit state cleanup
+  onExitState(p: PlayerState, state: PlayerFSMState): void {
+    if (state === PlayerFSMState.Roll) {
+      p.rollTicks = 0;
+    } else if (state === PlayerFSMState.CrouchSlide) {
+      p.slideTicks = 0;
+      p.isSliding = false;
+    }
   },
 
   tick(p: PlayerState): void {
@@ -197,7 +203,7 @@ export const PlayerFSM = {
     switch (p.fsm) {
       case PlayerFSMState.Roll:
         p.rollTicks--;
-        if (p.rollTicks <= 0 || p.stateTicks > GameConstants.RollDurationTicks + 4) {
+        if (p.rollTicks <= 0 || p.stateTicks > GameConstants.RollDurationTicks + 2) {
           p.rollTicks = 0;
           this.tryTransition(p, PlayerFSMState.Idle);
         }

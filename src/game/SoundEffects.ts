@@ -2094,6 +2094,174 @@ class SoundEngine {
     }
   }
 
+  public playHeadshot() {
+    if (this.isMuted) return;
+    this.initContext();
+    if (!this.ctx) return;
+
+    try {
+      const t = this.ctx.currentTime;
+      const jitter = this.pitchJitter(0.05);
+
+      // Golpe seco agudo (cráneo/casco) + chasquido metálico breve (~95 ms)
+      const snapOsc = this.ctx.createOscillator();
+      const snapGain = this.ctx.createGain();
+      snapOsc.type = 'triangle';
+      snapOsc.frequency.setValueAtTime(1950 * jitter, t);
+      snapOsc.frequency.exponentialRampToValueAtTime(260 * jitter, t + 0.065);
+      snapGain.gain.setValueAtTime(0.32, t);
+      snapGain.gain.exponentialRampToValueAtTime(0.008, t + 0.085);
+      snapOsc.connect(snapGain);
+      snapGain.connect(this.ctx.destination);
+      snapOsc.start(t);
+      snapOsc.stop(t + 0.09);
+
+      const pingOsc = this.ctx.createOscillator();
+      const pingGain = this.ctx.createGain();
+      pingOsc.type = 'sine';
+      pingOsc.frequency.setValueAtTime(3150 * jitter, t + 0.008);
+      pingOsc.frequency.exponentialRampToValueAtTime(1420 * jitter, t + 0.09);
+      pingGain.gain.setValueAtTime(0.001, t);
+      pingGain.gain.setValueAtTime(0.18, t + 0.008);
+      pingGain.gain.exponentialRampToValueAtTime(0.004, t + 0.095);
+      pingOsc.connect(pingGain);
+      pingGain.connect(this.ctx.destination);
+      pingOsc.start(t + 0.006);
+      pingOsc.stop(t + 0.098);
+
+      const noise = this.createNoiseSource(0.06);
+      if (noise) {
+        const hp = this.ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.setValueAtTime(2600 * jitter, t);
+        const nGain = this.ctx.createGain();
+        nGain.gain.setValueAtTime(0.22, t);
+        nGain.gain.exponentialRampToValueAtTime(0.006, t + 0.055);
+        noise.connect(hp);
+        hp.connect(nGain);
+        nGain.connect(this.ctx.destination);
+        noise.start(t);
+        noise.stop(t + 0.06);
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  public playParryClash(perfect: boolean) {
+    if (this.isMuted) return;
+    this.initContext();
+    if (!this.ctx) return;
+
+    try {
+      const t = this.ctx.currentTime;
+      const jitter = this.pitchJitter(0.04);
+
+      // Choque metálico base (~160 ms)
+      const baseOsc = this.ctx.createOscillator();
+      const baseGain = this.ctx.createGain();
+      baseOsc.type = perfect ? 'triangle' : 'sawtooth';
+      baseOsc.frequency.setValueAtTime((perfect ? 1680 : 1220) * jitter, t);
+      baseOsc.frequency.exponentialRampToValueAtTime((perfect ? 920 : 540) * jitter, t + 0.145);
+      baseGain.gain.setValueAtTime(perfect ? 0.28 : 0.24, t);
+      baseGain.gain.exponentialRampToValueAtTime(0.005, t + 0.155);
+      baseOsc.connect(baseGain);
+      baseGain.connect(this.ctx.destination);
+      baseOsc.start(t);
+      baseOsc.stop(t + 0.16);
+
+      // Armónico resonante doble brillante para Parry Perfecto o acero seco para Clash
+      const ringOsc = this.ctx.createOscillator();
+      const ringGain = this.ctx.createGain();
+      ringOsc.type = 'sine';
+      ringOsc.frequency.setValueAtTime((perfect ? 2980 : 2100) * jitter, t);
+      ringOsc.frequency.exponentialRampToValueAtTime((perfect ? 2240 : 1180) * jitter, t + 0.155);
+      ringGain.gain.setValueAtTime(perfect ? 0.22 : 0.14, t);
+      ringGain.gain.exponentialRampToValueAtTime(0.003, t + 0.16);
+      ringOsc.connect(ringGain);
+      ringGain.connect(this.ctx.destination);
+      ringOsc.start(t);
+      ringOsc.stop(t + 0.165);
+
+      if (perfect) {
+        const chimeOsc = this.ctx.createOscillator();
+        const chimeGain = this.ctx.createGain();
+        chimeOsc.type = 'sine';
+        chimeOsc.frequency.setValueAtTime(4120 * jitter, t + 0.015);
+        chimeOsc.frequency.exponentialRampToValueAtTime(3280 * jitter, t + 0.16);
+        chimeGain.gain.setValueAtTime(0.001, t);
+        chimeGain.gain.setValueAtTime(0.14, t + 0.015);
+        chimeGain.gain.exponentialRampToValueAtTime(0.003, t + 0.165);
+        chimeOsc.connect(chimeGain);
+        chimeGain.connect(this.ctx.destination);
+        chimeOsc.start(t + 0.012);
+        chimeOsc.stop(t + 0.17);
+      }
+
+      const clangNoise = this.createNoiseSource(0.07);
+      if (clangNoise) {
+        const bp = this.ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime((perfect ? 3400 : 2400) * jitter, t);
+        bp.Q.value = 3.2;
+        const nGain = this.ctx.createGain();
+        nGain.gain.setValueAtTime(0.18, t);
+        nGain.gain.exponentialRampToValueAtTime(0.005, t + 0.065);
+        clangNoise.connect(bp);
+        bp.connect(nGain);
+        nGain.connect(this.ctx.destination);
+        clangNoise.start(t);
+        clangNoise.stop(t + 0.07);
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  public playRollDodge() {
+    if (this.isMuted) return;
+    this.initContext();
+    if (!this.ctx) return;
+
+    try {
+      const t = this.ctx.currentTime;
+      const jitter = this.pitchJitter(0.06);
+
+      // Swoosh aéreo limpio y corto (~85 ms, distinto a playRoll)
+      const airNoise = this.createNoiseSource(0.085);
+      if (airNoise) {
+        const bp = this.ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(900 * jitter, t);
+        bp.frequency.exponentialRampToValueAtTime(2800 * jitter, t + 0.045);
+        bp.frequency.exponentialRampToValueAtTime(1100 * jitter, t + 0.085);
+        bp.Q.value = 2.6;
+        const nGain = this.ctx.createGain();
+        nGain.gain.setValueAtTime(0.18, t);
+        nGain.gain.exponentialRampToValueAtTime(0.005, t + 0.082);
+        airNoise.connect(bp);
+        bp.connect(nGain);
+        nGain.connect(this.ctx.destination);
+        airNoise.start(t);
+        airNoise.stop(t + 0.085);
+      }
+
+      const zipOsc = this.ctx.createOscillator();
+      const zipGain = this.ctx.createGain();
+      zipOsc.type = 'sine';
+      zipOsc.frequency.setValueAtTime(620 * jitter, t);
+      zipOsc.frequency.exponentialRampToValueAtTime(1320 * jitter, t + 0.075);
+      zipGain.gain.setValueAtTime(0.08, t);
+      zipGain.gain.exponentialRampToValueAtTime(0.003, t + 0.08);
+      zipOsc.connect(zipGain);
+      zipGain.connect(this.ctx.destination);
+      zipOsc.start(t);
+      zipOsc.stop(t + 0.085);
+    } catch {
+      // ignore
+    }
+  }
+
   public stopWorldAmbient() {
     try {
       if (this.ambientOsc) {

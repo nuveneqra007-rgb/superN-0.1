@@ -36,7 +36,7 @@ export const PLAYER_CONFIG = {
   ROLL_SPEED: 420,             // Impulso constante durante la rodada (px/s)
   ROLL_DURATION: 0.35,         // Duración sincronizada de los 7 frames (~350 ms, 50ms por frame)
   ROLL_COOLDOWN: 0.25,         // Cooldown posterior (~250 ms)
-  ROLL_INVULNERABLE_DURATION: 0.24, // Ventana inicial de invulnerabilidad (~240 ms)
+  ROLL_INVULNERABLE_DURATION: 0.31, // Cubre el giro activo completo dejando solo la recuperación final
 
   // Dimensiones del collider (px)
   HITBOX_WIDTH: 34,
@@ -264,6 +264,43 @@ export class PlayerController {
   public get rollProgress(): number {
     if (this.rollTimer <= 0) return 0;
     return Math.min(1, Math.max(0, 1 - (this.rollTimer / PLAYER_CONFIG.ROLL_DURATION)));
+  }
+
+  /**
+   * Verdadero únicamente mientras la rodada está físicamente activa (impide render congelado en frame 0).
+   */
+  public get isActivelyRolling(): boolean {
+    return this.rollTimer > 0 && this.state === PlayerState.Roll;
+  }
+
+  /**
+   * Cancela limpiamente cualquier rodada en curso restaurando el collider anclado a pies.
+   */
+  public cancelRoll(preserveFeet: boolean = true): void {
+    if (preserveFeet) {
+      this.setHitboxHeight(PLAYER_CONFIG.HITBOX_HEIGHT_STAND);
+    } else {
+      this._hitboxHeight = PLAYER_CONFIG.HITBOX_HEIGHT_STAND;
+    }
+    this.rollTimer = 0;
+    this.isInvulnerable = this.invulnerableTicks > 0;
+    if (this.state === PlayerState.Roll) {
+      this.state = this.isOnFloor ? PlayerState.Idle : PlayerState.Fall;
+    }
+  }
+
+  /**
+   * Inicia una rodada física completa (útil para rodadas de recuperación sincronizadas con el controlador).
+   */
+  public triggerRoll(direction?: -1 | 1): void {
+    const dir: -1 | 1 = direction ?? (this.facingRight ? 1 : -1);
+    this.rollDirection = dir;
+    this.facingRight = dir > 0;
+    this.rollTimer = PLAYER_CONFIG.ROLL_DURATION;
+    this.isInvulnerable = true;
+    this.state = PlayerState.Roll;
+    this.vx = dir * PLAYER_CONFIG.ROLL_SPEED;
+    this.setHitboxHeight(PLAYER_CONFIG.HITBOX_HEIGHT_ROLL);
   }
 
   /**
@@ -760,6 +797,7 @@ export class PlayerController {
     this.isOnFloor = false;
     this.rollTimer = 0;
     this.isInvulnerable = false;
+    this.state = PlayerState.Idle;
     this._hitboxHeight = PLAYER_CONFIG.HITBOX_HEIGHT_STAND;
   }
 

@@ -8,6 +8,22 @@ import { BotFaction, getBotArchetype, BotSlotConfig, CANONICAL_BOT_FACTIONS, Bot
 import { BotAI, BotAIState, createBotFSMData, BotFSMData } from '../game/BotFSM';
 import { BotInstance } from '../game/BotInstance';
 import { CombatSystem, HitResult } from '../game/CombatSystem';
+import {
+  CLASH_PAIR_COOLDOWN_TICKS,
+  createMeleeClashScratch,
+  createMeleeCriticalScratch,
+  createProjectileHitZoneScratch,
+  DODGE_FX_COOLDOWN_TICKS,
+  evaluateMeleeClashInto,
+  evaluateMeleeCriticalInto,
+  evaluateProjectileHitZoneInto,
+  HEADSHOT_COOLDOWN_TICKS,
+  makeFighterPairKey,
+  type MeleeClashResult,
+  type MeleeCriticalResult,
+  type ProjectileHitZoneParams,
+  type ProjectileHitZoneResult,
+} from '../game/CombatPrecision';
 import { GameConstants } from '../game/GameConstants';
 import { PhysicsRect, PhysicsStep, separateOverlappingFighters } from '../game/PhysicsStep';
 import { PlayerFSM } from '../game/PlayerFSM';
@@ -1030,6 +1046,38 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     isHolstered: false,
     reduceImpactFlashes: false,
   });
+  // Subfase 4A: Scratches prealojados + cooldowns para Headshots, Esquivas y Clash/Parry (0 allocs en 60 Hz)
+  const hitZoneScratchRef = useRef<ProjectileHitZoneResult>(createProjectileHitZoneScratch());
+  const hitZoneParamsScratchRef = useRef<ProjectileHitZoneParams>({
+    projX: 0,
+    projY: 0,
+    targetX: 0,
+    targetY: 0,
+    targetFsm: PlayerFSMState.Idle,
+  });
+  const meleeCritScratchRef = useRef<MeleeCriticalResult>(createMeleeCriticalScratch());
+  const meleeClashScratchRef = useRef<MeleeClashResult>(createMeleeClashScratch());
+  const dodgeFxUntilTickRef = useRef<Map<number, number>>(new Map());
+  const headshotFxUntilTickRef = useRef<Map<number, number>>(new Map());
+  const clashPairUntilTickRef = useRef<Map<number, number>>(new Map());
+  const tacticalRingsRef = useRef<
+    Array<{
+      active: boolean;
+      x: number;
+      y: number;
+      life: number;
+      maxLife: number;
+      maxRadius: number;
+      color: string;
+    }>
+  >([
+    { active: false, x: 0, y: 0, life: 0, maxLife: 1, maxRadius: 24, color: '#38bdf8' },
+    { active: false, x: 0, y: 0, life: 0, maxLife: 1, maxRadius: 24, color: '#38bdf8' },
+    { active: false, x: 0, y: 0, life: 0, maxLife: 1, maxRadius: 24, color: '#38bdf8' },
+    { active: false, x: 0, y: 0, life: 0, maxLife: 1, maxRadius: 24, color: '#38bdf8' },
+    { active: false, x: 0, y: 0, life: 0, maxLife: 1, maxRadius: 24, color: '#38bdf8' },
+    { active: false, x: 0, y: 0, life: 0, maxLife: 1, maxRadius: 24, color: '#38bdf8' },
+  ]);
   const combatTipScratchRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const playerTipParamsScratchRef = useRef<SamplePlayerRigbyWeaponTipParams>({
     slug: 'ninja',
@@ -2400,6 +2448,128 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     }
   };
 
+  const spawnTacticalRing = (x: number, y: number, color: string, maxRadius: number, maxLife: number): void => {
+    const pool = tacticalRingsRef.current;
+    let slot = pool[0];
+    for (let i = 0; i < pool.length; i++) {
+      if (!pool[i].active) {
+        slot = pool[i];
+        break;
+      }
+      if (pool[i].life < slot.life) {
+        slot = pool[i];
+      }
+    }
+    slot.active = true;
+    slot.x = x;
+    slot.y = y;
+    slot.color = color;
+    slot.maxRadius = maxRadius;
+    slot.maxLife = maxLife;
+    slot.life = maxLife;
+  };
+
+  const isFighterRollingNow = (
+    s: NonNullable<typeof stateRef.current>,
+    fighter: PlayerState,
+    twoPlayerLocal: boolean
+  ): boolean => {
+    if (!fighter.isAlive || fighter.fsm !== PlayerFSMState.Roll) return false;
+    if (fighter.id === s.p1.id) return s.p1Controller.isActivelyRolling;
+    if (fighter.id === 2 && twoPlayerLocal) return s.p2Controller.isActivelyRolling;
+    return fighter.rollTicks > 0;
+  };
+
+  const isFighterDodgeInvulnerable = (
+    s: NonNullable<typeof stateRef.current>,
+    fighter: PlayerState,
+    twoPlayerLocal: boolean,
+    forProjectile: boolean
+  ): boolean => {
+    if ((fighter.invulnerabilityTicks || 0) > 0) return true;
+    if (fighter.id === s.p1.id && s.p1Controller.isInvulnerable) return true;
+    if (fighter.id === 2 && twoPlayerLocal && s.p2Controller.isInvulnerable) return true;
+    if (forProjectile && isFighterRollingNow(s, fighter, twoPlayerLocal)) return true;
+    if (
+      !forProjectile &&
+      fighter.id !== s.p1.id &&
+      !(fighter.id === 2 && twoPlayerLocal) &&
+      isFighterRollingNow(s, fighter, twoPlayerLocal)
+    ) {
+      return true;
+    }
+    return false;
+  };
+
+  const syncControllerOnHit = (
+    s: NonNullable<typeof stateRef.current>,
+    target: PlayerState,
+    twoPlayerLocal: boolean,
+    clearShootingFlags: boolean = false
+  ): void => {
+    if (target.id === s.p1.id) {
+      const wasRolling = s.p1Controller.isActivelyRolling || s.p1Controller.state === ControllerState.Roll;
+      s.p1Controller.cancelRoll(true);
+      if (wasRolling) {
+        target.y = s.p1Controller.y;
+      } else {
+        s.p1Controller.y = target.y;
+      }
+      s.p1Controller.x = target.x;
+      s.p1Controller.isOnFloor = target.onGround;
+      s.p1Controller.vx = target.velocityX;
+      s.p1Controller.vy = target.velocityY;
+      if (clearShootingFlags) {
+        s.p1Controller.isShootingPistol = false;
+        s.p1Controller.isShootingRifle = false;
+        s.p1Controller.isThrowing = false;
+      }
+    } else if (target.id === 2 && twoPlayerLocal) {
+      const wasRolling = s.p2Controller.isActivelyRolling || s.p2Controller.state === ControllerState.Roll;
+      s.p2Controller.cancelRoll(true);
+      if (wasRolling) {
+        target.y = s.p2Controller.y;
+      } else {
+        s.p2Controller.y = target.y;
+      }
+      s.p2Controller.x = target.x;
+      s.p2Controller.isOnFloor = target.onGround;
+      s.p2Controller.vx = target.velocityX;
+      s.p2Controller.vy = target.velocityY;
+      if (clearShootingFlags) {
+        s.p2Controller.isShootingPistol = false;
+        s.p2Controller.isShootingRifle = false;
+        s.p2Controller.isThrowing = false;
+      }
+    }
+  };
+
+  const clearFighterActiveMelee = (fighter: PlayerState): void => {
+    fighter.isMeleeComboAttacking = false;
+    fighter.meleeHasHit = true;
+    fighter.comboStep = 0;
+    fighter.meleeComboStep = 0;
+    fighter.comboBuffered = false;
+    fighter.comboWindowTicks = 0;
+    fighter.isOneHandAttacking = false;
+    fighter.oneHandHasHit = true;
+    fighter.isTwoHandAttacking = false;
+    fighter.twoHandAttackWeapon = undefined;
+    fighter.twoHandHasHit = true;
+    fighter.isSwordAttacking = false;
+    fighter.swordHasHit = true;
+    fighter.swordComboBuffered = false;
+    fighter.swordComboWindowTicks = 0;
+    if (
+      fighter.rigbyActionAnim === 'melee1h' ||
+      fighter.rigbyActionAnim === 'melee2h' ||
+      fighter.rigbyActionAnim === 'unarmed'
+    ) {
+      fighter.rigbyActionAnim = null;
+      fighter.rigbyActionElapsed = 0;
+    }
+  };
+
   const resolveMeleeHits = (
     s: NonNullable<typeof stateRef.current>,
     attacker: PlayerState,
@@ -2409,20 +2579,13 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     const facingDir = attacker.facingRight ? 1 : -1;
     let didHitAny = false;
     const hitTargets: PlayerState[] = [];
+    const reduceFlashes = Boolean(gameSettingsRef.current.reduceImpactFlashes);
 
     for (const target of allFighters) {
       if (target.id === attacker.id || isSameTeam(attacker.id, target.id)) continue;
       if (!target.isAlive || target.isGrabbed) continue;
 
-      const isInvuln =
-        (target.invulnerabilityTicks || 0) > 0 ||
-        (target.id === s.p1.id
-          ? s.p1Controller.isInvulnerable
-          : target.id === 2 && isTwoPlayerLocal
-          ? s.p2Controller.isInvulnerable
-          : target.fsm === PlayerFSMState.Roll);
-
-      if (isInvuln) continue;
+      if (isFighterDodgeInvulnerable(s, target, isTwoPlayerLocal, false)) continue;
 
       const isTargetLow =
         target.fsm === PlayerFSMState.Crouch ||
@@ -2438,6 +2601,89 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         target.y - targetHalfH <= attacker.y + options.reachY * 0.85;
 
       if (inReachX && inReachY) {
+        // Subfase 4A: Evaluar Clash simultáneo / Parry Perfecto antes de aplicar daño
+        const targetParryWin = combatFXStoreRef.current.getPose(target.id)?.isParryWindowActive ?? false;
+        const pairKey = makeFighterPairKey(attacker.id, target.id);
+        const pairUntil = clashPairUntilTickRef.current.get(pairKey) ?? 0;
+        const clashRes = evaluateMeleeClashInto(meleeClashScratchRef.current, {
+          attacker,
+          target,
+          allowZeroDamage: Boolean(options.allowZeroDamage),
+          targetParryWindowActive: targetParryWin,
+          cooldownRemainingTicks: Math.max(0, pairUntil - s.worldTick),
+        });
+
+        if (clashRes.kind !== 'none') {
+          const isPerfectParry = clashRes.kind === 'perfect_parry';
+          clashPairUntilTickRef.current.set(pairKey, s.worldTick + CLASH_PAIR_COOLDOWN_TICKS);
+          clearFighterActiveMelee(attacker);
+          clearFighterActiveMelee(target);
+
+          attacker.velocityX = clashRes.attackerKbX;
+          attacker.velocityY = clashRes.kbY;
+          attacker.onGround = false;
+          target.velocityX = clashRes.defenderKbX;
+          target.velocityY = clashRes.kbY * 0.65;
+          target.onGround = false;
+
+          if (isPerfectParry) {
+            attacker.hitstunTicks = clashRes.attackerStunTicks;
+            PlayerFSM.tryTransition(attacker, PlayerFSMState.Hitstun);
+            target.invulnerabilityTicks = Math.max(
+              target.invulnerabilityTicks || 0,
+              clashRes.defenderInvulnTicks
+            );
+            target.attackCooldown = 0;
+            metricsRef.current.recordParry(target.id);
+          } else {
+            attacker.attackCooldown = 14;
+            target.attackCooldown = 14;
+            metricsRef.current.recordParry(attacker.id);
+            metricsRef.current.recordParry(target.id);
+          }
+
+          syncControllerOnHit(s, attacker, isTwoPlayerLocal);
+          syncControllerOnHit(s, target, isTwoPlayerLocal);
+
+          sounds.playParryClash(isPerfectParry);
+          s.hitStopTicks = Math.max(s.hitStopTicks, clashRes.hitStopTicks);
+          s.screenShake = Math.max(s.screenShake, 10);
+
+          const sparkCountPrimary = reduceFlashes ? 8 : isPerfectParry ? 20 : 16;
+          const sparkCountSecondary = reduceFlashes ? 4 : 12;
+          addSparks(
+            clashRes.clashX,
+            clashRes.clashY,
+            isPerfectParry ? '#38bdf8' : '#fbbf24',
+            sparkCountPrimary
+          );
+          addSparks(
+            clashRes.clashX,
+            clashRes.clashY,
+            isPerfectParry ? '#f8fafc' : '#ffffff',
+            sparkCountSecondary
+          );
+          spawnTacticalRing(
+            clashRes.clashX,
+            clashRes.clashY,
+            isPerfectParry ? '#38bdf8' : '#fbbf24',
+            isPerfectParry ? 32 : 26,
+            isPerfectParry ? 12 : 9
+          );
+
+          s.floatingTexts.push({
+            id: s.nextEntityId++,
+            text: isPerfectParry ? '¡PARRY PERFECTO!' : '¡CLASH!',
+            x: clashRes.clashX,
+            y: clashRes.clashY - 26,
+            color: isPerfectParry ? '#38bdf8' : '#fbbf24',
+            life: isPerfectParry ? 36 : 30,
+          });
+
+          didHitAny = true;
+          continue;
+        }
+
         didHitAny = true;
         hitTargets.push(target);
         const wType =
@@ -2450,7 +2696,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           target.y - 4,
           facingDir,
           wType,
-          Boolean(gameSettingsRef.current.reduceImpactFlashes)
+          reduceFlashes
         );
         const soundProfile = getWeaponSoundProfile(wType);
         let extraDamage = 0;
@@ -2521,10 +2767,24 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           addSparks(target.x, target.y - 6, '#94a3b8', 10);
           extraStun = Math.min(extraStun, 8);
         }
+
+        // Subfase 4A: Crítico aéreo cuerpo a cuerpo (1.35×)
+        const aerialCrit = evaluateMeleeCriticalInto(
+          meleeCritScratchRef.current,
+          attacker,
+          Boolean(options.allowZeroDamage),
+          botGuarded
+        );
+        if (aerialCrit.isCritical) {
+          if (!prefix) prefix = `${aerialCrit.label} `;
+          addSparks(target.x, target.y - 8, '#fde047', reduceFlashes ? 5 : 10);
+        }
+
         const rawDmg = options.allowZeroDamage
           ? 0
           : (options.baseDamage + extraDamage) *
             backstabMult *
+            aerialCrit.damageMultiplier *
             (attacker.damageDealtModifier || 1.0) *
             attackerMasteryMult *
             guardMult;
@@ -2533,7 +2793,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           kbX: facingDir * options.kbX * (botGuarded ? 0.45 : 1.0),
           kbY: botGuarded ? -20 : (options.kbY ?? -60),
           stunTicks: extraStun,
-          hitStop: options.hitStop ?? 5,
+          hitStop: (options.hitStop ?? 5) + (aerialCrit.isCritical ? 1 : 0),
           screenShake: options.screenShake ?? 12,
           causedKnockdown: botGuarded ? false : options.causedKnockdown,
           attacker,
@@ -2586,15 +2846,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           s.koSlowMoTicks = Math.max(s.koSlowMoTicks, meleeFeel.koSlowMoTicks);
         }
 
-        if (target.id === s.p1.id) {
-          s.p1Controller.setPosition(target.x, target.y);
-          s.p1Controller.vx = target.velocityX;
-          s.p1Controller.vy = target.velocityY;
-        } else if (target.id === 2 && isTwoPlayerLocal) {
-          s.p2Controller.setPosition(target.x, target.y);
-          s.p2Controller.vx = target.velocityX;
-          s.p2Controller.vy = target.velocityY;
-        }
+        syncControllerOnHit(s, target, isTwoPlayerLocal);
 
         if (hitRes.isDead) {
           sounds.playHit();
@@ -2621,8 +2873,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           text: options.allowZeroDamage ? `${prefix}0 DMG` : `${prefix}-${Math.round(hitRes.finalDamage)}`,
           x: target.x,
           y: target.y - 35,
-          color: wType === WeaponType.Pillow ? '#f8fafc' : options.isBlade ? '#38bdf8' : '#f97316',
-          life: 30,
+          color: aerialCrit.isCritical
+            ? '#fde047'
+            : wType === WeaponType.Pillow
+              ? '#f8fafc'
+              : options.isBlade
+                ? '#38bdf8'
+                : '#f97316',
+          life: aerialCrit.isCritical ? 36 : 30,
         });
       }
     }
@@ -4202,6 +4460,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     clothStoreRef.current.reset();
     expressionStoreRef.current.reset();
     deathStoreRef.current.reset();
+    dodgeFxUntilTickRef.current.clear();
+    headshotFxUntilTickRef.current.clear();
+    clashPairUntilTickRef.current.clear();
+    for (let i = 0; i < tacticalRingsRef.current.length; i++) {
+      tacticalRingsRef.current[i].active = false;
+    }
     s.keys = {};
     s.keysJustPressed = {};
     mobileDirectAimRef.current = {
@@ -4990,6 +5254,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     allFighters.forEach((target) => {
       if (!target.isAlive) return;
       if (shooterId !== undefined && isSameTeam(shooterId, target.id)) return;
+      if (isFighterDodgeInvulnerable(s, target, isTwoPlayerLocal, false)) return;
       const dist = Math.hypot(target.x - x, target.y - y);
       if (dist < radius) {
         const falloff = 1 - dist / radius;
@@ -5023,15 +5288,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         target.fireTicks = 180;
         target.isOnFire = true;
 
-        if (target.id === s.p1.id) {
-          s.p1Controller.setPosition(target.x, target.y);
-          s.p1Controller.vx = target.velocityX;
-          s.p1Controller.vy = target.velocityY;
-        } else if (target.id === 2 && isTwoPlayerLocal) {
-          s.p2Controller.setPosition(target.x, target.y);
-          s.p2Controller.vx = target.velocityX;
-          s.p2Controller.vy = target.velocityY;
-        }
+        syncControllerOnHit(s, target, isTwoPlayerLocal);
 
         target.isMeleeComboAttacking = false;
         target.comboStep = 0;
@@ -5154,6 +5411,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         allSmokeFighters.forEach((target) => {
           if (!target.isAlive) return;
           if (pr.shooterId !== undefined && isSameTeam(pr.shooterId, target.id)) return;
+          if (isFighterDodgeInvulnerable(s, target, isTwoPlayerLocal, false)) return;
           const dist = Math.hypot(target.x - pr.x, target.y - pr.y);
           if (dist < gCfg.explosionRadius) {
             const falloff = 1 - dist / gCfg.explosionRadius;
@@ -5169,15 +5427,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               attacker: smokeAttacker,
               screenShake: 4,
             });
-            if (target.id === s.p1.id) {
-              s.p1Controller.setPosition(target.x, target.y);
-              s.p1Controller.vx = target.velocityX;
-              s.p1Controller.vy = target.velocityY;
-            } else if (target.id === 2 && isTwoPlayerLocal) {
-              s.p2Controller.setPosition(target.x, target.y);
-              s.p2Controller.vx = target.velocityX;
-              s.p2Controller.vy = target.velocityY;
-            }
+            syncControllerOnHit(s, target, isTwoPlayerLocal);
           }
         });
 
@@ -5206,6 +5456,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
         allFlashFighters.forEach((target) => {
           if (!target.isAlive) return;
+          if (isFighterDodgeInvulnerable(s, target, isTwoPlayerLocal, false)) return;
           const dist = Math.hypot(target.x - pr.x, target.y - pr.y);
           if (dist < gCfg.explosionRadius) {
             const kbDir = target.x >= pr.x ? 1 : -1;
@@ -5218,15 +5469,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               attacker: flashAttacker,
               screenShake: 12,
             });
-            if (target.id === s.p1.id) {
-              s.p1Controller.setPosition(target.x, target.y);
-              s.p1Controller.vx = target.velocityX;
-              s.p1Controller.vy = target.velocityY;
-            } else if (target.id === 2 && isTwoPlayerLocal) {
-              s.p2Controller.setPosition(target.x, target.y);
-              s.p2Controller.vx = target.velocityX;
-              s.p2Controller.vy = target.velocityY;
-            }
+            syncControllerOnHit(s, target, isTwoPlayerLocal);
             s.floatingTexts.push({
               id: s.nextEntityId++,
               text: '¡CEGADO / ATURDIDO!',
@@ -6593,8 +6836,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               PlayerFSM.tryTransition(p1, PlayerFSMState.Roll);
               s.p1Controller.setPosition(p1.x, p1.y);
               s.p1Controller.isOnFloor = p1.onGround;
-              s.p1Controller.facingRight = p1.facingRight;
-              s.p1Controller.state = ControllerState.Roll;
+              s.p1Controller.triggerRoll(p1.facingRight ? 1 : -1);
               p1.rollTicks = GameConstants.RollDurationTicks;
               p1.invulnerabilityTicks = 20;
               sounds.playRoll();
@@ -6648,11 +6890,16 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         }
 
         if (
-          p1.fsm !== PlayerFSMState.KnockedDown &&
-          p1.fsm !== PlayerFSMState.GetUp &&
-          p1.fsm !== PlayerFSMState.Hitstun
+          p1.fsm === PlayerFSMState.KnockedDown ||
+          p1.fsm === PlayerFSMState.GetUp ||
+          p1.fsm === PlayerFSMState.Hitstun ||
+          p1.fsm === PlayerFSMState.Dead
         ) {
-          const prevRoll = s.p1Controller.state === ControllerState.Roll;
+          if (s.p1Controller.isActivelyRolling || s.p1Controller.state === ControllerState.Roll) {
+            s.p1Controller.cancelRoll(true);
+          }
+        } else {
+          const prevRoll = s.p1Controller.isActivelyRolling;
           const prevJump = s.p1Controller.state === ControllerState.Jump;
           const prevP1CtrlX = s.p1Controller.x;
 
@@ -9364,8 +9611,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 PlayerFSM.tryTransition(bot, PlayerFSMState.Roll);
                 s.p2Controller.setPosition(bot.x, bot.y);
                 s.p2Controller.isOnFloor = bot.onGround;
-                s.p2Controller.facingRight = bot.facingRight;
-                s.p2Controller.state = ControllerState.Roll;
+                s.p2Controller.triggerRoll(bot.facingRight ? 1 : -1);
                 bot.rollTicks = GameConstants.RollDurationTicks;
                 bot.invulnerabilityTicks = 20;
                 sounds.playRoll();
@@ -9417,11 +9663,16 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           }
 
           if (
-            bot.fsm !== PlayerFSMState.KnockedDown &&
-            bot.fsm !== PlayerFSMState.GetUp &&
-            bot.fsm !== PlayerFSMState.Hitstun
+            bot.fsm === PlayerFSMState.KnockedDown ||
+            bot.fsm === PlayerFSMState.GetUp ||
+            bot.fsm === PlayerFSMState.Hitstun ||
+            bot.fsm === PlayerFSMState.Dead
           ) {
-            const prevRoll = s.p2Controller.state === ControllerState.Roll;
+            if (s.p2Controller.isActivelyRolling || s.p2Controller.state === ControllerState.Roll) {
+              s.p2Controller.cancelRoll(true);
+            }
+          } else {
+            const prevRoll = s.p2Controller.isActivelyRolling;
             const prevJump = s.p2Controller.state === ControllerState.Jump;
             const prevP2CtrlX = s.p2Controller.x;
 
@@ -12978,12 +13229,21 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       // Subfase 3B: Avanzar micro-FX globales 60 Hz (0 allocs)
       combatStore.stepGlobalFx(1 / 60);
 
+      // Subfase 4A: Avanzar anillos tácticos pixel-locked (0 allocs)
+      const rings = tacticalRingsRef.current;
+      for (let ri = 0; ri < rings.length; ri++) {
+        if (rings[ri].active) {
+          rings[ri].life--;
+          if (rings[ri].life <= 0) rings[ri].active = false;
+        }
+      }
+
       // Paso fijo 60 Hz de Combate Vivo (3B) + Cinemática Física Viva (3A) para P1
       {
         const p1BotSlug = getBotSpriteSlug(p1.faction);
         const p1Slug = p1RigbySlug || p1BotSlug || 'ninja';
         const p1IsRolling =
-          p1.fsm === PlayerFSMState.Roll || s.p1Controller.state === ControllerState.Roll;
+          p1.isAlive && p1.fsm === PlayerFSMState.Roll && s.p1Controller.isActivelyRolling;
         const p1Weapon =
           p1.isTwoHandAttacking && p1.twoHandAttackWeapon
             ? p1.twoHandAttackWeapon
@@ -13352,9 +13612,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         {
           const bSlug = heroSlug || botSlug || 'thug';
           const bIsHumanP2 = isTwoPlayerLocal && inst.id === 2;
-          const bIsRolling =
-            b.fsm === PlayerFSMState.Roll ||
-            (inst.controller ? inst.controller.state === ControllerState.Roll : false);
+          const bIsRolling = bIsHumanP2
+            ? b.isAlive && b.fsm === PlayerFSMState.Roll && s.p2Controller.isActivelyRolling
+            : b.isAlive && b.fsm === PlayerFSMState.Roll && b.rollTicks > 0;
           const bRollProg = bIsHumanP2
             ? s.p2Controller.rollProgress
             : Math.min(1, Math.max(0, 1 - b.rollTicks / (GameConstants.RollDurationTicks || 18)));
@@ -13773,13 +14033,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   causedKnockdown: true,
                   screenShake: 12,
                 });
-                if (target.id === s.p1.id) {
-                  s.p1Controller.setPosition(target.x, target.y);
-                  s.p1Controller.vx = target.velocityX;
-                  s.p1Controller.vy = target.velocityY;
+                if (target.id === s.p1.id || (target.id === 2 && isTwoPlayerLocal)) {
+                  syncControllerOnHit(s, target, isTwoPlayerLocal);
                 } else {
                   const tInst = s.bots.find((b) => b.id === target.id);
                   if (tInst?.controller) {
+                    tInst.controller.cancelRoll(true);
                     tInst.controller.setPosition(target.x, target.y);
                     tInst.controller.vx = target.velocityX;
                     tInst.controller.vy = target.velocityY;
@@ -13839,13 +14098,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                   attacker: barrelAttacker,
                   screenShake: 8,
                 });
-                if (target.id === s.p1.id) {
-                  s.p1Controller.setPosition(target.x, target.y);
-                  s.p1Controller.vx = target.velocityX;
-                  s.p1Controller.vy = target.velocityY;
+                if (target.id === s.p1.id || (target.id === 2 && isTwoPlayerLocal)) {
+                  syncControllerOnHit(s, target, isTwoPlayerLocal);
                 } else {
                   const tInst = s.bots.find((b) => b.id === target.id);
                   if (tInst?.controller) {
+                    tInst.controller.cancelRoll(true);
                     tInst.controller.setPosition(target.x, target.y);
                     tInst.controller.vx = target.velocityX;
                     tInst.controller.vy = target.velocityY;
@@ -14848,27 +15106,58 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             continue;
           }
 
-          // Impacto en Combatientes (todos contra todos)
+          // Impacto en Combatientes (todos contra todos) — Subfase 4A: Esquiva limpia + Headshots espaciales
           let hitTarget: PlayerState | null = null;
+          let hitIsHeadshot = false;
+          let hitZoneMultiplier = 1.0;
+          const hzParams = hitZoneParamsScratchRef.current;
+          const hzScratch = hitZoneScratchRef.current;
+          const isProjExplosive = pr.explosionRadius > 0 || Boolean(pr.isRocket);
+
           for (const target of allFighters) {
             if (!target.isAlive || target.id === pr.shooterId || isSameTeam(pr.shooterId, target.id)) continue;
             if (pr.hitFighterIds && pr.hitFighterIds.includes(target.id)) continue;
-            const isTargetRolling =
-              target.id === p1.id
-                ? s.p1Controller.isInvulnerable
-                : target.id === 2 && isTwoPlayerLocal
-                ? s.p2Controller.isInvulnerable
-                : target.fsm === PlayerFSMState.Roll;
 
-            if (
-              !isTargetRolling &&
-              Math.abs(pr.x - target.x) < 18 &&
-              pr.y >= target.y - 25 &&
-              pr.y <= target.y + 25
-            ) {
-              hitTarget = target;
-              break;
+            hzParams.projX = pr.x;
+            hzParams.projY = pr.y;
+            hzParams.targetX = target.x;
+            hzParams.targetY = target.y;
+            hzParams.targetFsm = target.fsm;
+            hzParams.weaponType = pr.weaponType;
+            hzParams.ballisticType = pr.ballisticType;
+            hzParams.isFlame = Boolean(pr.isFlame);
+            hzParams.isExplosive = isProjExplosive;
+            evaluateProjectileHitZoneInto(hzScratch, hzParams);
+
+            if (!hzScratch.didHit) continue;
+
+            if (isFighterDodgeInvulnerable(s, target, isTwoPlayerLocal, true)) {
+              if (isFighterRollingNow(s, target, isTwoPlayerLocal)) {
+                if (!pr.hitFighterIds) pr.hitFighterIds = [];
+                pr.hitFighterIds.push(target.id);
+                const dodgeUntil = dodgeFxUntilTickRef.current.get(target.id) ?? 0;
+                if (s.worldTick >= dodgeUntil) {
+                  dodgeFxUntilTickRef.current.set(target.id, s.worldTick + DODGE_FX_COOLDOWN_TICKS);
+                  addSparks(target.x, target.y - 6, '#38bdf8', 5);
+                  sounds.playRollDodge();
+                  metricsRef.current.recordRollDodge(target.id);
+                  s.floatingTexts.push({
+                    id: s.nextEntityId++,
+                    text: '¡ESQUIVA!',
+                    x: target.x,
+                    y: target.y - 26,
+                    color: '#38bdf8',
+                    life: 24,
+                  });
+                }
+              }
+              continue;
             }
+
+            hitTarget = target;
+            hitIsHeadshot = hzScratch.isHeadshot;
+            hitZoneMultiplier = hzScratch.damageMultiplier;
+            break;
           }
 
           if (hitTarget) {
@@ -14877,9 +15166,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             const distRatio = pr.ballisticType === 'pellet_spread'
               ? Math.min(1, pr.lifeTicks / Math.max(1, pr.maxLifeTicks))
               : 0;
-            const effectiveDamage = pr.ballisticType === 'pellet_spread'
+            const baseEffectiveDamage = pr.ballisticType === 'pellet_spread'
               ? pr.damage * (1 - distRatio * 0.6)
               : pr.damage;
+            const effectiveDamage = baseEffectiveDamage * hitZoneMultiplier;
             const isFlameHit = Boolean(pr.isFlame);
             const kbMag =
               pr.knockbackOverrideX ??
@@ -14890,11 +15180,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               stunTicks: pr.stunTicks ?? (isFlameHit ? 4 : GameConstants.HitstunTicksLight),
               attacker,
               hitStop: isFlameHit ? 0 : undefined,
-              screenShake: isFlameHit ? 2 : 5,
+              screenShake: isFlameHit ? 2 : hitIsHeadshot ? 7 : 5,
               weaponType: pr.weaponType,
               armorPierceRatio: pr.armorPierceRatio,
               isStealthHit: Boolean(pr.isStealth),
             });
+            const baseWeaponLabel = formatWeaponKillLabel(pr.weaponType);
             metricsRef.current.recordHit({
               attackerId: pr.shooterId,
               victimId: hitTarget.id,
@@ -14903,9 +15194,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               isMelee: false,
               causedKnockdown: hitRes.causedKnockdown,
               causedDeath: hitRes.isDead,
-              weaponLabel: formatWeaponKillLabel(pr.weaponType),
+              weaponLabel: hitIsHeadshot ? `${baseWeaponLabel} [HS]` : baseWeaponLabel,
               kind: isFlameHit ? 'fire' : 'kill',
             });
+            if (hitIsHeadshot) {
+              metricsRef.current.recordHeadshot(pr.shooterId);
+            }
             hitTarget.fireTicks = Math.max(hitTarget.fireTicks, pr.onFireDuration);
             hitTarget.isOnFire = hitTarget.fireTicks > 0;
             if (pr.burnDamagePerTick && pr.burnDamagePerTick > 0) {
@@ -14919,17 +15213,34 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             }
 
             hitTarget.lastHitDir = dir;
+            let showHeadshotBanner = false;
             if (isFlameHit) {
               addSparks(pr.x, pr.y, '#f97316', 5);
               addSparks(pr.x, pr.y, '#fde047', 4);
             } else {
-              sounds.playHit();
-              addSparks(pr.x, pr.y, '#ef4444', 10);
               const projFeel = computeCalibratedHitStop({
                 weaponType: attacker?.equippedWeapon,
                 isKO: hitRes.isDead,
               });
-              s.hitStopTicks = Math.max(s.hitStopTicks, projFeel.hitStopTicks);
+              const reduceFlashesNow = Boolean(gameSettingsRef.current.reduceImpactFlashes);
+              if (hitIsHeadshot) {
+                const hsUntil = headshotFxUntilTickRef.current.get(hitTarget.id) ?? 0;
+                if (s.worldTick >= hsUntil) {
+                  headshotFxUntilTickRef.current.set(hitTarget.id, s.worldTick + HEADSHOT_COOLDOWN_TICKS);
+                  showHeadshotBanner = true;
+                  sounds.playHeadshot();
+                  s.hitStopTicks = Math.max(s.hitStopTicks, Math.min(7, (projFeel.hitStopTicks || 2) + 2));
+                  addSparks(pr.x, pr.y, '#fde047', reduceFlashesNow ? 3 : 5);
+                  addSparks(pr.x, pr.y, '#ef4444', reduceFlashesNow ? 2 : 3);
+                  spawnTacticalRing(pr.x, pr.y, '#fde047', 16, 7);
+                } else {
+                  s.hitStopTicks = Math.max(s.hitStopTicks, projFeel.hitStopTicks);
+                }
+              } else {
+                sounds.playHit();
+                addSparks(pr.x, pr.y, '#ef4444', 10);
+                s.hitStopTicks = Math.max(s.hitStopTicks, projFeel.hitStopTicks);
+              }
               if (projFeel.koSlowMoTicks > 0) {
                 s.koSlowMoTicks = Math.max(s.koSlowMoTicks, projFeel.koSlowMoTicks);
               }
@@ -14940,21 +15251,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             }
             s.screenShake = Math.max(s.screenShake, hitRes.screenShake);
 
-            if (hitTarget.id === p1.id) {
-              s.p1Controller.setPosition(p1.x, p1.y);
-              s.p1Controller.vx = p1.velocityX;
-              s.p1Controller.vy = p1.velocityY;
-              s.p1Controller.isShootingPistol = false;
-              s.p1Controller.isShootingRifle = false;
-              s.p1Controller.isThrowing = false;
-            } else if (hitTarget.id === 2 && isTwoPlayerLocal) {
-              s.p2Controller.setPosition(hitTarget.x, hitTarget.y);
-              s.p2Controller.vx = hitTarget.velocityX;
-              s.p2Controller.vy = hitTarget.velocityY;
-              s.p2Controller.isShootingPistol = false;
-              s.p2Controller.isShootingRifle = false;
-              s.p2Controller.isThrowing = false;
-            }
+            syncControllerOnHit(s, hitTarget, isTwoPlayerLocal, true);
 
             hitTarget.isMeleeComboAttacking = false;
             hitTarget.comboStep = 0;
@@ -14982,14 +15279,25 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             hitTarget.throwAnimTimer = 0;
             hitTarget.throwHasReleased = false;
 
-            s.floatingTexts.push({
-              id: s.nextEntityId++,
-              text: `-${Math.round(hitRes.finalDamage)}`,
-              x: hitTarget.x,
-              y: hitTarget.y - 25,
-              color: '#ef4444',
-              life: 30,
-            });
+            if (showHeadshotBanner) {
+              s.floatingTexts.push({
+                id: s.nextEntityId++,
+                text: `¡HEADSHOT! -${Math.round(hitRes.finalDamage)}`,
+                x: hitTarget.x,
+                y: hitTarget.y - 34,
+                color: '#fde047',
+                life: 38,
+              });
+            } else {
+              s.floatingTexts.push({
+                id: s.nextEntityId++,
+                text: `-${Math.round(hitRes.finalDamage)}`,
+                x: hitTarget.x,
+                y: hitTarget.y - 25,
+                color: '#ef4444',
+                life: 30,
+              });
+            }
 
             if (pr.explosionRadius > 0) {
               createExplosion(pr.x, pr.y, pr.explosionRadius, pr.damage * 0.8, Boolean(pr.isRocket), pr.shooterId);
@@ -15818,8 +16126,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         }
 
         const isRolling =
-          p.fsm === PlayerFSMState.Roll ||
-          (controller && controller.state === ControllerState.Roll);
+          p.isAlive &&
+          p.fsm === PlayerFSMState.Roll &&
+          (controller ? controller.isActivelyRolling : p.rollTicks > 0);
 
         const isInvulnerable = controller
           ? controller.isInvulnerable
@@ -17346,6 +17655,26 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       renderMuzzleFlashes(ctx, s.muzzleFlashes);
       // 10.9. SUBFASE 3B — ESTELAS PIXEL-LOCKED, BACKBLAST Y CHISPAS DE CONTACTO (worldCtx, sin shadowBlur)
       renderCombatFXTrails(ctx, combatFXStoreRef.current, Boolean(gSet.reduceImpactFlashes));
+
+      // 10.95. SUBFASE 4A — ANILLOS TÁCTICOS PIXEL-LOCKED DE PARRY/CLASH/HEADSHOT (sin shadowBlur, 0 allocs)
+      {
+        const rings = tacticalRingsRef.current;
+        const reduceRings = Boolean(gSet.reduceImpactFlashes);
+        for (let ri = 0; ri < rings.length; ri++) {
+          const ring = rings[ri];
+          if (!ring.active || ring.life <= 0) continue;
+          const progress = 1 - ring.life / ring.maxLife;
+          const radius = Math.round(4 + progress * ring.maxRadius);
+          ctx.save();
+          ctx.globalAlpha = (1 - progress) * (reduceRings ? 0.32 : 0.85);
+          ctx.strokeStyle = ring.color;
+          ctx.lineWidth = reduceRings ? 1.5 : 2;
+          ctx.beginPath();
+          ctx.arc(Math.round(ring.x), Math.round(ring.y), radius, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
 
       // 11. PROYECTILES BALÍSTICOS REALISTAS Y ARROJADIZOS
       for (const pr of s.projectiles) {

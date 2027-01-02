@@ -21,6 +21,9 @@ export interface FighterCombatStats {
   meleeHits: number;
   knockdowns: number;
   disarms: number;
+  headshots: number;
+  parries: number;
+  rollDodges: number;
   currentStreak: number;
   bestStreak: number;
   roundsWon: number;
@@ -92,6 +95,9 @@ export class CombatMetricsTracker {
         meleeHits: 0,
         knockdowns: 0,
         disarms: 0,
+        headshots: 0,
+        parries: 0,
+        rollDodges: 0,
         currentStreak: 0,
         bestStreak: 0,
         roundsWon: fighter.roundsWon ?? 0,
@@ -210,6 +216,28 @@ export class CombatMetricsTracker {
         kind: 'disarm',
       });
     }
+  }
+
+  recordHeadshot(attackerId?: number): void {
+    if (attackerId === undefined) return;
+    const r = this.roundStats.get(attackerId);
+    if (r) r.headshots += 1;
+    const m = this.matchStats.get(attackerId);
+    if (m) m.headshots += 1;
+  }
+
+  recordParry(fighterId: number): void {
+    const r = this.roundStats.get(fighterId);
+    if (r) r.parries += 1;
+    const m = this.matchStats.get(fighterId);
+    if (m) m.parries += 1;
+  }
+
+  recordRollDodge(fighterId: number): void {
+    const r = this.roundStats.get(fighterId);
+    if (r) r.rollDodges += 1;
+    const m = this.matchStats.get(fighterId);
+    if (m) m.rollDodges += 1;
   }
 
   recordRoundWin(winnerId: number): void {

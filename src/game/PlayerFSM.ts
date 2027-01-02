@@ -77,12 +77,13 @@ export const PlayerFSM = {
   canTransition(current: PlayerFSMState, next: PlayerFSMState, player?: PlayerState): boolean {
     if (current === PlayerFSMState.Dead) return false;
 
-    // Roll es ininterrumpible hasta completar su duración (salvo muerte, hitstun o derribo)
+    // Roll es ininterrumpible hasta completar su duración (salvo muerte, hitstun, derribo o slide intencional)
     if (
       current === PlayerFSMState.Roll &&
       next !== PlayerFSMState.Dead &&
       next !== PlayerFSMState.Hitstun &&
-      next !== PlayerFSMState.KnockedDown
+      next !== PlayerFSMState.KnockedDown &&
+      next !== PlayerFSMState.CrouchSlide
     ) {
       if (next === PlayerFSMState.Idle && (!player || player.rollTicks <= 0)) {
         return true;

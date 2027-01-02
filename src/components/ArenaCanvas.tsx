@@ -7216,6 +7216,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             p1.onGround
           ) {
             const isBladeP1 = isBladeWeapon(p1.equippedWeapon);
+            if (s.p1Controller.isActivelyRolling || s.p1Controller.state === ControllerState.Roll) {
+              s.p1Controller.cancelRoll(true);
+              p1.y = s.p1Controller.y;
+              p1.rollTicks = 0;
+            }
             p1.isSliding = true;
             p1.slideTicks = 18;
             p1.attackCooldown = isBladeP1 ? 24 : 28;
@@ -10001,6 +10006,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
             bot.onGround
           ) {
             const isBladeJ2 = isBladeWeapon(bot.equippedWeapon);
+            if (s.p2Controller.isActivelyRolling || s.p2Controller.state === ControllerState.Roll) {
+              s.p2Controller.cancelRoll(true);
+              bot.y = s.p2Controller.y;
+              bot.rollTicks = 0;
+            }
             bot.isSliding = true;
             bot.slideTicks = 18;
             bot.attackCooldown = isBladeJ2 ? 24 : 28;
@@ -15197,9 +15207,6 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
               weaponLabel: hitIsHeadshot ? `${baseWeaponLabel} [HS]` : baseWeaponLabel,
               kind: isFlameHit ? 'fire' : 'kill',
             });
-            if (hitIsHeadshot) {
-              metricsRef.current.recordHeadshot(pr.shooterId);
-            }
             hitTarget.fireTicks = Math.max(hitTarget.fireTicks, pr.onFireDuration);
             hitTarget.isOnFire = hitTarget.fireTicks > 0;
             if (pr.burnDamagePerTick && pr.burnDamagePerTick > 0) {
@@ -15228,6 +15235,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
                 if (s.worldTick >= hsUntil) {
                   headshotFxUntilTickRef.current.set(hitTarget.id, s.worldTick + HEADSHOT_COOLDOWN_TICKS);
                   showHeadshotBanner = true;
+                  metricsRef.current.recordHeadshot(pr.shooterId);
                   sounds.playHeadshot();
                   s.hitStopTicks = Math.max(s.hitStopTicks, Math.min(7, (projFeel.hitStopTicks || 2) + 2));
                   addSparks(pr.x, pr.y, '#fde047', reduceFlashesNow ? 3 : 5);
